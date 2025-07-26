@@ -111,6 +111,9 @@ export interface UnifiedSessionResponse {
   // Enhanced for segmented progress bar
   allAtoms: UnifiedAtomProgress[];
   currentAtomIndex: number;
+  // Session type and note ID for navigation
+  sessionType?: string;
+  noteId?: string;
 }
 
 export interface UnifiedAtomProgress {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -22,6 +22,7 @@ import {
 import { noteService, NoteStatisticsResponse, AtomStatisticsResponse } from "@/services/noteService";
 import { reviewService } from "@/services/unifiedReviewService";
 import { getCurrentUserId } from "@/utils/auth";
+import { usePauseSessionNotification } from "@/components/review/PauseSessionNotification";
 import * as d3 from "d3";
 
 // Progress Ring Chart Component
@@ -210,10 +211,15 @@ const ScoreDistributionChart = ({ atoms }: ScoreDistributionProps) => {
 export default function NoteStatisticsPage() {
   const { noteId } = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [statisticsData, setStatisticsData] = useState<NoteStatisticsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isStartingReview, setIsStartingReview] = useState(false);
+
+  // Pause session notification hook
+  const { showNotification, NotificationContainer } = usePauseSessionNotification();
+  const notificationShownRef = useRef(false);
 
   // Session state for existing session handling
   const [hasExistingSession, setHasExistingSession] = useState(false);
@@ -278,6 +284,33 @@ export default function NoteStatisticsPage() {
       newCondition: statisticsData && statisticsData.totalAtoms > 0 && (statisticsData.notReviewedAtoms > 0 || hasExistingSession)
     });
   }, [statisticsData, hasExistingSession]);
+
+  // Check for pause session notification on page load
+  useEffect(() => {
+    // Prevent duplicate notifications
+    if (notificationShownRef.current) {
+      return;
+    }
+
+    const fromPause = searchParams.get('fromPause');
+    const sessionId = searchParams.get('sessionId');
+    const atomTitle = searchParams.get('atomTitle');
+    const currentLevel = searchParams.get('currentLevel');
+
+    if (fromPause === 'true' && sessionId && atomTitle && currentLevel) {
+      console.log('🎯 Detected pause session redirect from note-specific session, showing notification');
+
+      // Mark notification as shown
+      notificationShownRef.current = true;
+
+      // Show the pause session notification
+      showNotification(
+        sessionId,
+        decodeURIComponent(atomTitle),
+        parseInt(currentLevel, 10) || 1
+      );
+    }
+  }, [searchParams, showNotification]);
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -471,6 +504,9 @@ export default function NoteStatisticsPage() {
 
   return (
     <div className="min-h-screen bg-[var(--background-secondary)]">
+      {/* Pause Session Notification */}
+      <NotificationContainer />
+
       {/* Compact Header */}
       <header className="bg-[var(--card)] border-b border-[var(--border)] sticky top-0 z-10">
         <div className="w-full px-7 py-3">

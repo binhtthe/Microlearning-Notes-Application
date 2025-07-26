@@ -52,6 +52,8 @@ function UnifiedSessionPageContent() {
     pendingProgression,
     currentAction,
     allAtoms,
+    sessionType,
+    noteId,
     submitAnswer,
     handleFlashcardAnswer,
     setUserAnswer,
@@ -296,22 +298,44 @@ function UnifiedSessionPageContent() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
-  // Auto-redirect when session is paused
+  // Auto-redirect when session is paused based on session type
   React.useEffect(() => {
     if (status === 'paused') {
-      // Immediate redirect for smooth user experience
-      // The notification will be shown on the atomDueReview page
-      const params = new URLSearchParams({
-        fromPause: 'true',
-        sessionId: sessionId || '',
-        atomTitle: currentAtom?.title || 'Unknown Atom',
-        currentLevel: currentAtom?.currentLevel?.toString() || '1'
-      });
+      // Determine redirect destination based on session type
+      if (sessionType === 'note-specific' && noteId) {
+        // For note-specific sessions, redirect back to the note statistics page
+        const params = new URLSearchParams({
+          fromPause: 'true',
+          sessionId: sessionId || '',
+          atomTitle: currentAtom?.title || 'Unknown Atom',
+          currentLevel: currentAtom?.currentLevel?.toString() || '1'
+        });
 
-      // Immediate redirect without any delay
-      router.push(`/reviews/unified/atomDueReview?${params.toString()}`);
+        console.log('🔄 Redirecting to note statistics page for note-specific session:', {
+          noteId,
+          sessionType,
+          sessionId
+        });
+
+        router.push(`/notes/${noteId}/statistics?${params.toString()}`);
+      } else {
+        // For daily sessions or fallback, redirect to daily review page
+        const params = new URLSearchParams({
+          fromPause: 'true',
+          sessionId: sessionId || '',
+          atomTitle: currentAtom?.title || 'Unknown Atom',
+          currentLevel: currentAtom?.currentLevel?.toString() || '1'
+        });
+
+        console.log('🔄 Redirecting to daily review page for daily session:', {
+          sessionType: sessionType || 'daily (fallback)',
+          sessionId
+        });
+
+        router.push(`/reviews/unified/atomDueReview?${params.toString()}`);
+      }
     }
-  }, [status, router, sessionId, currentAtom]);
+  }, [status, router, sessionId, currentAtom, sessionType, noteId]);
 
   // Initialize Level 2 preview when question loads
   React.useEffect(() => {

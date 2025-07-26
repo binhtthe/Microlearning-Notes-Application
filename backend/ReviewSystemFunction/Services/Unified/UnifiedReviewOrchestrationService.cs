@@ -191,7 +191,10 @@ namespace ReviewSystemFunction.Services.Unified
                             Messages = new List<string> { existingStatusMessage },
                             // Include complete atom progression data for segmented progress bar
                             AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                            CurrentAtomIndex = existingSession.CurrentAtomIndex
+                            CurrentAtomIndex = existingSession.CurrentAtomIndex,
+                            // Include session type and note ID for navigation
+                            SessionType = existingSession.SessionType ?? "daily",
+                            NoteId = existingSession.NoteId
                         };
                     }
                     else
@@ -216,7 +219,10 @@ namespace ReviewSystemFunction.Services.Unified
                         NextAction = "session_complete",
                         Messages = new List<string> { "No atoms available for review at this time." },
                         AllAtoms = new List<UnifiedAtomProgress>(),
-                        CurrentAtomIndex = 0
+                        CurrentAtomIndex = 0,
+                        // Default values for daily session with no atoms
+                        SessionType = "daily",
+                        NoteId = null
                     };
                 }
 
@@ -304,7 +310,10 @@ namespace ReviewSystemFunction.Services.Unified
                     Messages = new List<string> { statusMessage },
                     // Include complete atom progression data for segmented progress bar
                     AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                    CurrentAtomIndex = session.CurrentAtomIndex
+                    CurrentAtomIndex = session.CurrentAtomIndex,
+                    // Include session type and note ID for navigation
+                    SessionType = session.SessionType ?? "daily",
+                    NoteId = session.NoteId
                 };
             }
             catch (Exception ex)
@@ -354,7 +363,10 @@ namespace ReviewSystemFunction.Services.Unified
                         NextAction = nextAction,
                         Messages = new List<string> { statusMessage },
                         AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                        CurrentAtomIndex = existingSession.CurrentAtomIndex
+                        CurrentAtomIndex = existingSession.CurrentAtomIndex,
+                        // Include session type and note ID for navigation
+                        SessionType = existingSession.SessionType ?? "note-specific",
+                        NoteId = existingSession.NoteId
                     };
                 }
 
@@ -455,7 +467,10 @@ namespace ReviewSystemFunction.Services.Unified
                     NextAction = nextActionForNew,
                     Messages = new List<string> { statusMessageForNew },
                     AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                    CurrentAtomIndex = session.CurrentAtomIndex
+                    CurrentAtomIndex = session.CurrentAtomIndex,
+                    // Include session type and note ID for navigation
+                    SessionType = session.SessionType ?? "note-specific",
+                    NoteId = session.NoteId
                 };
             }
             catch (Exception ex)
@@ -629,7 +644,10 @@ namespace ReviewSystemFunction.Services.Unified
                     NextAction = nextAction,
                     Messages = new List<string> { statusMessage },
                     AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                    CurrentAtomIndex = existingSession.CurrentAtomIndex
+                    CurrentAtomIndex = existingSession.CurrentAtomIndex,
+                    // Include session type and note ID for navigation
+                    SessionType = existingSession.SessionType ?? "note-specific",
+                    NoteId = existingSession.NoteId
                 };
             }
             catch (Exception ex)
@@ -741,7 +759,10 @@ namespace ReviewSystemFunction.Services.Unified
                         NextAction = "session_complete",
                         Messages = new List<string> { "Session not found" },
                         AllAtoms = new List<UnifiedAtomProgress>(),
-                        CurrentAtomIndex = 0
+                        CurrentAtomIndex = 0,
+                        // Default values for missing session
+                        SessionType = "daily",
+                        NoteId = null
                     };
                 }
 
@@ -848,7 +869,10 @@ namespace ReviewSystemFunction.Services.Unified
                     Messages = new List<string> { message },
                     // Include complete atom progression data for segmented progress bar
                     AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                    CurrentAtomIndex = session.CurrentAtomIndex
+                    CurrentAtomIndex = session.CurrentAtomIndex,
+                    // Include session type and note ID for navigation
+                    SessionType = session.SessionType ?? "daily",
+                    NoteId = session.NoteId
                 };
             }
             catch (Exception ex)
@@ -1794,7 +1818,13 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message }
+                Messages = new List<string> { message },
+                // Include complete atom progression data for segmented progress bar
+                AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                CurrentAtomIndex = session.CurrentAtomIndex,
+                // Include session type and note ID for navigation
+                SessionType = session.SessionType ?? "daily",
+                NoteId = session.NoteId
             };
         }
 
@@ -1829,7 +1859,13 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message }
+                Messages = new List<string> { message },
+                // Include complete atom progression data for segmented progress bar
+                AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                CurrentAtomIndex = session.CurrentAtomIndex,
+                // Include session type and note ID for navigation
+                SessionType = session.SessionType ?? "daily",
+                NoteId = session.NoteId
             };
         }
 
@@ -2019,7 +2055,13 @@ namespace ReviewSystemFunction.Services.Unified
                     Metrics = nextAtomResponse.Metrics,
                     IsSessionComplete = nextAtomResponse.IsSessionComplete,
                     NextAction = nextAction, // show_level3_feedback
-                    Messages = new List<string> { $"Level 3 failed for '{failedAtomTitle}'. Review your feedback and choose next action." }
+                    Messages = new List<string> { $"Level 3 failed for '{failedAtomTitle}'. Review your feedback and choose next action." },
+                    // Include complete atom progression data for segmented progress bar
+                    AllAtoms = nextAtomResponse.AllAtoms,
+                    CurrentAtomIndex = nextAtomResponse.CurrentAtomIndex,
+                    // Include session type and note ID for navigation
+                    SessionType = nextAtomResponse.SessionType,
+                    NoteId = nextAtomResponse.NoteId
                 };
             }
 
@@ -2033,7 +2075,13 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message }
+                Messages = new List<string> { message },
+                // Include complete atom progression data for segmented progress bar
+                AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                CurrentAtomIndex = session.CurrentAtomIndex,
+                // Include session type and note ID for navigation
+                SessionType = session.SessionType ?? "daily",
+                NoteId = session.NoteId
             };
         }
 
@@ -2139,7 +2187,13 @@ namespace ReviewSystemFunction.Services.Unified
                 Metrics = session.Metrics,
                 IsSessionComplete = false,
                 NextAction = nextAction,
-                Messages = new List<string> { message }
+                Messages = new List<string> { message },
+                // Include complete atom progression data for segmented progress bar
+                AllAtoms = session.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                CurrentAtomIndex = session.CurrentAtomIndex,
+                // Include session type and note ID for navigation
+                SessionType = session.SessionType ?? "daily",
+                NoteId = session.NoteId
             };
         }
 

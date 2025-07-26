@@ -34,6 +34,9 @@ export interface UnifiedSessionState {
   currentAction: string | null;
   // Enhanced for segmented progress bar
   allAtoms: UnifiedAtomProgress[];
+  // Session type and note ID for navigation
+  sessionType: string | null;
+  noteId: string | null;
 }
 
 export interface UnifiedAtomProgress {
@@ -221,6 +224,9 @@ export interface UnifiedSessionResponse {
   // Enhanced for segmented progress bar
   allAtoms: UnifiedAtomProgress[];
   currentAtomIndex: number;
+  // Session type and note ID for navigation
+  sessionType?: string;
+  noteId?: string;
 }
 
 // Helper function to get authentication token
@@ -367,7 +373,9 @@ export function useUnifiedSession(sessionId?: string) {
     showDifficultySelection: false,
     pendingProgression: null,
     currentAction: null,
-    allAtoms: []
+    allAtoms: [],
+    sessionType: null,
+    noteId: null
   });
 
 
@@ -470,7 +478,10 @@ export function useUnifiedSession(sessionId?: string) {
         showDifficultySelection: isLevel3 && !hasLevel3Question, // Only show difficulty selection if Level 3 and no question
 
         // Restore question swap count from backend session data
-        questionSwapCount: sessionResponse.currentAtom?.questionSwapCount || 0
+        questionSwapCount: sessionResponse.currentAtom?.questionSwapCount || 0,
+        // Store session type and note ID for navigation
+        sessionType: sessionResponse.sessionType || 'daily',
+        noteId: sessionResponse.noteId || null
       }));
 
 

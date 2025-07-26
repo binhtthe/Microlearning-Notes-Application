@@ -28,6 +28,16 @@ namespace Common.Responses
         /// Current atom index in the AllAtoms list (zero-based)
         /// </summary>
         public int CurrentAtomIndex { get; set; } = 0;
+
+        /// <summary>
+        /// Type of review session: "daily" for priority-based daily reviews, "note-specific" for single-note reviews
+        /// </summary>
+        public string SessionType { get; set; } = "daily";
+
+        /// <summary>
+        /// For note-specific sessions, the ID of the note being reviewed
+        /// </summary>
+        public string NoteId { get; set; }
     }
 
     /// <summary>
