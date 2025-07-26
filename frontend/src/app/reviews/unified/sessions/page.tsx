@@ -78,6 +78,7 @@ function UnifiedSessionPageContent() {
   const [selectedQuestionType, setSelectedQuestionType] = React.useState<QuestionType | null>(null);
   const [questionTypesLocked, setQuestionTypesLocked] = React.useState(false);
   const [isGeneratingLevel1Question, setIsGeneratingLevel1Question] = React.useState(false);
+  const [userHasSelectedQuestionType, setUserHasSelectedQuestionType] = React.useState(false);
 
   // Skip confirmation state
   const [showSkipConfirmation, setShowSkipConfirmation] = React.useState(false);
@@ -393,26 +394,55 @@ function UnifiedSessionPageContent() {
 
   // Lock question types after question is generated for Level 1, unlock after incorrect answer
   React.useEffect(() => {
+    console.log('🔄 useEffect triggered:', {
+      currentQuestion: currentQuestion?.questionType,
+      selectedQuestionType,
+      feedback: !!feedback,
+      hasAnswered,
+      isWaitingForQuestionTypeSelection,
+      userHasSelectedQuestionType
+    });
+
     if (currentQuestion && currentQuestion.level === 1) {
       // When user submits answer and gets it wrong, clear selection and unlock for retry
       if (feedback && !feedback.isCorrect && hasAnswered) {
+        console.log('🔄 Clearing selection after wrong answer');
         setQuestionTypesLocked(false);
         setSelectedQuestionType(null); // Clear highlight immediately after wrong answer
+        setUserHasSelectedQuestionType(false); // Reset user selection flag
       } else if (!hasAnswered) {
         // Lock when question is active and not yet answered (all attempts)
         setQuestionTypesLocked(true);
       }
 
-      // Set initial question type if not selected and no feedback yet
-      if (!selectedQuestionType && !feedback) {
+      // Set initial question type only when first loading a question (not after user selections)
+      // This handles the case when resuming a session with an existing question
+      if (!selectedQuestionType && !feedback && !userHasSelectedQuestionType && !isGeneratingLevel1Question) {
+        console.log('🔄 Setting selectedQuestionType to:', currentQuestion.questionType);
         setSelectedQuestionType(currentQuestion.questionType as QuestionType);
       }
     } else if (isWaitingForQuestionTypeSelection) {
+      console.log('🔄 Resetting for question type selection');
       // Reset question type selection when waiting for user to select
       setSelectedQuestionType(null);
       setQuestionTypesLocked(false);
+      setUserHasSelectedQuestionType(false); // Reset user selection flag
     }
-  }, [currentQuestion, selectedQuestionType, feedback, hasAnswered, isWaitingForQuestionTypeSelection, getCurrentAttemptNumber]);
+  }, [currentQuestion, selectedQuestionType, feedback, hasAnswered, isWaitingForQuestionTypeSelection, userHasSelectedQuestionType, isGeneratingLevel1Question, getCurrentAttemptNumber]);
+
+  // Sync selectedQuestionType with newly generated question
+  React.useEffect(() => {
+    if (currentQuestion && currentQuestion.level === 1 && userHasSelectedQuestionType && !isGeneratingLevel1Question) {
+      // When question generation completes, ensure selectedQuestionType matches the generated question
+      if (selectedQuestionType !== currentQuestion.questionType) {
+        console.log('🔄 Syncing selectedQuestionType with generated question:', {
+          from: selectedQuestionType,
+          to: currentQuestion.questionType
+        });
+        setSelectedQuestionType(currentQuestion.questionType as QuestionType);
+      }
+    }
+  }, [currentQuestion, selectedQuestionType, userHasSelectedQuestionType, isGeneratingLevel1Question]);
 
   // Reset level1PopupClosed when currentAction changes
   React.useEffect(() => {
@@ -717,8 +747,11 @@ function UnifiedSessionPageContent() {
                 feedback={feedback}
                 onQuestionTypeSelect={(questionType) => {
                   console.log('🔥 FIRST SIDEBAR - Selected question type:', questionType);
+                  console.log('🔥 FIRST SIDEBAR - Before setting state:', { selectedQuestionType, userHasSelectedQuestionType });
                   setSelectedQuestionType(questionType);
-                  
+                  setUserHasSelectedQuestionType(true); // Mark that user has made an active selection
+                  console.log('🔥 FIRST SIDEBAR - After setting state (should be):', { selectedQuestionType: questionType, userHasSelectedQuestionType: true });
+
                   // Force React to render the loading state immediately
                   flushSync(() => {
                     setIsGeneratingLevel1Question(true);
@@ -727,7 +760,9 @@ function UnifiedSessionPageContent() {
                   // Call generateLevel1Question with a timeout to allow React to render
                   setTimeout(async () => {
                     try {
+                      console.log('🔥 FIRST SIDEBAR - About to call generateLevel1Question with:', questionType);
                       await generateLevel1Question(questionType);
+                      console.log('🔥 FIRST SIDEBAR - generateLevel1Question completed');
                     } catch (error) {
                       console.error('Failed to generate Level 1 question:', error);
                     } finally {
@@ -851,7 +886,8 @@ function UnifiedSessionPageContent() {
                   onQuestionTypeSelect={(questionType) => {
                     console.log('🔥 SECOND SIDEBAR - Selected question type:', questionType);
                     setSelectedQuestionType(questionType);
-                    
+                    setUserHasSelectedQuestionType(true); // Mark that user has made an active selection
+
                     // Force React to render the loading state immediately
                     flushSync(() => {
                       setIsGeneratingLevel1Question(true);

@@ -245,7 +245,9 @@ namespace ReviewSystemFunction.Services.Unified
                     CurrentAtomIndex = 0,
                     Settings = request.Settings,
                     LastActivityTime = currentTime,
-                    TTL = ((DateTimeOffset)currentTime.AddDays(7)).ToUnixTimeSeconds() // 7 day TTL
+                    TTL = ((DateTimeOffset)currentTime.AddDays(7)).ToUnixTimeSeconds(), // 7 day TTL
+                    SessionType = "daily", // Explicitly set session type for daily sessions
+                    NoteId = null // Daily sessions are not tied to a specific note
                 };
 
                 // Step 5: Initialize atom progresses with starting levels
@@ -659,8 +661,10 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Find existing active session for today for a user
-        /// Enforces "1 session per day per user" rule
+        /// Find existing active DAILY session for today for a user
+        /// Enforces "1 daily session per day per user" rule
+        /// Only returns daily sessions (sessions without noteId or with sessionType='daily')
+        /// Note-specific sessions are handled separately and don't interfere with daily sessions
         /// Enhanced with comprehensive logging for debugging
         /// Now public to support session detection via GET endpoint
         /// </summary>
@@ -668,8 +672,8 @@ namespace ReviewSystemFunction.Services.Unified
         {
             try
             {
-                context.Logger.LogInformation($"[UnifiedReview] === SESSION DEDUPLICATION CHECK ===");
-                context.Logger.LogInformation($"[UnifiedReview] Looking for existing session for user: {userId}");
+                context.Logger.LogInformation($"[UnifiedReview] === DAILY SESSION DEDUPLICATION CHECK ===");
+                context.Logger.LogInformation($"[UnifiedReview] Looking for existing DAILY session for user: {userId}");
                 context.Logger.LogInformation($"[UnifiedReview] Current UTC time: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}");
 
                 // Get today's date in UTC for consistent comparison
@@ -691,48 +695,55 @@ namespace ReviewSystemFunction.Services.Unified
 
                 if (todaySessions.Any())
                 {
+                    // Filter for DAILY sessions only (sessions without noteId or with sessionType='daily')
+                    var dailySessions = todaySessions.Where(s =>
+                        string.IsNullOrEmpty(s.NoteId) || s.SessionType == "daily").ToList();
+
+                    context.Logger.LogInformation($"[UnifiedReview] Found {dailySessions.Count} DAILY sessions out of {todaySessions.Count} total sessions");
+
                     // Log all sessions found for debugging
                     foreach (var session in todaySessions)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Session found: {session.SessionId} | Status: {session.Status} | Created: {session.StartTime:yyyy-MM-dd HH:mm:ss} | Atoms: {session.AtomProgresses?.Count ?? 0}");
+                        var sessionTypeInfo = string.IsNullOrEmpty(session.NoteId) ? "daily" : $"note-specific (noteId: {session.NoteId})";
+                        context.Logger.LogInformation($"[UnifiedReview] Session found: {session.SessionId} | Type: {sessionTypeInfo} | Status: {session.Status} | Created: {session.StartTime:yyyy-MM-dd HH:mm:ss} | Atoms: {session.AtomProgresses?.Count ?? 0}");
                     }
 
-                    // Return the first active OR paused session found for today
-                    // This ensures we can resume paused sessions properly
-                    var resumableSession = todaySessions.FirstOrDefault(s => s.Status == "active" || s.Status == "paused");
-                    if (resumableSession != null)
+                    // Return the first active OR paused DAILY session found for today
+                    // This ensures we can resume paused daily sessions properly while ignoring note-specific sessions
+                    var resumableDailySession = dailySessions.FirstOrDefault(s => s.Status == "active" || s.Status == "paused");
+                    if (resumableDailySession != null)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING RESUMABLE SESSION: {resumableSession.SessionId}");
-                        context.Logger.LogInformation($"[UnifiedReview] Session details: Created={resumableSession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={resumableSession.AtomProgresses?.Count ?? 0}, Status={resumableSession.Status}");
-                        context.Logger.LogInformation($"[UnifiedReview] === REUSING EXISTING SESSION ===");
-                        return resumableSession;
+                        context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING RESUMABLE DAILY SESSION: {resumableDailySession.SessionId}");
+                        context.Logger.LogInformation($"[UnifiedReview] Session details: Created={resumableDailySession.StartTime:yyyy-MM-dd HH:mm:ss}, Atoms={resumableDailySession.AtomProgresses?.Count ?? 0}, Status={resumableDailySession.Status}");
+                        context.Logger.LogInformation($"[UnifiedReview] === REUSING EXISTING DAILY SESSION ===");
+                        return resumableDailySession;
                     }
                     else
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Found {todaySessions.Count} sessions for today, but none are active or paused");
-                        foreach (var inactiveSession in todaySessions)
+                        context.Logger.LogInformation($"[UnifiedReview] Found {dailySessions.Count} daily sessions for today, but none are active or paused");
+                        foreach (var inactiveSession in dailySessions)
                         {
-                            context.Logger.LogInformation($"[UnifiedReview] Non-resumable session: {inactiveSession.SessionId} (Status: {inactiveSession.Status})");
+                            context.Logger.LogInformation($"[UnifiedReview] Non-resumable daily session: {inactiveSession.SessionId} (Status: {inactiveSession.Status})");
                         }
                     }
                 }
                 else
                 {
-                    context.Logger.LogInformation($"[UnifiedReview] ❌ NO SESSIONS FOUND FOR TODAY");
-                    context.Logger.LogInformation($"[UnifiedReview] === WILL CREATE NEW SESSION ===");
+                    context.Logger.LogInformation($"[UnifiedReview] ❌ NO DAILY SESSIONS FOUND FOR TODAY");
+                    context.Logger.LogInformation($"[UnifiedReview] === WILL CREATE NEW DAILY SESSION ===");
                 }
 
                 return null;
             }
             catch (Exception ex)
             {
-                context.Logger.LogError($"[UnifiedReview] ❌ ERROR during session deduplication check: {ex.Message}");
+                context.Logger.LogError($"[UnifiedReview] ❌ ERROR during daily session deduplication check: {ex.Message}");
                 context.Logger.LogError($"[UnifiedReview] Exception details: {ex}");
                 context.Logger.LogError($"[UnifiedReview] Stack trace: {ex.StackTrace}");
 
-                // If we can't check for existing sessions, allow new session creation
+                // If we can't check for existing daily sessions, allow new session creation
                 // This ensures the system remains functional even if the query fails
-                context.Logger.LogWarning($"[UnifiedReview] === ALLOWING NEW SESSION DUE TO QUERY ERROR ===");
+                context.Logger.LogWarning($"[UnifiedReview] === ALLOWING NEW DAILY SESSION DUE TO QUERY ERROR ===");
                 return null;
             }
         }

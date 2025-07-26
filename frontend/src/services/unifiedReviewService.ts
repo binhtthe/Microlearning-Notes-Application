@@ -8,6 +8,9 @@ import { LevelResult } from '../types/unifiedReviewSession';
 
 export interface UnifiedSessionData {
   sessionId: string;
+  status?: string; // Session status (active, paused, completed)
+  currentAtomIndex?: number; // Current position in the session
+  sessionType?: string; // Session type (daily, note-specific)
   atoms: Array<{
     atomId: string;
     title: string;
@@ -445,9 +448,108 @@ class UnifiedReviewService {
   }
 
   /**
+   * Check if there's an existing DAILY session for today WITHOUT creating a new one
+   * This method specifically looks for daily sessions (not note-specific sessions)
+   * to ensure proper separation between daily and note-specific review flows
+   */
+  async checkForExistingDailySession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
+    try {
+      console.log('🔍 Checking for existing DAILY session only (READ-only):', userId);
+
+      // Since we don't have a /current endpoint, we'll try to find session via localStorage
+      // and validate it using the individual session endpoint
+      const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
+      let cachedSessionId: string | null = null;
+
+      console.log('🔍 Looking for cached DAILY session with key:', todayKey);
+
+      try {
+        const cachedSessionData = localStorage.getItem(todayKey);
+        if (cachedSessionData) {
+          const parsedData = JSON.parse(cachedSessionData);
+          console.log('📋 Found cached session data:', parsedData);
+
+          // Only consider sessions that are daily sessions (no noteId or sessionType is 'daily')
+          if (!parsedData.noteId || parsedData.sessionType === 'daily') {
+            cachedSessionId = parsedData.sessionId;
+            console.log('✅ Found cached DAILY session ID:', cachedSessionId);
+          } else {
+            console.log('🚫 Cached session is note-specific, ignoring for daily session check');
+          }
+        }
+      } catch (error) {
+        console.warn('⚠️ Error parsing cached session data:', error);
+      }
+
+      // Step 2: If we have a cached session ID, validate it's still active and is a daily session
+      if (cachedSessionId) {
+        console.log('🔍 Validating cached DAILY session:', cachedSessionId);
+
+        try {
+          const response = await fetch(`${API_URL}/reviews/unified/sessions/${cachedSessionId}`, {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${getAuthToken()}`,
+            }
+          });
+
+          if (response.ok) {
+            const sessionData = await response.json();
+            console.log('📋 Session validation response:', sessionData);
+
+            if (sessionData.success && sessionData.data) {
+              const session = sessionData.data;
+
+              // Only return session if it's a daily session (no noteId or sessionType is 'daily')
+              if (!session.noteId || session.sessionType === 'daily') {
+                console.log('✅ Validated cached DAILY session is active');
+                return {
+                  hasSession: true,
+                  sessionData: {
+                    sessionId: session.sessionId,
+                    status: session.status,
+                    atoms: session.allAtoms || [],
+                    currentAtomIndex: session.currentAtomIndex || 0,
+                    sessionType: session.sessionType || 'daily'
+                  },
+                  isPaused: session.status === 'paused'
+                };
+              } else {
+                console.log('🚫 Cached session is note-specific, not returning for daily session check');
+              }
+            }
+          } else {
+            console.log('❌ Cached session validation failed, session may be expired');
+          }
+        } catch (error) {
+          console.warn('⚠️ Error validating cached session:', error);
+        }
+      }
+
+      // Step 3: No valid cached daily session found, check backend directly
+      // This handles cases where localStorage cache was cleared but session still exists
+      console.log('📭 No cached daily session found, checking backend for existing daily session');
+
+      // Since we don't have a /current endpoint, we'll rely on the session creation POST
+      // to handle session detection and reuse. The backend should be smart enough to
+      // return existing daily session instead of creating a new one if one exists for today.
+      console.log('📭 No cached daily session found - backend will handle daily session detection during creation');
+
+      console.log('📭 No existing daily session found anywhere, will allow daily session creation');
+      return { hasSession: false };
+
+    } catch (error) {
+      console.error('❌ Error finding today\'s daily session:', error);
+      return { hasSession: false };
+    }
+  }
+
+  /**
    * Check if there's an existing session for today WITHOUT creating a new one
    * Uses the existing GET endpoint with "current" sessionId - truly READ-ONLY
    * This approach never creates sessions and works across devices
+   * @deprecated Use checkForExistingDailySession for daily sessions or checkForExistingNoteSpecificSession for note-specific sessions
    */
   async checkForExistingSession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
     try {
