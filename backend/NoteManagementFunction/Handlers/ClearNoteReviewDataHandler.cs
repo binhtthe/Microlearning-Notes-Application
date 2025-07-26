@@ -121,15 +121,14 @@ namespace NoteManagementFunction.Handlers
             {
                 try
                 {
-                    // Scan for all attempts for this atom and user
+                    // Scan for all attempts for this atom
                     var scanRequest = new ScanRequest
                     {
                         TableName = _unifiedAttemptsTableName,
-                        FilterExpression = "AtomId = :atomId AND UserId = :userId",
+                        FilterExpression = "AtomId = :atomId",
                         ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                         {
-                            [":atomId"] = new AttributeValue { S = atomId },
-                            [":userId"] = new AttributeValue { S = userId }
+                            [":atomId"] = new AttributeValue { S = atomId }
                         }
                     };
 
