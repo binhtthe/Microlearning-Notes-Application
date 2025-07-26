@@ -138,18 +138,21 @@ namespace NoteManagementFunction.Handlers
                     // Delete each attempt record
                     foreach (var item in scanResponse.Items)
                     {
+                        var attemptId = item["AttemptId"].S;
+
                         var deleteRequest = new DeleteItemRequest
                         {
                             TableName = _unifiedAttemptsTableName,
                             Key = new Dictionary<string, AttributeValue>
                             {
-                                ["AttemptId"] = item["AttemptId"],
-                                ["UserId"] = item["UserId"]
+                                ["AttemptId"] = new AttributeValue { S = attemptId }
                             }
                         };
 
                         await _dynamoDbClient.DeleteItemAsync(deleteRequest);
                         deletedCount++;
+
+                        _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted attempt record: {attemptId}");
                     }
                 }
                 catch (Exception ex)

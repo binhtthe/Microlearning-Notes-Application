@@ -17,14 +17,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
-  Trash2,
 } from "lucide-react";
 // Removed unused Card imports
 import { noteService, NoteStatisticsResponse, AtomStatisticsResponse } from "@/services/noteService";
 import { reviewService } from "@/services/unifiedReviewService";
 import { getCurrentUserId } from "@/utils/auth";
 import { usePauseSessionNotification } from "@/components/review/PauseSessionNotification";
-import ClearReviewDataConfirmationModal from "@/components/notes/ClearReviewDataConfirmationModal";
+import RestartReviewConfirmationModal from "@/components/notes/RestartReviewConfirmationModal";
+import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
 import * as d3 from "d3";
 
 // Progress Ring Chart Component
@@ -236,9 +236,16 @@ export default function NoteStatisticsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const atomsPerPage = 5;
 
-  // Clear review data state
-  const [showClearConfirmation, setShowClearConfirmation] = useState(false);
+  // Restart review confirmation state
+  const [showRestartConfirmation, setShowRestartConfirmation] = useState(false);
   const [isClearingData, setIsClearingData] = useState(false);
+
+  // Notification system
+  const {
+    notifications: systemNotifications,
+    showNotification: showSystemNotification,
+    removeNotification: removeSystemNotification
+  } = useNotifications();
 
   // Check for existing session for this note
   const checkExistingSession = useCallback(async () => {
@@ -431,109 +438,118 @@ export default function NoteStatisticsPage() {
     }
   };
 
-  // Handle restarting an existing session
-  const handleRestartReview = async () => {
-    if (!existingSessionData?.sessionId || typeof noteId !== 'string') return;
+  // Handle restarting review - show confirmation dialog
+  const handleRestartReview = () => {
+    setShowRestartConfirmation(true);
+  };
 
-    setIsStartingReview(true);
+  // Handle restart confirmation
+  const handleRestartConfirm = async (clearAllData: boolean) => {
+    if (typeof noteId !== 'string') return;
+
+    setIsClearingData(true);
     try {
+      if (clearAllData) {
+        console.log('🗑️ Clearing all review data for note:', noteId);
+
+        const result = await noteService.clearNoteReviewData(noteId);
+
+        if (result.success) {
+          console.log('✅ Review data cleared successfully:', result.data);
+
+          // Refresh statistics to show the cleared state
+          const refreshedData = await noteService.getNoteStatistics(noteId);
+          if (refreshedData) {
+            setStatisticsData(refreshedData);
+            setCurrentPage(1);
+          }
+
+          // Clear any existing session data since progress is reset
+          setHasExistingSession(false);
+          setExistingSessionData(null);
+
+          console.log('📊 Statistics refreshed after clearing review data');
+
+          // Show success notification and stay on statistics page
+          showSystemNotification(
+            'Progress Cleared Successfully',
+            `All review progress for "${statisticsData?.noteTitle || 'this note'}" has been permanently cleared. You can now start fresh with this note.`,
+            'success'
+          );
+          return; // Exit the function after handling clear data
+        } else {
+          console.error('❌ Failed to clear review data:', result.message);
+          showSystemNotification(
+            'Failed to Clear Progress',
+            `Failed to clear review data: ${result.message}`,
+            'error'
+          );
+          return;
+        }
+      } else if (existingSessionData?.sessionId) {
+        // Just restart the existing session without clearing data
+        const userId = getCurrentUserId();
+        if (!userId) {
+          throw new Error('User not authenticated');
+        }
+
+        console.log('🔄 Restarting note-specific session:', existingSessionData.sessionId);
+
+        const sessionResponse = await reviewService.restartNoteSpecificSession(userId, existingSessionData.sessionId, noteId);
+
+        if (!sessionResponse.sessionId) {
+          throw new Error('No session ID returned from restartNoteSpecificSession');
+        }
+
+        setExistingSessionData({
+          sessionId: sessionResponse.sessionId,
+          noteId: noteId as string,
+          currentAtomIndex: 0,
+          totalAtoms: statisticsData?.totalAtoms || 0,
+          sessionType: 'note-specific'
+        });
+
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+        console.log('🔗 Routing to restarted note-specific session:', unifiedSessionUrl);
+        router.push(unifiedSessionUrl);
+        return;
+      }
+
+      // Start a new note-specific review session
       const userId = getCurrentUserId();
       if (!userId) {
         throw new Error('User not authenticated');
       }
 
-      console.log('🔄 Restarting note-specific session:', existingSessionData.sessionId);
+      const result = await reviewService.startNoteSpecificSession(userId, noteId);
 
-      // Restart the existing session
-      const sessionResponse = await reviewService.restartNoteSpecificSession(userId, existingSessionData.sessionId, noteId);
-      console.log('📋 Restarted session response:', sessionResponse);
-
-      if (!sessionResponse.sessionId) {
-        throw new Error('No session ID returned from restartNoteSpecificSession');
-      }
-
-      // Update session data with restarted session
-      setExistingSessionData({
-        sessionId: sessionResponse.sessionId,
-        noteId: noteId as string,
-        currentAtomIndex: 0,
-        totalAtoms: statisticsData?.totalAtoms || 0,
-        sessionType: 'note-specific'
-      });
-
-      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
-      console.log('🔗 Routing to restarted note-specific session:', unifiedSessionUrl);
-      router.push(unifiedSessionUrl);
-
-    } catch (error) {
-      console.error('❌ Error restarting session:', error);
-      router.push('/reviews/unified/atomDueReview');
-    } finally {
-      setIsStartingReview(false);
-    }
-  };
-
-  // Handle clearing all review data
-  const handleClearReviewData = () => {
-    setShowClearConfirmation(true);
-  };
-
-  const handleClearConfirm = async () => {
-    if (typeof noteId !== 'string' || !statisticsData) return;
-
-    setIsClearingData(true);
-    try {
-      console.log('🗑️ Clearing all review data for note:', noteId);
-
-      const result = await noteService.clearNoteReviewData(noteId);
-
-      if (result.success) {
-        console.log('✅ Review data cleared successfully:', result.data);
-
-        // Refresh statistics to show the cleared state
-        const refreshedData = await noteService.getNoteStatistics(noteId);
-        if (refreshedData) {
-          setStatisticsData(refreshedData);
-
-          // Reset pagination to first page since data has changed
-          setCurrentPage(1);
-
-          // Verify that the data shows cleared state
-          console.log('📊 Refreshed statistics:', {
-            totalAtoms: refreshedData.totalAtoms,
-            reviewedAtoms: refreshedData.reviewedAtoms,
-            notReviewedAtoms: refreshedData.notReviewedAtoms,
-            completedAtoms: refreshedData.completedAtoms,
-            failedAtoms: refreshedData.failedAtoms,
-            averageScore: refreshedData.averageScore
-          });
-        } else {
-          console.warn('⚠️ Failed to refresh statistics after clearing data');
-          // Force a page reload as fallback
-          window.location.reload();
-        }
-
-        // Clear any existing session data since progress is reset
-        setHasExistingSession(false);
-        setExistingSessionData(null);
-
-        // Show success message (you could add a toast notification here)
-        console.log('📊 Statistics refreshed after clearing review data');
+      if (result.sessionId) {
+        console.log('✅ New review session started:', result.sessionId);
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${result.sessionId}`;
+        router.push(unifiedSessionUrl);
       } else {
-        console.error('❌ Failed to clear review data:', result.message);
-        alert(`Failed to clear review data: ${result.message}`);
+        console.error('❌ Failed to start new review session');
+        showSystemNotification(
+          'Failed to Start Review',
+          'Failed to start review session. Please try again.',
+          'error'
+        );
       }
     } catch (error) {
-      console.error('❌ Error clearing review data:', error);
-      alert('An error occurred while clearing review data. Please try again.');
+      console.error('❌ Error in restart process:', error);
+      showSystemNotification(
+        'Error Occurred',
+        'An error occurred while processing your request. Please try again.',
+        'error'
+      );
     } finally {
       setIsClearingData(false);
-      setShowClearConfirmation(false);
+      setShowRestartConfirmation(false);
     }
   };
 
-  const handleClearCancel = () => {
-    setShowClearConfirmation(false);
+  const handleRestartCancel = () => {
+    setShowRestartConfirmation(false);
   };
 
   // Pagination calculations
@@ -664,17 +680,7 @@ export default function NoteStatisticsPage() {
                   </button>
                 )}
 
-                {/* Clear All Progress Button - only show if there are reviewed atoms */}
-                {statisticsData && statisticsData.reviewedAtoms > 0 && !isCheckingSession && !isClearingData && (
-                  <button
-                    onClick={handleClearReviewData}
-                    disabled={isStartingReview || isClearingData}
-                    className="flex items-center space-x-2 px-4 py-2 bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Clear All Progress</span>
-                  </button>
-                )}
+
               </div>
             )}
           </div>
@@ -974,18 +980,25 @@ export default function NoteStatisticsPage() {
         </div>
       </main>
 
-      {/* Clear Review Data Confirmation Modal */}
-      {showClearConfirmation && (
-        <ClearReviewDataConfirmationModal
+      {/* Restart Review Confirmation Modal */}
+      {showRestartConfirmation && (
+        <RestartReviewConfirmationModal
           noteTitle={statisticsData?.noteTitle || 'Unknown Note'}
-          onConfirm={handleClearConfirm}
-          onCancel={handleClearCancel}
+          hasReviewedAtoms={(statisticsData?.reviewedAtoms || 0) > 0}
+          onConfirm={handleRestartConfirm}
+          onCancel={handleRestartCancel}
           isLoading={isClearingData}
         />
       )}
 
       {/* Pause Session Notification Container */}
       <NotificationContainer />
+
+      {/* System Notifications */}
+      <NotificationSystem
+        notifications={systemNotifications}
+        onRemoveNotification={removeSystemNotification}
+      />
     </div>
   );
 }
