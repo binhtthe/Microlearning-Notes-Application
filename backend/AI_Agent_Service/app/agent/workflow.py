@@ -31,6 +31,7 @@ class LangGraphState(TypedDict):
     detected_language: str
     language_confidence: float
     recursion_count: int
+    smart_suggestion_context: Optional[Dict[str, Any]]
 
 class AgentOrchestrator:
     """
@@ -88,10 +89,16 @@ class AgentOrchestrator:
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
 
+        print(f"🔍 DEBUG: state keys = {list(state.keys())}")
+
         smart_suggestion_context = state.get("smart_suggestion_context")
+        print(f"🔍 DEBUG: smart_suggestion_context = {smart_suggestion_context}")
+        print(f"🔍 DEBUG: smart_suggestion_context type = {type(smart_suggestion_context)}")
         if smart_suggestion_context and smart_suggestion_context.get("execute_directly"):
             print("🎯 Detected smart suggestion action request")
             return self._handle_action_request(state)
+        else:
+            print(f"🚫 No action request detected. Context: {smart_suggestion_context}")
         
         # Get conversation data
         conversation_messages = state.get("conversation_messages", [])
