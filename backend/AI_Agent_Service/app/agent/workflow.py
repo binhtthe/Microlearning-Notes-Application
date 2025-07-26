@@ -193,7 +193,7 @@ class AgentOrchestrator:
         print("🔬 RESEARCH MODE: Checking for smart actions...")
 
         smart_action_result = self._detect_and_route_smart_action(user_input, user_id, detected_language)
-         if smart_action_result:
+        if smart_action_result:
             print("🎯 Smart action executed, returning direct result")
             response_content = smart_action_result["response"]
             return {"messages": [AIMessage(content=response_content)]}
