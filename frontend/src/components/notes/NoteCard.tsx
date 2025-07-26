@@ -64,34 +64,32 @@ export default function NoteCard({
 
   return (
     <div className="bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 flex flex-col h-full group cursor-pointer relative">
-      <div className="mb-4">
-        {/* Header - Note metadata */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center space-x-2">
-            {/* Removed green atom badge here */}
-          </div>
+      {/* Header - Note metadata */}
+      <div className="flex items-start justify-between mb-4">
+        <div className="flex items-center space-x-2">
+          {/* Removed green atom badge here */}
         </div>
-
-        {/* Clickable area with Link */}
-        <Link href={`/notes/${note.id}`} className="block">
-          <div className="cursor-pointer">
-            <h3 className="text-lg font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
-              {note.title || "Untitled document"}
-            </h3>
-
-            <p className="text-sm text-[var(--foreground-secondary)] line-clamp-3 mb-3">
-              {note.preview || "No content available."}
-            </p>
-
-            <div className="flex items-center space-x-1 text-xs text-[var(--muted)]">
-              <span>Created: {formatRelativeTime(note.createdAt)}</span>
-            </div>
-          </div>
-        </Link>
       </div>
 
-      {/* Footer - Action Buttons */}
-      <div className="flex items-center justify-between text-sm text-[var(--foreground-secondary)]">
+      {/* Clickable area with Link */}
+      <Link href={`/notes/${note.id}`} className="block">
+        <div className="cursor-pointer">
+          <h3 className="text-lg font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
+            {note.title || "Untitled document"}
+          </h3>
+
+          <p className="text-sm text-[var(--foreground-secondary)] line-clamp-3 mb-3">
+            {note.preview || "No content available."}
+          </p>
+
+          <div className="flex items-center space-x-1 text-xs text-[var(--muted)] mb-4">
+            <span>Created: {formatRelativeTime(note.createdAt)}</span>
+          </div>
+        </div>
+      </Link>
+
+      {/* Action Buttons - Right after content */}
+      <div className="flex items-center justify-between text-sm text-[var(--foreground-secondary)] flex-shrink-0">
         <div className="flex items-center space-x-4">
           {/* Atom count and Word count */}
           {!onlyRecycleBin && note.atomCount !== undefined && (
@@ -182,6 +180,10 @@ export default function NoteCard({
           )}
         </div>
       </div>
+
+      {/* Spacer to fill remaining space */}
+      <div className="flex-grow"></div>
+
       {showMindmapModal && !onlyRecycleBin && (
         <MindmapModal
           mode="view"

@@ -465,77 +465,89 @@ export default function NotesListPage() {
         {/* Main Content Area */}
         <div className="flex-1 overflow-hidden p-3">
           <div className="max-w-7xl mx-auto h-full flex flex-col">
-            {/* Loading State */}
-            {loading && (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-center">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
-                  <p className="text-[var(--foreground-secondary)]">Loading your notes...</p>
-                </div>
-              </div>
-            )}
-
-            {/* Search Loading State */}
-            {isSearching && !loading && (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-center">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
-                  <p className="text-[var(--foreground-secondary)]">Searching notes...</p>
-                </div>
-              </div>
-            )}
-
-            {/* Empty State */}
-            {!loading && !isSearching && notes.length === 0 && <AllNotesEmptyState />}
-
-            {/* No Search Results */}
-            {!loading && !isSearching && searchMode && filteredNotes.length === 0 && (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-center">
-                  <div className="text-[var(--foreground-secondary)] mb-4">
-                    <Search className="w-12 h-12 mx-auto" />
+            {/* Content Area - Flex grow to fill available space */}
+            <div className="flex-1 min-h-0 flex flex-col">
+              {/* Loading State */}
+              {loading && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                    <p className="text-[var(--foreground-secondary)]">Loading your notes...</p>
                   </div>
-                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
-                  <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms or use different keywords.</p>
-                  {searchTerm && (
-                    <p className="text-sm text-[var(--foreground-secondary)] mt-2">
-                      Searched for: &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;
-                    </p>
-                  )}
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* No Local Results (when not searching but have local notes) */}
-            {!loading && !isSearching && !searchMode && notes.length > 0 && filteredNotes.length === 0 && (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-center">
-                  <div className="text-[var(--foreground-secondary)] mb-4">
-                    <Search className="w-12 h-12 mx-auto" />
+              {/* Search Loading State */}
+              {isSearching && !loading && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                    <p className="text-[var(--foreground-secondary)]">Searching notes...</p>
                   </div>
-                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
-                  <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms.</p>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Notes Grid */}
-            {!loading && !isSearching && filteredNotes.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3">
-                {currentNotes.map((note) => (
-                  <NoteCard
-                    key={note.id}
-                    note={note}
-                    onDelete={confirmDeleteNote}
-                    onArchiveToggle={handleArchiveToggle}
-                  />
-                ))}
-              </div>
-            )}
+              {/* Empty State */}
+              {!loading && !isSearching && notes.length === 0 && <AllNotesEmptyState />}
 
-            {/* Pagination Controls */}
+              {/* No Search Results */}
+              {!loading && !isSearching && searchMode && filteredNotes.length === 0 && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="text-[var(--foreground-secondary)] mb-4">
+                      <Search className="w-12 h-12 mx-auto" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
+                    <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms or use different keywords.</p>
+                    {searchTerm && (
+                      <p className="text-sm text-[var(--foreground-secondary)] mt-2">
+                        Searched for: &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* No Local Results (when not searching but have local notes) */}
+              {!loading && !isSearching && !searchMode && notes.length > 0 && filteredNotes.length === 0 && (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="text-[var(--foreground-secondary)] mb-4">
+                      <Search className="w-12 h-12 mx-auto" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
+                    <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms.</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Notes Grid */}
+              {!loading && !isSearching && filteredNotes.length > 0 && (
+                <div className={currentNotes.length <= 2 ? 'flex-1' : ''}>
+                  <div 
+                    className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 ${
+                      currentNotes.length <= 2 ? 'h-full' : ''
+                    }`}
+                    style={{
+                      gridTemplateRows: currentNotes.length <= 2 ? '1fr' : 'auto'
+                    }}
+                  >
+                    {currentNotes.map((note) => (
+                      <NoteCard
+                        key={note.id}
+                        note={note}
+                        onDelete={confirmDeleteNote}
+                        onArchiveToggle={handleArchiveToggle}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Fixed Pagination Controls - Always at bottom */}
             {!loading && !isSearching && filteredNotes.length > 0 && (
-              <div className="flex items-center justify-between mt-2.5">
+              <div className="flex items-center justify-between mt-2.5 flex-shrink-0">
                 {/* Pagination Info */}
                 <div className="text-sm text-[var(--foreground-secondary)]">
                   Showing {startIndex + 1}-{Math.min(endIndex, totalNotes)} of {totalNotes} notes
