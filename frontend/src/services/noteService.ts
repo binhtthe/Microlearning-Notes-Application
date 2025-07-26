@@ -103,6 +103,7 @@ export interface AttemptDetail {
   responseTimeMs: number
   questionContent: string
   correctAnswer: string
+  questionData?: string // JSON string with additional question data (options, hints, etc.)
 }
 
 export interface PerformanceMetrics {

@@ -1002,7 +1002,8 @@ namespace NoteManagementFunction.Services
                         Score = attempt.Score,
                         ResponseTimeMs = attempt.ResponseTimeMs,
                         QuestionContent = questionContent.Item1,
-                        CorrectAnswer = questionContent.Item2
+                        CorrectAnswer = questionContent.Item2,
+                        QuestionData = questionContent.Item3 // Include the rich question data JSON
                     };
 
                     detailedAttempts.Add(detail);
@@ -1017,7 +1018,7 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        private async Task<(string, string)> GetQuestionContentAsync(string attemptId, string atomId, int level)
+        private async Task<(string, string, string)> GetQuestionContentAsync(string attemptId, string atomId, int level)
         {
             Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Looking for question with atomId: {atomId}, level: {level}");
 
@@ -1051,6 +1052,7 @@ namespace NoteManagementFunction.Services
                     // Extract question content and correct answer with safe checks
                     string questionContent = "Question not available";
                     string correctAnswer = "Answer not available";
+                    string questionData = null;
 
                     if (item.ContainsKey("QuestionContent") && item["QuestionContent"].S != null)
                         questionContent = item["QuestionContent"].S;
@@ -1062,8 +1064,12 @@ namespace NoteManagementFunction.Services
                     else if (item.ContainsKey("Answer") && item["Answer"].S != null)
                         correctAnswer = item["Answer"].S;
 
+                    // Extract additional question data (options, hints, etc.)
+                    if (item.ContainsKey("QuestionData") && item["QuestionData"].S != null)
+                        questionData = item["QuestionData"].S;
+
                     Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found question for atom {atomId}, level {level}");
-                    return (questionContent, correctAnswer);
+                    return (questionContent, correctAnswer, questionData);
                 }
 
                 Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found for atom {atomId}, level {level}");
@@ -1073,7 +1079,7 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[ERROR] GetQuestionContentAsync for attempt {attemptId}: {ex.Message}");
             }
 
-            return ("Question not available", "Answer not available");
+            return ("Question not available", "Answer not available", null);
         }
 
         private PerformanceMetrics CalculatePerformanceMetrics(List<UnifiedAttempt> attempts)

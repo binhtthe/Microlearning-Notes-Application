@@ -175,6 +175,7 @@ namespace NoteManagementFunction.Handlers
         public int ResponseTimeMs { get; set; }
         public string QuestionContent { get; set; }
         public string CorrectAnswer { get; set; }
+        public string QuestionData { get; set; } // JSON string with additional question data (options, hints, etc.)
     }
 
     public class PerformanceMetrics
