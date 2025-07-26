@@ -1,0 +1,342 @@
+# app/agent/action_executor.py
+"""
+Simple Action Executor - Bypass LangChain complexity
+Handles smart suggestion actions directly without LangChain overhead
+"""
+
+import json
+import requests
+import uuid
+from typing import Dict, Any
+from datetime import datetime
+
+class ActionExecutor:
+    """
+    ✅ Simple executor for smart suggestion actions
+    No LangChain dependency, direct API calls
+    """
+    
+    def __init__(self):
+        self.api_base = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com"
+        self.timeout = 30
+    
+    def execute_action(self, action: str, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        Main entry point for action execution
+        """
+        print(f"🎯 ActionExecutor: Executing {action} for user {user_id}")
+        
+        try:
+            if action == "create_note":
+                return self.create_note(data, user_id)
+            elif action == "extract_atoms":
+                return self.extract_atoms(data, user_id)
+            elif action == "show_details":
+                return self.show_details(data, user_id)
+            else:
+                return {
+                    "error": f"Unknown action: {action}",
+                    "action_completed": False
+                }
+        except Exception as e:
+            print(f"❌ ActionExecutor error: {e}")
+            return {
+                "error": f"Failed to execute {action}: {str(e)}",
+                "action_completed": False
+            }
+    
+    def create_note(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        ✅ Create note action - Direct API call
+        """
+        try:
+            content = data.get("content", "")
+            title = data.get("title", "Research Note")
+            
+            print(f"📝 Creating note: {title[:50]}...")
+            
+            if len(content) < 20:
+                return {
+                    "note_creation_result": "❌ **Content too short** to create a meaningful note (minimum 20 characters required)",
+                    "action_completed": False
+                }
+            
+            # Prepare note payload
+            note_payload = {
+                "userId": user_id,
+                "title": title[:100] if len(title) > 100 else title,
+                "content": content,
+                "format": "plain",
+                "tags": ["AI-generated", "research"],
+                "sourceType": "smart-suggestion",
+                "sourceUrl": "ai-research-generated",
+                "createdAt": datetime.now().isoformat()
+            }
+            
+            # Make API call
+            print(f"🔗 Calling notes API...")
+            response = requests.post(
+                f"{self.api_base}/notes",
+                json=note_payload,
+                timeout=self.timeout,
+                headers={"Content-Type": "application/json"}
+            )
+            
+            print(f"📡 API Response: {response.status_code}")
+            
+            if response.status_code in [200, 201]:
+                note_id = str(uuid.uuid4())
+                
+                # Create follow-up suggestions
+                follow_up_suggestions = [
+                    {
+                        "text": "🧩 Extract Atoms from this Note",
+                        "action": "extract_atoms",
+                        "icon": "🧩",
+                        "data": {
+                            "content": content,
+                            "note_id": note_id,
+                            "source": "created_note"
+                        }
+                    },
+                    {
+                        "text": "📖 View Note Details",
+                        "action": "show_note_details", 
+                        "icon": "📖",
+                        "data": {
+                            "note_id": note_id,
+                            "title": title,
+                            "content_length": len(content)
+                        }
+                    }
+                ]
+                
+                return {
+                    "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n📅 **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n✨ Your research has been saved for future reference!",
+                    "action_completed": True,
+                    "note_id": note_id,
+                    "content_length": len(content),
+                    "follow_up_suggestions": follow_up_suggestions
+                }
+            else:
+                # Handle API errors
+                error_detail = "Unknown error"
+                try:
+                    error_data = response.json()
+                    error_detail = error_data.get("message", f"HTTP {response.status_code}")
+                except:
+                    error_detail = f"HTTP {response.status_code}"
+                
+                return {
+                    "note_creation_result": f"❌ **Failed to create note**\n\nServer error: {error_detail}\n\nPlease try again in a few moments.",
+                    "action_completed": False,
+                    "error_code": response.status_code
+                }
+                
+        except requests.Timeout:
+            return {
+                "note_creation_result": "⏰ **Request timeout**\n\nThe note creation took too long (>30 seconds).\n\nPlease try again with shorter content.",
+                "action_completed": False
+            }
+        except requests.ConnectionError:
+            return {
+                "note_creation_result": "🔌 **Connection error**\n\nCannot connect to the server.\n\nPlease check your internet connection and try again.",
+                "action_completed": False
+            }
+        except Exception as e:
+            print(f"❌ Create note error: {e}")
+            return {
+                "note_creation_result": f"❌ **Error creating note:** {str(e)}",
+                "action_completed": False
+            }
+    
+    def extract_atoms(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        ✅ Extract atoms action - Direct API call
+        """
+        try:
+            content = data.get("content", "")
+            
+            print(f"🧩 Extracting atoms for user: {user_id}")
+            print(f"🧩 Content length: {len(content)} characters")
+            
+            if len(content) < 50:
+                return {
+                    "atoms_extraction_result": "❌ **Content too short** for meaningful atom extraction\n\nMinimum 50 characters required to extract knowledge atoms.",
+                    "action_completed": False
+                }
+            
+            # Limit content length to prevent timeout
+            if len(content) > 3000:
+                content = content[:3000] + "\n\n[Content truncated for optimal processing]"
+                print(f"⚠️ Content truncated to 3000 characters for processing")
+            
+            extract_payload = {
+                "userId": user_id,
+                "content": content,
+                "chunkSize": 250,
+                "chunkOverlap": 50
+            }
+            
+            print(f"🔄 Calling atoms extraction API...")
+            
+            response = requests.post(
+                f"{self.api_base}/atoms/extract",
+                json=extract_payload,
+                timeout=25,
+                headers={"Content-Type": "application/json"}
+            )
+            
+            print(f"📡 Atoms API Response: {response.status_code}")
+            
+            if response.status_code in [200, 201]:
+                extract_data = response.json()
+                atoms_count = len(extract_data.get("extractedAtoms", []))
+                extracted_atoms = extract_data.get("extractedAtoms", [])
+                
+                print(f"✅ Successfully extracted {atoms_count} atoms")
+                
+                # Format atoms preview (first 3 atoms)
+                atoms_preview = ""
+                if extracted_atoms:
+                    atoms_preview = "\n\n🔍 **Sample Extracted Atoms:**\n"
+                    for i, atom in enumerate(extracted_atoms[:3], 1):
+                        atom_content = atom.get("content", "")[:100]
+                        atoms_preview += f"{i}. {atom_content}...\n"
+                    
+                    if len(extracted_atoms) > 3:
+                        atoms_preview += f"   ... and {len(extracted_atoms) - 3} more atoms\n"
+                
+                follow_up_suggestions = [
+                    {
+                        "text": "📖 View Extracted Atoms",
+                        "action": "view_atoms",
+                        "icon": "📖",
+                        "data": {
+                            "atoms_count": atoms_count,
+                            "content_processed": len(content)
+                        }
+                    }
+                ]
+                
+                return {
+                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
+                    "action_completed": True,
+                    "atoms_count": atoms_count,
+                    "content_processed": len(content),
+                    "follow_up_suggestions": follow_up_suggestions
+                }
+            else:
+                error_msg = f"API returned status {response.status_code}"
+                try:
+                    error_data = response.json()
+                    if "message" in error_data:
+                        error_msg = error_data["message"]
+                except:
+                    pass
+                    
+                return {
+                    "atoms_extraction_result": f"❌ **Extraction failed**\n\nServer error: {error_msg}\n\nPlease try again in a few moments, or contact support if the issue persists.",
+                    "action_completed": False
+                }
+                
+        except requests.Timeout:
+            return {
+                "atoms_extraction_result": "⏰ **Processing timeout**\n\nThe extraction took too long (>25 seconds). This usually happens with very complex content.\n\n💡 **Try:**\n- Breaking content into smaller parts\n- Using shorter research queries\n- Trying again in a few minutes",
+                "action_completed": False
+            }
+        except Exception as e:
+            print(f"❌ Extract atoms error: {e}")
+            return {
+                "atoms_extraction_result": f"❌ **Error during extraction:** {str(e)}",
+                "action_completed": False
+            }
+    
+    def show_details(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        ✅ Show details action - Generate detailed analysis
+        """
+        try:
+            from openai import OpenAI
+            from app.config import OPENAI_API_KEY
+            
+            content = data.get("content", "")
+            title = data.get("title", "Research Analysis")
+            original_query = data.get("original_query", "research topic")
+            
+            print(f"📖 Generating detailed analysis for user: {user_id}")
+            print(f"📖 Original query: {original_query}")
+            
+            if len(content) < 50:
+                return {
+                    "show_details_result": "❌ **Content too short** for detailed analysis\n\nNeed more substantial content to generate meaningful insights.",
+                    "action_completed": False
+                }
+            
+            client = OpenAI(api_key=OPENAI_API_KEY)
+            
+            # Create detailed analysis prompt
+            analysis_prompt = f"""You are an expert analyst. Based on this research content about "{original_query}", create a comprehensive, structured breakdown.
+
+Original Research Content:
+{content[:2000]}
+
+Please provide a detailed analysis in this exact format:
+
+📊 **Detailed Analysis: {original_query}**
+
+🎯 **Key Findings:**
+[3-4 main findings with explanations]
+
+🔍 **In-Depth Insights:**
+[Deeper analysis and context that wasn't in the original summary]
+
+💡 **Important Concepts:**
+[Key terms and definitions with explanations]
+
+🏗️ **Structure & Components:**
+[Break down the main components or aspects]
+
+💼 **Practical Applications:**
+[Real-world uses and implications]
+
+🔗 **Related Areas:**
+[Connected topics and interdisciplinary connections]
+
+📚 **Further Learning:**
+[What to study next, questions to explore]
+
+⚖️ **Considerations:**
+[Limitations, trade-offs, or important caveats]
+
+Make it educational, comprehensive, and well-structured. Use specific examples where possible."""
+
+            print(f"🔄 Generating detailed analysis with OpenAI...")
+            
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "You are an expert research analyst who creates comprehensive, educational breakdowns of topics. Always format your response with clear sections using the exact format requested."},
+                    {"role": "user", "content": analysis_prompt}
+                ],
+                max_tokens=1500,
+                temperature=0.3
+            )
+            
+            detailed_analysis = response.choices[0].message.content
+            
+            print(f"✅ Generated detailed analysis ({len(detailed_analysis)} characters)")
+            
+            return {
+                "show_details_result": detailed_analysis,
+                "action_completed": True,
+                "analysis_length": len(detailed_analysis),
+                "original_query": original_query
+            }
+            
+        except Exception as e:
+            print(f"❌ Show details error: {e}")
+            return {
+                "show_details_result": f"❌ **Error generating detailed analysis:** {str(e)}\n\nPlease try again or contact support if the issue persists.",
+                "action_completed": False
+            }

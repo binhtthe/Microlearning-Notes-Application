@@ -13,6 +13,7 @@ from app.service_initializer import memory_service
 from app.agent.language_detector import LanguageDetector
 import json
 import uuid
+from app.agent.action_executor import ActionExecutor
 from datetime import datetime
 
 # Keep existing LangGraph State but simplified
@@ -167,7 +168,8 @@ class AgentOrchestrator:
 
     def _handle_action_request(self, state: LangGraphState):
         """
-        ✅ NEW: Handle smart suggestion action requests
+        ✅ NEW: Handle smart suggestion action requests using SimpleExecutor
+        No more LangChain tool invocation issues
         """
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
@@ -179,76 +181,56 @@ class AgentOrchestrator:
         print(f"🎯 Executing action: {action}")
         print(f"📦 Action data: {data}")
 
-        ACTION_TOOL_MAP = {
-            "create_note": "create_note_action_tool",
-            "extract_atoms": "extract_atoms_action_tool", 
-            "show_details": "show_details_action_tool"
-        }
-
-        tool_name = ACTION_TOOL_MAP.get(action)
-        if not tool_name:
-            error_message = f"❌ Unknown action: {action}"
+        if not action:
+            error_message = "❌ No action specified in smart suggestion context"
             return {"messages": [AIMessage(content=error_message)]}
-           
+        
         try:
-            from app.agent.langraph_tools import (
-                create_note_action_tool,
-                extract_atoms_action_tool,
-                show_details_action_tool
-            )
-
-            tool_map = {
-                "create_note_action_tool": create_note_action_tool,
-                "extract_atoms_action_tool": extract_atoms_action_tool,
-                "show_details_action_tool": show_details_action_tool
-            }
-            tool_function = tool_map.get(tool_name)
-            if not tool_function:
-                error_message = f"❌ Tool not found: {tool_name}"
-                return {"messages": [AIMessage(content=error_message)]}
-
-            suggestion_data = json.dumps(data)
-
-            print(f"🔧 Calling {tool_name} with data...")
-            tool_result = tool_function(suggestion_data, user_id)
-
+            executor = ActionExecutor()
+            tool_result = executor.execute_action(action, data, user_id)
+            
+            print(f"🔧 ActionExecutor result keys: {list(tool_result.keys())}")
+            
             response_content = ""
             follow_up_suggestions = []
-
+            
             if isinstance(tool_result, dict):
-                result_keys = [
-                    "note_creation_result", 
-                    "atoms_extraction_result", 
-                    "show_details_result"
-                ]
-                for key in result_keys:
-                    if key in tool_result:
-                        response_content = tool_result[key]
-                        break
+                if "error" in tool_result:
+                    response_content = tool_result["error"]
+                else:
+                    result_keys = [
+                        "note_creation_result", 
+                        "atoms_extraction_result", 
+                        "show_details_result"
+                    ]
+                    for key in result_keys:
+                        if key in tool_result:
+                            response_content = tool_result[key]
+                            break
 
                 if "follow_up_suggestions" in tool_result:
                     follow_up_suggestions = tool_result["follow_up_suggestions"]
                     
             if not response_content:
                 response_content = f"✅ Action {action} completed successfully"
-
             ai_message = AIMessage(content=response_content)
-
+            
             if follow_up_suggestions:
                 ai_message.additional_kwargs = {
                     "smart_suggestions": follow_up_suggestions,
                     "tool_data": tool_result
                 }
                 print(f"✅ Added {len(follow_up_suggestions)} follow-up suggestions")
+                
             return {"messages": [ai_message]}
 
+        
         except Exception as e:
             print(f"❌ Action execution error: {e}")
+            import traceback
+            traceback.print_exc()
             error_message = f"❌ Failed to execute {action}: {str(e)}"
             return {"messages": [AIMessage(content=error_message)]}
-
-                   
-
 
 
 
