@@ -7,6 +7,8 @@ interface JwtPayload extends BaseJwtPayload {
   email?: string;
   firstname?: string;
   lastname?: string;
+  userid?: string;
+  userId?: string;
   [key: string]: unknown;
 }
 
@@ -37,6 +39,20 @@ export function getCurrentUserEmail(): string | null {
     const decoded = jwtDecode<JwtPayload>(token);
     return decoded.email || null;
   } catch {
+    return null;
+  }
+}
+
+export function getCurrentUserId(): string | null {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+  try {
+    const decoded = jwtDecode<JwtPayload>(token);
+    return typeof decoded.userid === 'string' ? decoded.userid : 
+           typeof decoded.sub === 'string' ? decoded.sub : null;
+  } catch (error) {
+    console.error("❌ Lỗi decode JWT:", error);
     return null;
   }
 }

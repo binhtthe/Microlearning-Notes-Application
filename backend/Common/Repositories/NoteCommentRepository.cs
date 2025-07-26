@@ -111,12 +111,24 @@ namespace Common.Repositories
         }
 
         // Đánh dấu là resolved
-        public Task<bool> MarkCommentAsResolvedAsync(string commentId, string resolvedBy)
-            => SetCommentResolvedStatusAsync(commentId, true, resolvedBy);
+        public async Task<bool> MarkCommentAsResolvedAsync(string commentId, string resolvedBy)
+        {
+            // 1. Resolve tất cả reply comments (đệ quy)
+            await ResolveReplyCommentsRecursivelyAsync(commentId, resolvedBy);
+            
+            // 2. Resolve comment gốc
+            return await SetCommentResolvedStatusAsync(commentId, true, resolvedBy);
+        }
 
         // Re-open comment (bỏ resolved)
-        public Task<bool> ReopenCommentAsync(string commentId)
-            => SetCommentResolvedStatusAsync(commentId, false, null);
+        public async Task<bool> ReopenCommentAsync(string commentId)
+        {
+            // 1. Reopen tất cả reply comments (đệ quy)
+            await ReopenReplyCommentsRecursivelyAsync(commentId);
+            
+            // 2. Reopen comment gốc
+            return await SetCommentResolvedStatusAsync(commentId, false, null);
+        }
 
         public async Task<bool> UpdateCommentAsync(string commentId, string content)
         {
@@ -139,6 +151,10 @@ namespace Common.Repositories
 
         public async Task<bool> DeleteCommentAsync(string commentId)
         {
+            // 1. Tìm và xóa tất cả reply comments (đệ quy)
+            await DeleteReplyCommentsRecursivelyAsync(commentId);
+            
+            // 2. Xóa comment gốc
             var request = new DeleteItemRequest
             {
                 TableName = _tableName,
@@ -149,6 +165,65 @@ namespace Common.Repositories
             };
             var result = await _dynamoDb.DeleteItemAsync(request);
             return result.HttpStatusCode == System.Net.HttpStatusCode.OK;
+        }
+
+        // Helper method để xóa đệ quy reply comments
+        private async Task DeleteReplyCommentsRecursivelyAsync(string parentCommentId)
+        {
+            // Tìm tất cả reply comments trực tiếp
+            var replyComments = await GetThreadByParentIdAsync(parentCommentId);
+            
+            // Xóa đệ quy từng reply comment
+            foreach (var reply in replyComments)
+            {
+                // Xóa reply của reply trước (đệ quy)
+                await DeleteReplyCommentsRecursivelyAsync(reply.CommentId);
+                
+                // Xóa reply comment hiện tại
+                var deleteRequest = new DeleteItemRequest
+                {
+                    TableName = _tableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "CommentId", new AttributeValue { S = reply.CommentId } }
+                    }
+                };
+                await _dynamoDb.DeleteItemAsync(deleteRequest);
+            }
+        }
+
+        // Helper method để resolve đệ quy reply comments
+        private async Task ResolveReplyCommentsRecursivelyAsync(string parentCommentId, string resolvedBy)
+        {
+            // Tìm tất cả reply comments trực tiếp
+            var replyComments = await GetThreadByParentIdAsync(parentCommentId);
+            
+            // Resolve đệ quy từng reply comment
+            foreach (var reply in replyComments)
+            {
+                // Resolve reply của reply trước (đệ quy)
+                await ResolveReplyCommentsRecursivelyAsync(reply.CommentId, resolvedBy);
+                
+                // Resolve reply comment hiện tại
+                await SetCommentResolvedStatusAsync(reply.CommentId, true, resolvedBy);
+            }
+        }
+
+        // Helper method để reopen đệ quy reply comments
+        private async Task ReopenReplyCommentsRecursivelyAsync(string parentCommentId)
+        {
+            // Tìm tất cả reply comments trực tiếp
+            var replyComments = await GetThreadByParentIdAsync(parentCommentId);
+            
+            // Reopen đệ quy từng reply comment
+            foreach (var reply in replyComments)
+            {
+                // Reopen reply của reply trước (đệ quy)
+                await ReopenReplyCommentsRecursivelyAsync(reply.CommentId);
+                
+                // Reopen reply comment hiện tại
+                await SetCommentResolvedStatusAsync(reply.CommentId, false, null);
+            }
         }
 
         // Helper: convert model to DynamoDB item

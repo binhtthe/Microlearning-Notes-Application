@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
-import axiosInstance, { getCurrentUserEmail } from "@/API/axiosInstance";
+import axiosInstance, { getCurrentUserEmail, getCurrentUserId } from "@/API/axiosInstance";
 import parse, { HTMLReactParserOptions, Text } from 'html-react-parser';
 import {
   MessageCircle,
@@ -17,7 +17,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import MindmapModal from "@/components/notes/MindmapModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
 import { isTokenExpired } from "@/utils/auth";
-import Sidebar from "@/components/Sidebar";
 import Notification from "@/components/common/Notification";
 import { NotificationData } from "@/types/notification";
 
@@ -221,6 +220,7 @@ function renderReplies(
   handleSendReply: (parentCommentId: string) => void,
   replyInputRefs: React.MutableRefObject<{ [key: string]: HTMLDivElement | null }>,
   handleKeyPress: (e: React.KeyboardEvent, action: () => void) => void,
+  popupRef: React.RefObject<HTMLDivElement | null>,
 ) {
   const replies = commentsByParent[commentId] || [];
   if (replies.length === 0) return null;
@@ -233,148 +233,268 @@ function renderReplies(
 
   return (
     <div className={`ml-${Math.min(level * 4, 12)} mt-2 space-y-2`}>
-      {sortedReplies.map(reply => (
-        <div key={reply.commentId} className="bg-gray-50 rounded-lg p-3 border-l-4 border-yellow-400 relative group">
-          {/* 3-dot menu for reply */}
-          {isAuthenticated && currentUserEmail === reply.authorEmail && (
-            <button
+      {sortedReplies.map(reply => {
+        const isRoot = !reply.parentCommentId;
+        return (
+          <div key={reply.commentId} className={`bg-gray-50 rounded-lg p-3 border-l-4 border-yellow-400 relative ${isRoot ? 'root-comment' : 'reply-comment'}`}>
+            {/* 3-dot menu for reply */}
+            {isAuthenticated && currentUserEmail === reply.authorEmail && (
+              <div className="relative" ref={menuOpen === reply.commentId ? popupRef : null}>
+                            <button
               className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
               onClick={() => setMenuOpen(menuOpen === reply.commentId ? null : reply.commentId)}
             >
-              <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
+              <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
             </button>
-          )}
 
-          {/* Dropdown menu for reply */}
-          {isAuthenticated && menuOpen === reply.commentId && currentUserEmail === reply.authorEmail && (
-            <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-48 text-xs">
-              {reply.authorEmail === currentUserEmail && (
-                <>
-                  <button
-                    className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                    onClick={() => handleEditComment(reply)}
-                  >
-                    <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
-                    Edit comment
-                  </button>
-                </>
-              )}
-              <button
-                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
-                onClick={() => handleDeleteComment(reply.commentId)}
-              >
-                <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-                </svg>
-                Delete comment
-              </button>
+                {/* Dropdown menu for reply */}
+                {isAuthenticated && menuOpen === reply.commentId && currentUserEmail === reply.authorEmail && (
+                  <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-48 text-xs">
+                    {reply.authorEmail === currentUserEmail && (
+                      <>
+                        <button
+                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                          onClick={() => handleEditComment(reply)}
+                        >
+                          <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                          Edit comment
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
+                      onClick={() => handleDeleteComment(reply.commentId)}
+                    >
+                      <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                      </svg>
+                      Delete comment
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 mb-1">
+              <span className="font-semibold text-sm">{reply.authorName}</span>
+              <span className="text-xs text-gray-400">{formatCommentDate(reply.createdAt)}</span>
             </div>
-          )}
 
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-semibold text-sm">{reply.authorName}</span>
-            <span className="text-xs text-gray-400">{formatCommentDate(reply.createdAt)}</span>
-          </div>
-
-          {/* Inline edit UI for reply */}
-          {editingCommentId === reply.commentId ? (
-            <div className="flex items-center gap-2 mt-1">
-              <input
-                data-editing="true"
-                className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-                value={editText}
-                onChange={e => setEditText(e.target.value)}
-                autoFocus
-              />
-              <button
-                className={`w-6 h-6 rounded-full transition ${editText.trim()
-                  ? 'bg-blue-500 text-white hover:bg-blue-600'
-                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                  }`}
-                onClick={() => editText.trim() && handleConfirmEdit(reply.commentId)}
-                disabled={!editText.trim()}
-              >
-                ✓
-              </button>
-              <button
-                className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
-                onClick={handleCancelEdit}
-              >
-                X
-              </button>
-            </div>
-          ) : (
-            <div className="text-sm">{reply.content}</div>
-          )}
-
-          {/* Reply bar logic for nested replies */}
-          {isAuthenticated && (
-            <div className="mt-2">
-              {activeReply === reply.commentId ? (
-                <div
-                  ref={el => { replyInputRefs.current[reply.commentId] = el; }}
-                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
-                >
-                  <input
-                    data-editing="true"
-                    className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
-                    style={{ minHeight: 0 }}
-                    placeholder="Reply..."
-                    value={replyText}
-                    onChange={e => setReplyText(e.target.value)}
-                    onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(reply.commentId))}
-                  />
-                  <button
-                    className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
-                    onClick={() => replyText && handleSendReply(reply.commentId)}
-                    disabled={!replyText}
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
+            {/* Inline edit UI for reply */}
+            {editingCommentId === reply.commentId ? (
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  data-editing="true"
+                  className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                  value={editText}
+                  onChange={e => setEditText(e.target.value)}
+                  onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(reply.commentId))}
+                  autoFocus
+                />
                 <button
-                  className="text-xs text-blue-600 hover:text-blue-800 mt-1 transition opacity-100"
-                  onClick={() => setActiveReply(reply.commentId)}
+                  className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
+                  onClick={handleCancelEdit}
                 >
-                  Reply
+                  X
                 </button>
-              )}
-            </div>
-          )}
+              </div>
+            ) : (
+              <div className="text-sm">{reply.content}</div>
+            )}
 
-          {/* Recursively render nested replies */}
-          {!reply.isResolved && renderReplies(
-            reply.commentId,
-            commentsByParent,
-            level + 1,
-            editingCommentId,
-            editText,
-            setEditText,
-            handleEditComment,
-            handleConfirmEdit,
-            handleCancelEdit,
-            handleDeleteComment,
-            menuOpen,
-            setMenuOpen,
-            handleCopyLink,
-            isAuthenticated,
-            activeReply,
-            replyText,
-            setReplyText,
-            setActiveReply,
-            handleSendReply,
-            replyInputRefs,
-            handleKeyPress
-          )}
-        </div>
-      ))}
+            {/* Reply bar logic for nested replies */}
+            {isAuthenticated && (
+              <div className="mt-2">
+                {activeReply === reply.commentId ? (
+                  <div
+                    ref={el => { replyInputRefs.current[reply.commentId] = el; }}
+                    className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
+                  >
+                    <input
+                      data-editing="true"
+                      className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
+                      style={{ minHeight: 0 }}
+                      placeholder="Reply..."
+                      value={replyText}
+                      onChange={e => setReplyText(e.target.value)}
+                      onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(reply.commentId))}
+                    />
+                    <button
+                      className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
+                      onClick={() => replyText && handleSendReply(reply.commentId)}
+                      disabled={!replyText}
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="text-xs text-blue-600 hover:text-blue-800 mt-1 transition opacity-100"
+                    onClick={() => setActiveReply(reply.commentId)}
+                  >
+                    Reply
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Recursively render nested replies */}
+            {!reply.isResolved && renderReplies(
+              reply.commentId,
+              commentsByParent,
+              level + 1,
+              editingCommentId,
+              editText,
+              setEditText,
+              handleEditComment,
+              handleConfirmEdit,
+              handleCancelEdit,
+              handleDeleteComment,
+              menuOpen,
+              setMenuOpen,
+              handleCopyLink,
+              isAuthenticated,
+              activeReply,
+              replyText,
+              setReplyText,
+              setActiveReply,
+              handleSendReply,
+              replyInputRefs,
+              handleKeyPress,
+              popupRef,
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
+// Refactor renderRepliesSidebar để nhận đủ props/hàm xử lý action
+function renderRepliesSidebar(
+  comments: Comment[],
+  parentId: string | null = null,
+  props: {
+    editingCommentId: string | null;
+    editText: string;
+    setEditText: (v: string) => void;
+    handleEditComment: (c: Comment) => void;
+    handleConfirmEdit: (id: string) => void;
+    handleCancelEdit: () => void;
+    handleDeleteComment: (id: string) => void;
+    menuOpen: string | null;
+    setMenuOpen: (id: string | null) => void;
+    handleReopenComment: (id: string) => void;
+    isAuthenticated: boolean;
+    currentUserId: string | null;
+    noteOwnerId: string | null;
+    currentUserEmail: string | null;
+    handleKeyPress: (e: React.KeyboardEvent<HTMLInputElement>, cb: () => void) => void;
+    popupRef: React.RefObject<HTMLDivElement | null>;
+  }
+) {
+  const commentsByParent: { [parentId: string]: Comment[] } = {};
+  comments.forEach(c => {
+    const key = c.parentCommentId || '';
+    if (!commentsByParent[key]) commentsByParent[key] = [];
+    commentsByParent[key].push(c);
+  });
+
+  const replies = commentsByParent[parentId || ''] || [];
+  if (replies.length === 0) return null;
+
+  // Nếu là root (parentId null/rỗng), không lùi vào
+  const containerClass = parentId ? "ml-8 mt-1 space-y-2" : "mt-1 space-y-2";
+
+  return (
+    <div className={containerClass}>
+      {replies.map(r => {
+        const isRoot = !r.parentCommentId;
+        return (
+          <div key={r.commentId} className={`bg-gray-100 rounded px-3 py-2 text-xs text-gray-800 relative ${isRoot ? 'root-comment' : 'reply-comment'}`}>
+            <div className="flex items-center gap-2">
+              {/* Avatar */}
+              <div className="w-6 h-6 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                {r.authorName.charAt(0).toUpperCase()}
+              </div>
+              <span className="font-medium">{r.authorName}</span>
+              <span className="text-[10px] text-gray-400">{formatCommentDate(r.createdAt)}</span>
+              {/* Chỉ hiển thị "Resolved" ở comment gốc */}
+              {isRoot && r.isResolved && (
+                <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full ml-2">Resolved</span>
+              )}
+              <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                {/* Chỉ hiển thị nút Re-open ở comment gốc */}
+                {isRoot && r.isResolved && props.isAuthenticated && props.currentUserId === props.noteOwnerId && (
+                  <button
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100"
+                    title="Re-open comment"
+                    onClick={() => props.handleReopenComment(r.commentId)}
+                  >
+                    <Undo2 className="w-4 h-4 text-blue-600" />
+                  </button>
+                )}
+                {/* Các action khác giữ nguyên */}
+                {props.isAuthenticated && props.currentUserEmail === r.authorEmail && (
+                  <div className="relative" ref={props.menuOpen === r.commentId ? props.popupRef : null}>
+                                      <button
+                    className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
+                    onClick={() => props.setMenuOpen(props.menuOpen === r.commentId ? null : r.commentId)}
+                  >
+                    <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
+                  </button>
+                    {/* Dropdown menu for main comment */}
+                    {props.menuOpen === r.commentId && (
+                      <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
+                        <button
+                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
+                          onClick={() => props.handleEditComment(r)}
+                        >
+                          <Pencil className="w-4 h-4" /> Edit comment
+                        </button>
+                        <button
+                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
+                          onClick={() => props.handleDeleteComment(r.commentId)}
+                        >
+                          <Trash2 className="w-4 h-4" /> Delete comment
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            {/* Inline edit UI cho sidebar */}
+            {props.editingCommentId === r.commentId ? (
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  data-editing="true"
+                  className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                  value={props.editText}
+                  onChange={e => props.setEditText(e.target.value)}
+                  onKeyPress={e => props.handleKeyPress(e, () => props.editText.trim() && props.handleConfirmEdit(r.commentId))}
+                  autoFocus
+                />
+                <button
+                  className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
+                  onClick={props.handleCancelEdit}
+                >
+                  X
+                </button>
+              </div>
+            ) : (
+              <div className="text-sm text-black truncate max-w-[180px]">{r.content}</div>
+            )}
+            {/* Recursively render nested replies */}
+            {renderRepliesSidebar(comments, r.commentId, props)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function PublicNotePage() {
   const { publicId } = useParams();
@@ -399,7 +519,6 @@ export default function PublicNotePage() {
 
   // Sidebar state
   const [showSidebar, setShowSidebar] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Comments state
   const [comments, setComments] = useState<Comment[]>([]);
@@ -462,6 +581,12 @@ export default function PublicNotePage() {
 
   // Notification state
   const [notification, setNotification] = useState<NotificationData | null>(null);
+
+  // Add state for note owner email
+  const [noteOwnerId, setNoteOwnerId] = useState<string | null>(null);
+
+  // Get current user ID
+  const currentUserId = getCurrentUserId();
 
   // Filter comments based on selected filters
   const filteredComments = comments.filter(comment => {
@@ -814,19 +939,6 @@ export default function PublicNotePage() {
           console.log(`📢 ${newCount} new comments detected`);
         }
       }
-
-      // Debug logging for reply comments
-      if (!isRealTimeCheck) {
-        console.log('🔍 All comments fetched:', mappedComments);
-        console.log('🔍 Comments with parentCommentId:', mappedComments.filter((c: Comment) => c.parentCommentId && !isRootParent(c.parentCommentId)));
-        console.log('🔍 Root comments:', mappedComments.filter((c: Comment) => isRootParent(c.parentCommentId)));
-      }
-
-      const commentsByParent = groupCommentsByParent(mappedComments);
-      if (!isRealTimeCheck) {
-        console.log('🔍 Comments grouped by parent:', commentsByParent);
-      }
-
       setComments(mappedComments);
       setLastCommentCount(mappedComments.length);
     } catch (err) {
@@ -853,6 +965,7 @@ export default function PublicNotePage() {
         const res = await axiosInstance.get(`/notes/public/${publicId}`);
         const fetchedNote: NoteData = res.data?.data?.note;
         setNote(fetchedNote);
+        setNoteOwnerId(fetchedNote.userId);
       } catch (error) {
         console.error("❌ Lỗi khi tải note chia sẻ:", error);
       } finally {
@@ -930,7 +1043,7 @@ export default function PublicNotePage() {
   const commentsByParent = useMemo(() => groupCommentsByParent(comments), [comments]);
 
   // Determine if there are any comments - memoized
-  const hasAnyComment = Array.isArray(comments) && comments.some(c => !c.parentCommentId);
+  const hasAnyComment = Array.isArray(comments) && comments.some(c => !c.isResolved);
   if (loading) return <div className="text-center py-10">Đang tải...</div>;
 
   if (!note) {
@@ -973,15 +1086,7 @@ export default function PublicNotePage() {
         </div>
       )}
       <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-        {/* Sidebar (only if authenticated) */}
-        {isAuthenticated && (
-          <div className={`hidden lg:block transition-all duration-300 ease-in-out border-r border-[var(--border)] bg-[var(--card)] ${sidebarCollapsed ? 'w-20' : 'w-64'}`}>
-            <Sidebar
-              sidebarCollapsed={sidebarCollapsed}
-              setSidebarCollapsed={setSidebarCollapsed}
-            />
-          </div>
-        )}
+
 
         {/* Comments sidebar button - positioned in top-right corner */}
         {isAuthenticated && (
@@ -999,7 +1104,7 @@ export default function PublicNotePage() {
 
 
         {/* Main Content - dynamic layout based on comments */}
-        <main className={`pt-14 flex-1 p-6 sm:p-10 lg:p-16 max-w-7xl xl:max-w-8xl 2xl:max-w-[2000px] mx-auto transition-all duration-300 ease-in-out ${isAuthenticated ? (sidebarCollapsed ? 'lg:ml-10' : 'lg:ml-2') : ''} ${showSidebar ? 'mr-[24px]' : ''}`}>
+        <main className={`pt-14 flex-1 p-6 sm:p-10 lg:p-16 max-w-7xl xl:max-w-8xl 2xl:max-w-[2000px] mx-auto transition-all duration-300 ease-in-out ${showSidebar ? 'mr-[24px]' : ''}`}>
           {/* Header with comment sidebar toggle (only if authenticated) */}
           <div className="flex items-center justify-between mb-8">
             <div />
@@ -1079,7 +1184,7 @@ export default function PublicNotePage() {
                                     <input
                                       data-editing="true"
                                       className="flex-1 border-none outline-none text-sm"
-                                      placeholder="Thêm bình luận..."
+                                      placeholder="Add Comment..."
                                       value={blockCommentText}
                                       onChange={e => setBlockCommentText(e.target.value)}
                                       onKeyPress={e => handleKeyPress(e, () => blockCommentText.trim() && handleSendBlockComment(blockId))}
@@ -1140,23 +1245,13 @@ export default function PublicNotePage() {
                           <input
                             data-editing="true"
                             className="flex-1 border-none outline-none text-sm"
-                            placeholder="Thêm bình luận..."
+                            placeholder="Add Comment..."
                             value={selectionCommentText}
                             onChange={e => setSelectionCommentText(e.target.value)}
                             onKeyPress={e => handleKeyPress(e, () => selectionCommentText.trim() && handleSendSelectionComment(selectedText))}
                             autoFocus
                           />
                           <div className="w-px h-4 bg-gray-300"></div>
-                          <button
-                            className={`w-6 h-6 rounded-full transition ${selectionCommentText.trim()
-                              ? 'bg-blue-500 text-white hover:bg-blue-600'
-                              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                              }`}
-                            onClick={() => selectionCommentText.trim() && handleSendSelectionComment(selectedText)}
-                            disabled={!selectionCommentText.trim()}
-                          >
-                            ✓
-                          </button>
                           <button
                             className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
                             onClick={() => {
@@ -1216,30 +1311,31 @@ export default function PublicNotePage() {
                           id={`comment-${comment.commentId}`}
                           onMouseEnter={() => debouncedSetHoveredCommentAtomId(comment.atomId || null)}
                           onMouseLeave={() => debouncedSetHoveredCommentAtomId(null)}
-                          className={`bg-white text-black rounded-lg shadow p-4 border-l-4 border-yellow-400 relative group transition-transform duration-150 ${hoveredMenuCommentId === comment.commentId ? 'scale-[1.04] shadow-2xl bg-gray-100' : 'hover:scale-[1.02] hover:shadow-lg'}`}
+                          className={`bg-white text-black rounded-lg shadow p-4 border-l-4 border-yellow-400 relative transition-transform duration-150 ${hoveredMenuCommentId === comment.commentId ? 'scale-[1.04] shadow-2xl bg-gray-100' : 'hover:scale-[1.02] hover:shadow-lg'}`}
                         >
-                          {/* Mark as resolved button */}
-                          {isAuthenticated && (
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="font-semibold text-sm">{comment.authorName}</span>
-                              <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                              {comment.isResolved && (
-                                <>
-                                  <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
-                                  {isAuthenticated && (
-                                    <button
-                                      className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
-                                      title="Re-open comment"
-                                      onClick={() => handleReopenComment(comment.commentId)}
-                                    >
-                                      <Undo2 className="w-4 h-4 text-blue-600" />
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              {/* Group Mark as resolved + 3-dot menu sát phải */}
-                              {isAuthenticated && currentUserEmail === comment.authorEmail && (
-                                <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                          {/* Comment header - luôn hiển thị tên và ngày */}
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-semibold text-sm">{comment.authorName}</span>
+                            <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
+                            {comment.isResolved && (
+                              <>
+                                <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
+                                {isAuthenticated && currentUserId === noteOwnerId && (
+                                  <button
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
+                                    title="Re-open comment"
+                                    onClick={() => handleReopenComment(comment.commentId)}
+                                  >
+                                    <Undo2 className="w-4 h-4 text-blue-600" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {/* Group Mark as resolved + 3-dot menu sát phải - chỉ hiển thị khi đã đăng nhập */}
+                            {isAuthenticated && (
+                              <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                                {/* Nút Resolve - chỉ chủ sở hữu note mới có quyền */}
+                                {currentUserId === noteOwnerId && (
                                   <button
                                     className="p-1 rounded-full hover:bg-green-100 transition z-20"
                                     title="Mark as resolved"
@@ -1247,48 +1343,52 @@ export default function PublicNotePage() {
                                   >
                                     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
                                   </button>
-                                  <button
-                                    className="p-1 rounded-full hover:bg-gray-100 transition z-20"
-                                    onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                                  >
-                                    <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {isAuthenticated && menuOpen === comment.commentId && (
-                            <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
-                              <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleEditComment(comment)}
-                              >
-                                <Pencil className="w-4 h-4" /> Edit comment
-                              </button>
-                              <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleCopyLink(comment.commentId)}
-                              >
-                                <Link2 className="w-4 h-4" /> Copy link to this comment
-                              </button>
-                              <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200 text-red-600"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleDeleteComment(comment.commentId)}
-                              >
-                                <Trash2 className="w-4 h-4" /> Delete comment
-                              </button>
-                            </div>
-                          )}
-                          {/* <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-sm">{comment.authorName}</span>
-                            <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                          </div> */}
+                                )}
+
+                                {/* 3-dot menu - chỉ người tạo comment mới có quyền */}
+                                {currentUserEmail === comment.authorEmail && (
+                                  <div className="relative" ref={menuOpen === comment.commentId ? popupRef : null}>
+                                    <button
+                                      className="p-1 rounded-full hover:bg-gray-100 transition z-20"
+                                      onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                                    >
+                                      <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
+                                    </button>
+                                    
+                                    {/* Dropdown menu */}
+                                    {isAuthenticated && menuOpen === comment.commentId && currentUserEmail === comment.authorEmail && (
+                                      <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleEditComment(comment)}
+                                        >
+                                          <Pencil className="w-4 h-4" /> Edit comment
+                                        </button>
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleCopyLink(comment.commentId)}
+                                        >
+                                          <Link2 className="w-4 h-4" /> Copy link to this comment
+                                        </button>
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200 text-red-600"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleDeleteComment(comment.commentId)}
+                                        >
+                                          <Trash2 className="w-4 h-4" /> Delete comment
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                           {/* Inline edit UI */}
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
@@ -1300,16 +1400,6 @@ export default function PublicNotePage() {
                                 onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
                                 autoFocus
                               />
-                              <button
-                                className={`w-6 h-6 rounded-full transition ${editText.trim()
-                                  ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                  }`}
-                                onClick={() => editText.trim() && handleConfirmEdit(comment.commentId)}
-                                disabled={!editText.trim()}
-                              >
-                                ✓
-                              </button>
                               <button
                                 className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
                                 onClick={handleCancelEdit}
@@ -1381,6 +1471,7 @@ export default function PublicNotePage() {
                             handleSendReply,
                             replyInputRefs,
                             handleKeyPress,
+                            popupRef,
                           )}
                         </div>
                       ))}
@@ -1392,28 +1483,29 @@ export default function PublicNotePage() {
                           onMouseLeave={() => debouncedSetHoveredCommentAtomId(null)}
                           className={`bg-white text-black rounded-lg shadow p-4 border-l-4 border-yellow-400 relative group transition-transform duration-150 ${hoveredSelectionAtomId === comment.atomId || hoveredCommentAtomId === comment.atomId ? 'scale-[1.04] shadow-2xl bg-yellow-100' : 'hover:scale-[1.02] hover:shadow-lg'}`}
                         >
-                          {/* Mark as resolved button */}
-                          {isAuthenticated && (
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="font-semibold text-sm">{comment.authorName}</span>
-                              <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                              {comment.isResolved && (
-                                <>
-                                  <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
-                                  {isAuthenticated && (
-                                    <button
-                                      className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
-                                      title="Re-open comment"
-                                      onClick={() => handleReopenComment(comment.commentId)}
-                                    >
-                                      <Undo2 className="w-4 h-4 text-blue-600" />
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              {/* Group Mark as resolved + 3-dot menu sát phải */}
-                              {isAuthenticated && currentUserEmail === comment.authorEmail && (
-                                <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                          {/* Comment header - luôn hiển thị tên và ngày */}
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-semibold text-sm">{comment.authorName}</span>
+                            <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
+                            {comment.isResolved && (
+                              <>
+                                <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full mr-2">Resolved</span>
+                                {isAuthenticated && currentUserId === noteOwnerId && (
+                                  <button
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100 ml-1"
+                                    title="Re-open comment"
+                                    onClick={() => handleReopenComment(comment.commentId)}
+                                  >
+                                    <Undo2 className="w-4 h-4 text-blue-600" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {/* Group Mark as resolved + 3-dot menu sát phải - chỉ hiển thị khi đã đăng nhập */}
+                            {isAuthenticated && (
+                              <div className="flex flex-row items-center gap-x-0.5 ml-auto">
+                                {/* Nút Resolve - chỉ chủ sở hữu note mới có quyền */}
+                                {currentUserId === noteOwnerId && (
                                   <button
                                     className="p-1 rounded-full hover:bg-green-100 transition z-20"
                                     title="Mark as resolved"
@@ -1421,40 +1513,52 @@ export default function PublicNotePage() {
                                   >
                                     <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
                                   </button>
-                                  <button
-                                    className="p-1 rounded-full hover:bg-gray-100 transition z-20"
-                                    onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                                  >
-                                    <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {isAuthenticated && menuOpen === comment.commentId && (
-                            <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
-                              <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleEditComment(comment)}
-                              >
-                                <Pencil className="w-4 h-4" /> Edit comment
-                              </button>
-                              <button
-                                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200 text-red-600"
-                                onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
-                                onMouseLeave={() => setHoveredMenuCommentId(null)}
-                                onClick={() => handleDeleteComment(comment.commentId)}
-                              >
-                                <Trash2 className="w-4 h-4" /> Delete comment
-                              </button>
-                            </div>
-                          )}
-                          {/* <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-sm">{comment.authorName}</span>
-                            <span className="text-xs text-gray-400">{formatCommentDate(comment.createdAt)}</span>
-                          </div> */}
+                                )}
+
+                                {/* 3-dot menu - chỉ người tạo comment mới có quyền */}
+                                {currentUserEmail === comment.authorEmail && (
+                                  <div className="relative" ref={menuOpen === comment.commentId ? popupRef : null}>
+                                    <button
+                                      className="p-1 rounded-full hover:bg-gray-100 transition z-20"
+                                      onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
+                                    >
+                                      <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
+                                    </button>
+                                    
+                                    {/* Dropdown menu */}
+                                    {isAuthenticated && menuOpen === comment.commentId && currentUserEmail === comment.authorEmail && (
+                                      <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleEditComment(comment)}
+                                        >
+                                          <Pencil className="w-4 h-4" /> Edit comment
+                                        </button>
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleCopyLink(comment.commentId)}
+                                        >
+                                          <Link2 className="w-4 h-4" /> Copy link to this comment
+                                        </button>
+                                        <button
+                                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-200 text-red-600"
+                                          onMouseEnter={() => setHoveredMenuCommentId(comment.commentId)}
+                                          onMouseLeave={() => setHoveredMenuCommentId(null)}
+                                          onClick={() => handleDeleteComment(comment.commentId)}
+                                        >
+                                          <Trash2 className="w-4 h-4" /> Delete comment
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                           {/* Inline edit UI */}
                           {editingCommentId === comment.commentId ? (
                             <div className="flex items-center gap-2 mt-1">
@@ -1466,16 +1570,6 @@ export default function PublicNotePage() {
                                 onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
                                 autoFocus
                               />
-                              <button
-                                className={`w-6 h-6 rounded-full transition ${editText.trim()
-                                  ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                  }`}
-                                onClick={() => editText.trim() && handleConfirmEdit(comment.commentId)}
-                                disabled={!editText.trim()}
-                              >
-                                ✓
-                              </button>
                               <button
                                 className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
                                 onClick={handleCancelEdit}
@@ -1544,7 +1638,8 @@ export default function PublicNotePage() {
                             setActiveReply,
                             handleSendReply,
                             replyInputRefs,
-                            handleKeyPress
+                            handleKeyPress,
+                            popupRef,
                           )}
                         </div>
                       ))}
@@ -1727,121 +1822,36 @@ export default function PublicNotePage() {
 
               {/* Comments List - Now with full comment functionality */}
               <div className="flex-1 overflow-y-auto">
-                {Object.entries(groupedFilteredComments).map(([dateKey, dateComments]) => (
-                  <div key={dateKey}>
-                    {/* Date Header */}
-                    <div className="px-4 py-3 bg-white">
-                      <h3 className="text-sm font-medium text-gray-700">{dateKey}</h3>
-                    </div>
-
-                    {/* Comments for this date */}
-                    {dateComments.map((comment) => (
-                      <div key={comment.commentId} className="p-4 border-b border-gray-200">
-                        <div className="flex items-start gap-3 mb-2">
-                          {/* Avatar */}
-                          <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                            {comment.authorName.charAt(0).toUpperCase()}
-                          </div>
-                          {/* Comment Info */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-black">{comment.authorName}</span>
-                              <span className="text-xs text-gray-500">{formatCommentDate(comment.createdAt)}</span>
-                              {comment.isResolved && (
-                                <span className="text-xs text-green-600 bg-green-100 px-2 py-0.5 rounded-full">Resolved</span>
-                              )}
-                              <div className="flex flex-row items-center gap-x-0.5 ml-auto">
-                                {comment.isResolved && isAuthenticated && currentUserEmail === comment.authorEmail && (
-                                  <button
-                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-blue-100"
-                                    title="Re-open comment"
-                                    onClick={() => handleReopenComment(comment.commentId)}
-                                  >
-                                    <Undo2 className="w-4 h-4 text-blue-600" />
-                                  </button>
-                                )}
-                                {isAuthenticated && currentUserEmail === comment.authorEmail && (
-                                  <div className="relative">
-                                    <button
-                                      className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
-                                      onClick={() => setMenuOpen(menuOpen === comment.commentId ? null : comment.commentId)}
-                                    >
-                                      <MoreHorizontal className="w-5 h-5 text-gray-400 group-hover:text-gray-700" />
-                                    </button>
-                                    {/* Dropdown menu for main comment */}
-                                    {menuOpen === comment.commentId && (
-                                      <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
-                                        <button
-                                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left"
-                                          onClick={() => handleEditComment(comment)}
-                                        >
-                                          <Pencil className="w-4 h-4" /> Edit comment
-                                        </button>
-                                        <button
-                                          className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-50 text-left text-red-600"
-                                          onClick={() => handleDeleteComment(comment.commentId)}
-                                        >
-                                          <Trash2 className="w-4 h-4" /> Delete comment
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            {/* Inline edit UI cho sidebar */}
-                            {editingCommentId === comment.commentId ? (
-                              <div className="flex items-center gap-2 mt-1">
-                                <input
-                                  data-editing="true"
-                                  className="flex-1 border border-gray-200 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-                                  value={editText}
-                                  onChange={e => setEditText(e.target.value)}
-                                  onKeyPress={e => handleKeyPress(e, () => editText.trim() && handleConfirmEdit(comment.commentId))}
-                                  autoFocus
-                                />
-                                <button
-                                  className={`w-6 h-6 rounded-full transition ${editText.trim()
-                                    ? 'bg-blue-500 text-white hover:bg-blue-600'
-                                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                    }`}
-                                  onClick={() => editText.trim() && handleConfirmEdit(comment.commentId)}
-                                  disabled={!editText.trim()}
-                                >
-                                  ✓
-                                </button>
-                                <button
-                                  className="w-6 h-6 bg-gray-200 text-gray-400 rounded-full hover:bg-gray-300 transition"
-                                  onClick={handleCancelEdit}
-                                >
-                                  X
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="text-sm text-black truncate max-w-[180px]">{comment.content}</div>
-                            )}
-                            {/* Replies: show as indented blocks below the main comment */}
-                            {commentsByParent[comment.commentId] && commentsByParent[comment.commentId].length > 0 && (
-                              <div className="ml-8 mt-1 space-y-2">
-                                {commentsByParent[comment.commentId].map(r => (
-                                  <div key={r.commentId} className="bg-gray-100 rounded px-3 py-2 text-xs text-gray-800 relative group">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-medium">{r.authorName}</span>
-                                      <span className="text-[10px] text-gray-400">{formatCommentDate(r.createdAt)}</span>
-                                    </div>
-                                    <div>{r.content}</div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                          {/* 3-dot menu for main comment only on hover */}
-
-                        </div>
+                {Object.entries(groupedFilteredComments).map(([dateKey, dateCommentsRaw]) => {
+                  const dateComments = dateCommentsRaw as Comment[];
+                  return (
+                    <div key={dateKey}>
+                      {/* Date Header */}
+                      <div className="px-4 py-3 bg-white">
+                        <h3 className="text-sm font-medium text-gray-700">{dateKey}</h3>
                       </div>
-                    ))}
-                  </div>
-                ))}
+                      {/* Render toàn bộ cây comment của ngày này */}
+                      {renderRepliesSidebar(dateComments, null, {
+                        editingCommentId,
+                        editText,
+                        setEditText,
+                        handleEditComment,
+                        handleConfirmEdit,
+                        handleCancelEdit,
+                        handleDeleteComment,
+                        menuOpen,
+                        setMenuOpen,
+                        handleReopenComment,
+                        isAuthenticated,
+                        currentUserId,
+                        noteOwnerId,
+                        currentUserEmail,
+                        handleKeyPress,
+                        popupRef,
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

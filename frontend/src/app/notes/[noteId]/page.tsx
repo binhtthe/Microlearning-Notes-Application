@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import axiosInstance from "@/API/axiosInstance";
-import Sidebar from "@/components/Sidebar";
 import {
   BookOpen,
   Pencil,
@@ -71,8 +70,6 @@ export default function NoteDetailPage() {
   const [isSharing, setIsSharing] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
   // Sidebar state for slide effect
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true); // Sidebar toggle state
   const [notification, setNotification] = useState<NotificationData | null>(null);
 
   useEffect(() => {
@@ -138,55 +135,27 @@ export default function NoteDetailPage() {
   if (!noteData) return <div className="text-center py-10">Loading...</div>;
 
   return (
-    <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      {/* Sidebar (App Navigation) */}
-      <div
-        className={`hidden lg:block transition-all duration-300 ${sidebarCollapsed ? 'w-8' : 'w-24'} border-r border-[var(--border)] bg-[var(--card)]`}
-      >
-        <Sidebar sidebarCollapsed={sidebarCollapsed} setSidebarCollapsed={setSidebarCollapsed} />
-      </div>
-      {/* Sidebar Toggle Button for left sidebar */}
-      <button
-        className="fixed top-4 left-4 z-30 bg-[var(--card)] border border-[var(--border)] rounded-full p-2 shadow-md lg:hidden"
-        onClick={() => setSidebarCollapsed((prev) => !prev)}
-        aria-label="Toggle sidebar"
-      >
-        {sidebarCollapsed ? "→" : "←"}
-      </button>
-      {/* Sidebar Toggle Button for right sidebar */}
-      <button
-        className="fixed top-4 right-4 z-30 bg-[var(--card)] border border-[var(--border)] rounded-full p-2 shadow-md lg:hidden"
-        onClick={() => setSidebarOpen((prev) => !prev)}
-        aria-label="Toggle details sidebar"
-      >
-        <span>{sidebarOpen ? "→" : "←"}</span>
-      </button>
+    <div className="bg-[var(--background)] text-[var(--foreground)] h-screen">
       {/* Main Content Grid */}
-      <main
-        className={`flex-1 bg-[var(--background-secondary)] transition-all duration-500 ${sidebarCollapsed ? 'ml-12' : 'ml-36'} pl-2 pr-4 sm:pr-6 lg:pr-8`}
-      >
-        <header className="w-full bg-[var(--background-secondary)] border-b border-[var(--border)] flex-shrink-0 z-10 px-2 sm:px-4 lg:px-6 py-1 pb-8">
-          <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center space-x-1">
-                <Link
-                  href="/notes/by-user"
-                  className="flex items-center text-sm text-[var(--primary)] hover:underline"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-1 text-[var(--primary)]" />
-                </Link>
-                <div>
-                  <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Note Details</h1>
-                </div>
-                </div>
-
+      <main className="w-full min-h-screen bg-[var(--background-secondary)] transition-all duration-500">
+        <div className="flex items-center px-4 py-3">
+          <div className="flex items-center space-x-3">
+            <Link
+              href="/notes/by-user"
+              className="flex items-center text-sm text-[var(--primary)] hover:underline"
+            >
+              <ArrowLeft className="w-4 h-4 mr-1 text-[var(--primary)]" />
+            </Link>
+            <div>
+              <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Note Details</h1>
             </div>
-          </header>
+          </div>
+        </div>
+
         <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-12 gap-6">
+          <div className="grid grid-cols-12 gap-6 mt-8">
             {/* Note Content (main card) */}
-            <div className={`col-span-12 ${
-              sidebarCollapsed ? "lg:col-span-9" : (sidebarOpen ? "lg:col-span-9" : "lg:col-span-12")
-            } space-y-6 transition-all duration-300`}>
+            <div className={`col-span-12 lg:col-span-9 space-y-6 transition-all duration-300`}>
               {/* Title */}
               <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent">
@@ -202,8 +171,7 @@ export default function NoteDetailPage() {
               </Card>
             </div>
             {/* Sidebar Elements (right sidebar) */}
-            {sidebarOpen && (
-              <div className={`col-span-12 ${sidebarCollapsed ? "lg:col-span-3" : "lg:col-span-3"} space-y-6 transition-all duration-300`}>
+            <div className={`col-span-12 lg:col-span-3 space-y-6 transition-all duration-300`}>
                 {/* Overview */}
                 <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
                   <CardHeader>
@@ -321,7 +289,6 @@ export default function NoteDetailPage() {
                   </CardContent>
                 </Card>
               </div>
-            )}
           </div>
         </div>
         {showMindmapModal && (

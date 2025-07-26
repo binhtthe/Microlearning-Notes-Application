@@ -23,7 +23,7 @@ import {
   ChevronLeft,
   Trash2,
   BookOpen,
-  Archive as ArchiveIcon
+
 } from "lucide-react";
 
 interface JwtPayload {
@@ -304,7 +304,7 @@ export default function Sidebar({
                   <span className="text-sm">{t("nav.allAtoms")}</span>
                 )}
               </Link>
-              {/* Archive Page Link */}
+              {/* Archive Page Link
               <Link
                 href="/archive"
                 className={`flex items-center ${
@@ -318,7 +318,7 @@ export default function Sidebar({
                 {!sidebarCollapsed && (
                   <span className="text-sm">{t("nav.archive")}</span>
                 )}
-              </Link>
+              </Link> */}
               <Link
                 href="#"
                 className={`flex items-center ${
