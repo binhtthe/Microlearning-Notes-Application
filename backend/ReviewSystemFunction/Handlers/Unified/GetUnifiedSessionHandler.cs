@@ -110,10 +110,16 @@ namespace ReviewSystemFunction.Handlers.Unified
                     Timestamp = DateTime.UtcNow
                 };
 
+                // Serialize using JsonHelper to ensure camelCase formatting
+                var jsonBody = JsonHelper.Serialize(apiResponse);
+
+                // Log the actual JSON output for debugging
+                context.Logger.LogInformation($"[GetUnifiedSession] Response JSON: {jsonBody}");
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,
-                    Body = JsonHelper.Serialize(apiResponse),
+                    Body = jsonBody,
                     Headers = new Dictionary<string, string>
                     {
                         { "Content-Type", "application/json" },

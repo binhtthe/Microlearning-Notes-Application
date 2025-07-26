@@ -215,9 +215,44 @@ export default function NoteStatisticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [isStartingReview, setIsStartingReview] = useState(false);
 
+  // Session state for existing session handling
+  const [hasExistingSession, setHasExistingSession] = useState(false);
+  const [existingSessionData, setExistingSessionData] = useState<any>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(false);
+
   // Pagination state for atoms list
   const [currentPage, setCurrentPage] = useState(1);
   const atomsPerPage = 10;
+
+  // Check for existing session for this note
+  const checkExistingSession = async () => {
+    if (typeof noteId !== 'string') return;
+
+    try {
+      setIsCheckingSession(true);
+      const userId = getCurrentUserId();
+      if (!userId) return;
+
+      console.log('🔍 Checking for existing session on page load for note:', noteId);
+      const existingSessionCheck = await reviewService.checkForExistingNoteSpecificSession(userId, noteId);
+
+      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
+        console.log('✅ Found existing session on page load:', existingSessionCheck.sessionData.sessionId);
+        setHasExistingSession(true);
+        setExistingSessionData(existingSessionCheck.sessionData);
+      } else {
+        console.log('📭 No existing session found on page load');
+        setHasExistingSession(false);
+        setExistingSessionData(null);
+      }
+    } catch (error) {
+      console.error('❌ Error checking for existing session:', error);
+      setHasExistingSession(false);
+      setExistingSessionData(null);
+    } finally {
+      setIsCheckingSession(false);
+    }
+  };
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -254,6 +289,9 @@ export default function NoteStatisticsPage() {
             setStatisticsData(data);
           }
         }
+
+        // Check for existing session after loading statistics
+        await checkExistingSession();
       } catch (err) {
         setError("Failed to load statistics data");
         console.error("Error fetching statistics:", err);
@@ -283,18 +321,69 @@ export default function NoteStatisticsPage() {
         throw new Error('Invalid note ID');
       }
 
-      console.log('🚀 Starting note-specific review session for note:', noteId);
+      if (hasExistingSession && existingSessionData?.sessionId) {
+        // Continue existing session
+        console.log('🔗 Continuing existing note-specific session:', existingSessionData.sessionId);
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${existingSessionData.sessionId}`;
+        router.push(unifiedSessionUrl);
+      } else {
+        // Create new session
+        console.log('🚀 Creating new note-specific session for note:', noteId);
+        const sessionResponse = await reviewService.startNoteSpecificSession(userId, noteId);
+        console.log('📋 New session response received:', sessionResponse);
 
-      // Start note-specific session (this will automatically resume if one exists)
-      const sessionResponse = await reviewService.startNoteSpecificSession(userId, noteId);
-      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+        if (!sessionResponse.sessionId) {
+          throw new Error('No session ID returned from startNoteSpecificSession');
+        }
 
-      console.log('🔗 Routing to note-specific session:', unifiedSessionUrl);
-      router.push(unifiedSessionUrl);
+        // Update state to reflect new session
+        setHasExistingSession(true);
+        setExistingSessionData({ sessionId: sessionResponse.sessionId });
+
+        const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+        console.log('🔗 Routing to new note-specific session:', unifiedSessionUrl);
+        router.push(unifiedSessionUrl);
+      }
 
     } catch (error) {
       console.error('❌ Error starting note-specific review session:', error);
       // Fallback to general review page
+      router.push('/reviews/unified/atomDueReview');
+    } finally {
+      setIsStartingReview(false);
+    }
+  };
+
+  // Handle restarting an existing session
+  const handleRestartReview = async () => {
+    if (!existingSessionData?.sessionId || typeof noteId !== 'string') return;
+
+    setIsStartingReview(true);
+    try {
+      const userId = getCurrentUserId();
+      if (!userId) {
+        throw new Error('User not authenticated');
+      }
+
+      console.log('🔄 Restarting note-specific session:', existingSessionData.sessionId);
+
+      // Restart the existing session
+      const sessionResponse = await reviewService.restartNoteSpecificSession(userId, existingSessionData.sessionId, noteId);
+      console.log('📋 Restarted session response:', sessionResponse);
+
+      if (!sessionResponse.sessionId) {
+        throw new Error('No session ID returned from restartNoteSpecificSession');
+      }
+
+      // Update session data with restarted session
+      setExistingSessionData({ sessionId: sessionResponse.sessionId });
+
+      const unifiedSessionUrl = `/reviews/unified/sessions?sessionId=${sessionResponse.sessionId}`;
+      console.log('🔗 Routing to restarted note-specific session:', unifiedSessionUrl);
+      router.push(unifiedSessionUrl);
+
+    } catch (error) {
+      console.error('❌ Error restarting session:', error);
       router.push('/reviews/unified/atomDueReview');
     } finally {
       setIsStartingReview(false);
@@ -380,25 +469,52 @@ export default function NoteStatisticsPage() {
               </div>
             </div>
 
-            {/* Start Review Button */}
+            {/* Review Buttons */}
             {statisticsData && statisticsData.totalAtoms > 0 && statisticsData.notReviewedAtoms > 0 && (
-              <button
-                onClick={handleStartReview}
-                disabled={isStartingReview}
-                className="flex items-center space-x-2 px-4 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
-              >
-                {isStartingReview ? (
-                  <>
-                    <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Starting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3" />
-                    <span>Start Review</span>
-                  </>
+              <div className="flex items-center space-x-3">
+                {/* Primary Review Button */}
+                <button
+                  onClick={handleStartReview}
+                  disabled={isStartingReview || isCheckingSession}
+                  className="flex items-center space-x-2 px-4 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                >
+                  {isStartingReview ? (
+                    <>
+                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Starting...</span>
+                    </>
+                  ) : isCheckingSession ? (
+                    <>
+                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Checking...</span>
+                    </>
+                  ) : hasExistingSession ? (
+                    <>
+                      <Play className="w-3 h-3" />
+                      <span>Continue Review</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      <span>Start Review</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Restart Button - only show if there's an existing session */}
+                {hasExistingSession && !isCheckingSession && (
+                  <button
+                    onClick={handleRestartReview}
+                    disabled={isStartingReview}
+                    className="flex items-center space-x-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                  >
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>Restart Review</span>
+                  </button>
                 )}
-              </button>
+              </div>
             )}
           </div>
         </div>

@@ -223,15 +223,21 @@ export interface UnifiedSessionResponse {
   currentAtomIndex: number;
 }
 
+// Helper function to get authentication token
+function getAuthToken(): string {
+  return localStorage.getItem('token') || 'test-token';
+}
+
 // Unified API service - embedded from individual level services
 class UnifiedReviewApiService {
   private baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
 
   async startSession(userId: string, maxAtoms: number = 15): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/sessions`, {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`,
       },
       body: JSON.stringify({
         userId: userId,
@@ -254,11 +260,12 @@ class UnifiedReviewApiService {
     return data.data;
   }
 
-  async getSessionState(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
-    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
+  async getSessionState(sessionId: string): Promise<UnifiedSessionResponse> {
+    const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`,
       }
     });
 
@@ -275,6 +282,7 @@ class UnifiedReviewApiService {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`,
       },
       body: JSON.stringify({
         atomId,
@@ -297,6 +305,7 @@ class UnifiedReviewApiService {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getAuthToken()}`,
       },
       body: JSON.stringify({
         userId: userId,
@@ -367,17 +376,25 @@ export function useUnifiedSession(sessionId?: string) {
       const { getCurrentUserId } = await import('@/utils/auth');
       const userId = getCurrentUserId();
 
+      console.log('🔍 Initializing session with sessionId:', sessionId, 'userId:', userId);
+
       if (sessionId) {
         // Try to get existing session
         try {
-          sessionResponse = await unifiedApiService.getSessionState(sessionId, userId);
-        } catch {
+          console.log('📡 Attempting to get existing session:', sessionId);
+          sessionResponse = await unifiedApiService.getSessionState(sessionId);
+          console.log('✅ Successfully loaded existing session:', sessionResponse.sessionId);
+        } catch (error) {
+          console.warn('❌ Failed to load existing session, starting new one:', error);
           // If session not found, start new one
           sessionResponse = await unifiedApiService.startSession(userId);
+          console.log('✅ Started new fallback session:', sessionResponse.sessionId);
         }
       } else {
         // Start new session
+        console.log('🆕 No sessionId provided, starting new session');
         sessionResponse = await unifiedApiService.startSession(userId);
+        console.log('✅ Started new session:', sessionResponse.sessionId);
       }
 
       // Check if we need to wait for Level 1 question type selection
