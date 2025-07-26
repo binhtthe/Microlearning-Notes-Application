@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   CheckCircle,
   XCircle,
-  Clock,
   Play,
   Eye,
   AlertCircle,
@@ -608,11 +607,11 @@ export default function NoteStatisticsPage() {
             <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">In Progress</p>
-                  <p className="text-xl font-semibold text-orange-600">{statisticsData.reviewedAtoms - statisticsData.completedAtoms}</p>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">Failed</p>
+                  <p className="text-xl font-semibold text-red-600">{statisticsData.failedAtoms}</p>
                 </div>
-                <div className="p-2 bg-orange-100 rounded-lg">
-                  <Clock className="w-4 h-4 text-orange-600" />
+                <div className="p-2 bg-red-100 rounded-lg">
+                  <XCircle className="w-4 h-4 text-red-600" />
                 </div>
               </div>
             </div>
@@ -750,9 +749,6 @@ export default function NoteStatisticsPage() {
                               )}
                               {atom.reviewStatus === 'failed' && (
                                 <XCircle className="w-3 h-3 text-red-600" />
-                              )}
-                              {atom.reviewStatus === 'in_progress' && (
-                                <Clock className="w-3 h-3 text-orange-600" />
                               )}
                               {atom.reviewStatus === 'not_started' && (
                                 <div className="w-3 h-3 rounded-full border border-gray-300" />

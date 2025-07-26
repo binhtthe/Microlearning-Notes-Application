@@ -191,19 +191,22 @@ namespace NoteManagementFunction.Services
 
                 Console.WriteLine($"[DEBUG] GetAtomStatisticsAsync: Found {attempts.Count} attempts, {sessions.Count} sessions for atom {atom.AtomId}");
 
-                // Analyze attempts to determine current status and statistics
-                var level1Scores = attempts.Where(a => a.Level == 1).Select(a => a.Score).ToList();
-                var level2Scores = attempts.Where(a => a.Level == 2).Select(a => a.Score).ToList();
-                var level3Scores = attempts.Where(a => a.Level == 3).Select(a => a.Score).ToList();
+                // Filter out invalid attempts based on level constraints
+                var validAttempts = ValidateAttempts(attempts);
 
-                var totalAttempts = attempts.Count;
-                var successfulAttempts = attempts.Count(a => a.IsCorrect);
-                var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                // Analyze attempts to determine current status and statistics
+                var level1Scores = validAttempts.Where(a => a.Level == 1).Select(a => a.Score).ToList();
+                var level2Scores = validAttempts.Where(a => a.Level == 2).Select(a => a.Score).ToList();
+                var level3Scores = validAttempts.Where(a => a.Level == 3).Select(a => a.Score).ToList();
+
+                var totalAttempts = validAttempts.Count;
+                var successfulAttempts = validAttempts.Count(a => a.IsCorrect);
+                var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
                 // Determine review status based on unified review data
-                var reviewStatus = DetermineReviewStatusFromUnifiedData(attempts, sessions);
-                var currentLevel = DetermineCurrentLevelFromUnifiedData(attempts, sessions);
-                var nextReviewLevel = DetermineNextReviewLevel(attempts, reviewStatus);
+                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions);
+                var currentLevel = DetermineCurrentLevelFromUnifiedData(validAttempts, sessions);
+                var nextReviewLevel = DetermineNextReviewLevel(validAttempts, reviewStatus);
 
                 Console.WriteLine($"[DEBUG] GetAtomStatisticsAsync: Atom {atom.AtomId} - Status: {reviewStatus}, Level: {currentLevel}");
 
@@ -211,7 +214,7 @@ namespace NoteManagementFunction.Services
                 AtomFailureDetailsResponse failureDetails = null;
                 if (reviewStatus == "failed")
                 {
-                    var lastFailedAttempt = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                    var lastFailedAttempt = validAttempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
                     if (lastFailedAttempt != null)
                     {
                         failureDetails = new AtomFailureDetailsResponse
@@ -225,8 +228,8 @@ namespace NoteManagementFunction.Services
 
                 // Process session data for enhanced statistics
                 var recentSessions = ProcessSessionsForStatistics(sessions);
-                var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, attempts);
-                var performanceMetrics = CalculatePerformanceMetrics(attempts);
+                var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, validAttempts);
+                var performanceMetrics = CalculatePerformanceMetrics(validAttempts);
 
                 return new AtomStatisticsResponse
                 {
@@ -708,15 +711,55 @@ namespace NoteManagementFunction.Services
             if (!attempts.Any())
                 return "not_started";
 
-            var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
-            if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 80))
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
+
+            // Check for completion: Level 3 success with score >= 50
+            var level3Attempts = validAttempts.Where(a => a.Level == 3).ToList();
+            if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
                 return "completed";
 
-            var recentFailures = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).Take(3);
-            if (recentFailures.Count() >= 3)
+            // Any failure at any level means the atom is failed
+            var failures = validAttempts.Where(a => !a.IsCorrect).ToList();
+            if (failures.Any())
                 return "failed";
 
-            return "in_progress";
+            // If there are only successful attempts but no Level 3 completion yet, still failed
+            // (This shouldn't happen in normal flow, but being explicit)
+            return "failed";
+        }
+
+        /// <summary>
+        /// Validates attempts based on level constraints:
+        /// - Level 1: AttemptNumber can be 1, 2, or 3
+        /// - Level 2: AttemptNumber must be 1
+        /// - Level 3: AttemptNumber must be 1
+        /// </summary>
+        private List<UnifiedAttempt> ValidateAttempts(List<UnifiedAttempt> attempts)
+        {
+            var validAttempts = new List<UnifiedAttempt>();
+
+            foreach (var attempt in attempts)
+            {
+                bool isValid = attempt.Level switch
+                {
+                    1 => attempt.AttemptNumber >= 1 && attempt.AttemptNumber <= 3,
+                    2 => attempt.AttemptNumber == 1,
+                    3 => attempt.AttemptNumber == 1,
+                    _ => false
+                };
+
+                if (isValid)
+                {
+                    validAttempts.Add(attempt);
+                }
+                else
+                {
+                    Console.WriteLine($"[WARNING] Invalid attempt found: Level {attempt.Level}, AttemptNumber {attempt.AttemptNumber} for AttemptId {attempt.AttemptId}");
+                }
+            }
+
+            return validAttempts;
         }
 
         private int DetermineCurrentLevel(List<UnifiedAttempt> attempts)
@@ -724,9 +767,14 @@ namespace NoteManagementFunction.Services
             if (!attempts.Any())
                 return 1;
 
-            var maxLevel = attempts.Max(a => a.Level);
-            var lastSuccessfulLevel = attempts.Where(a => a.IsCorrect).DefaultIfEmpty().Max(a => a?.Level ?? 0);
-            
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
+            if (!validAttempts.Any())
+                return 1;
+
+            var maxLevel = validAttempts.Max(a => a.Level);
+            var lastSuccessfulLevel = validAttempts.Where(a => a.IsCorrect).DefaultIfEmpty().Max(a => a?.Level ?? 0);
+
             return Math.Max(1, lastSuccessfulLevel);
         }
 
@@ -738,8 +786,13 @@ namespace NoteManagementFunction.Services
             if (!attempts.Any())
                 return 1;
 
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
+            if (!validAttempts.Any())
+                return 1;
+
             var currentLevel = DetermineCurrentLevel(attempts);
-            var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).First();
+            var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).First();
 
             if (lastAttempt.IsCorrect && lastAttempt.Score >= 70)
                 return Math.Min(3, currentLevel + 1);
@@ -770,19 +823,11 @@ namespace NoteManagementFunction.Services
 
                 // If we have level 3 successful attempts, it's completed
                 var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
-                if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 80))
+                if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
                 {
                     Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found successful level 3 attempts - completed");
                     return "completed";
                 }
-            }
-
-            // Check for in-progress sessions
-            var inProgressSessions = sessions.Where(s => s.Status == "in_progress" || s.Status == "active").ToList();
-            if (inProgressSessions.Any())
-            {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found in-progress sessions - in_progress");
-                return "in_progress";
             }
 
             // Fall back to attempt-based analysis
@@ -797,8 +842,13 @@ namespace NoteManagementFunction.Services
             if (!attempts.Any())
                 return 1;
 
-            // Find the highest level with successful attempts
-            var successfulAttempts = attempts.Where(a => a.IsCorrect && a.Score >= 80).ToList();
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
+            if (!validAttempts.Any())
+                return 1;
+
+            // Find the highest level with successful attempts (using score >= 70 for progression)
+            var successfulAttempts = validAttempts.Where(a => a.IsCorrect && a.Score >= 70).ToList();
             if (successfulAttempts.Any())
             {
                 var highestSuccessfulLevel = successfulAttempts.Max(a => a.Level);
@@ -807,7 +857,7 @@ namespace NoteManagementFunction.Services
             }
 
             // If no successful attempts, return the level of the most recent attempt
-            var mostRecentAttempt = attempts.OrderByDescending(a => a.Timestamp).First();
+            var mostRecentAttempt = validAttempts.OrderByDescending(a => a.Timestamp).First();
             Console.WriteLine($"[DEBUG] DetermineCurrentLevelFromUnifiedData: Most recent attempt level: {mostRecentAttempt.Level}");
             return mostRecentAttempt.Level;
         }

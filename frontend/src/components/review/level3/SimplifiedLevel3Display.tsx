@@ -19,26 +19,24 @@ interface SimplifiedLevel3DisplayProps {
 function validateLevel3Answer(answer: string) {
   const wordCount = answer.trim().split(/\s+/).filter(word => word.length > 0).length;
   const characterCount = answer.length;
-  
+
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // Minimum requirements
-  if (wordCount < 50) {
-    errors.push('Your answer must be at least 50 words long for a complete application response.');
-  }
-  
-  if (characterCount < 200) {
-    errors.push('Please provide more detail in your response (minimum 200 characters).');
+  // No minimum requirements - users can submit any length response
+  // Removed minimum word and character requirements to allow flexible responses
+
+  // Recommendations (optional guidance)
+  if (wordCount > 0 && wordCount < 50) {
+    warnings.push('Consider adding more detail for a comprehensive response. 50+ words recommended.');
   }
 
-  // Recommendations
-  if (wordCount > 0 && wordCount < 100) {
-    warnings.push('Consider adding more detail and examples. Recommended: 100+ words for application questions.');
+  if (wordCount >= 50 && wordCount < 100) {
+    warnings.push('Good start! Consider adding examples for an even stronger response.');
   }
 
   return {
-    isValid: errors.length === 0,
+    isValid: true, // Always valid - no minimum requirements
     errors,
     warnings,
     wordCount,
@@ -184,15 +182,11 @@ export function SimplifiedLevel3Display({
               <h3 className="font-bold text-blue-800 text-sm">Your Response</h3>
             </div>
             <div className="flex items-center space-x-2 text-xs text-blue-700">
-              <span className={`font-medium px-2 py-0.5 rounded ${
-                validation.wordCount < 50
-                  ? 'text-orange-700 bg-orange-100'
-                  : 'text-green-700 bg-green-100'
-              }`}>
+              <span className="font-medium px-2 py-0.5 rounded text-blue-700 bg-blue-100">
                 {validation.wordCount}w
               </span>
               <span className="text-blue-400">|</span>
-              <span>100+ recommended</span>
+              <span>Any length accepted</span>
             </div>
           </div>
         </div>
@@ -235,12 +229,23 @@ export function SimplifiedLevel3Display({
             </div>
           )}
 
-          {validation.isValid && userAnswer.length > 0 && !hasAnswered && (
-            <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+          {!hasAnswered && (
+            <div className={`mt-3 p-3 rounded-lg ${
+              userAnswer.trim().length > 0
+                ? 'bg-green-50 border border-green-200'
+                : 'bg-blue-50 border border-blue-200'
+            }`}>
               <div className="flex items-center space-x-2">
-                <CheckCircle className="w-3 h-3 text-green-600" />
-                <p className="text-xs text-green-700 font-semibold">
-                  Ready for submission.
+                <CheckCircle className={`w-3 h-3 ${
+                  userAnswer.trim().length > 0 ? 'text-green-600' : 'text-blue-600'
+                }`} />
+                <p className={`text-xs font-semibold ${
+                  userAnswer.trim().length > 0 ? 'text-green-700' : 'text-blue-700'
+                }`}>
+                  {userAnswer.trim().length > 0
+                    ? 'Ready for submission.'
+                    : 'Enter at least 1 character to submit your response.'
+                  }
                 </p>
               </div>
             </div>
@@ -250,11 +255,11 @@ export function SimplifiedLevel3Display({
           <div className="flex justify-end mt-4">
             <button
               onClick={handleSubmit}
-              disabled={isSubmitting || hasAnswered || !validation.isValid}
+              disabled={isSubmitting || hasAnswered || userAnswer.trim().length === 0}
               className={`px-8 py-4 rounded-xl font-semibold transition-all duration-300 flex items-center space-x-3 text-sm ${
                 isSubmitting
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border border-blue-500 opacity-90'
-                  : hasAnswered || !validation.isValid
+                  : hasAnswered || userAnswer.trim().length === 0
                   ? 'bg-gray-200 text-gray-400 cursor-not-allowed border border-gray-300'
                   : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 hover:shadow-xl transform hover:scale-105 border border-blue-500'
               }`}
