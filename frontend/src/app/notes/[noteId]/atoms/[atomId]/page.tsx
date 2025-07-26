@@ -144,17 +144,26 @@ export default function AtomDetailPage() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'completed': return 'text-green-600 bg-green-50 border-green-200';
-      case 'failed': return 'text-red-600 bg-red-50 border-red-200';
-      default: return 'text-gray-600 bg-gray-50 border-gray-200';
+      case 'completed': return 'text-green-700 bg-green-100 border-green-300';
+      case 'failed': return 'text-red-700 bg-red-100 border-red-300';
+      default: return 'text-gray-600 bg-gray-100 border-gray-300';
     }
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'completed': return <CheckCircle className="w-4 h-4" />;
-      case 'failed': return <XCircle className="w-4 h-4" />;
-      default: return <AlertCircle className="w-4 h-4" />;
+      case 'completed': return <CheckCircle className="w-5 h-5" />;
+      case 'failed': return <XCircle className="w-5 h-5" />;
+      default: return <div className="w-5 h-5 rounded-full border-2 border-gray-400" />;
+    }
+  };
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'completed': return 'Mastered';
+      case 'failed': return 'Failed';
+      case 'not_started': return 'Not Started';
+      default: return status.replace('_', ' ');
     }
   };
 
@@ -224,9 +233,9 @@ export default function AtomDetailPage() {
               <div>
                 <h1 className="text-xl font-bold text-gray-900">{atomData.title}</h1>
                 <div className="flex items-center space-x-3 mt-1">
-                  <div className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(atomData.reviewStatus)}`}>
+                  <div className={`flex items-center space-x-2 px-3 py-1.5 rounded-full text-sm font-medium border ${getStatusColor(atomData.reviewStatus)}`}>
                     {getStatusIcon(atomData.reviewStatus)}
-                    <span className="capitalize">{atomData.reviewStatus.replace('_', ' ')}</span>
+                    <span>{getStatusText(atomData.reviewStatus)}</span>
                   </div>
                   <span className="text-sm text-gray-500">Level {atomData.currentLevel}</span>
                 </div>

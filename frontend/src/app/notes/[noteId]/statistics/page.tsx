@@ -16,6 +16,7 @@ import {
   Edit3,
   ChevronLeft,
   ChevronRight,
+  Circle,
 } from "lucide-react";
 // Removed unused Card imports
 import { noteService, NoteStatisticsResponse, AtomStatisticsResponse } from "@/services/noteService";
@@ -741,20 +742,7 @@ export default function NoteStatisticsPage() {
                     >
                       <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center space-x-2 mb-1">
-                            <h3 className="text-sm font-medium text-[var(--foreground)] truncate">{atom.title}</h3>
-                            <div className="flex items-center">
-                              {atom.reviewStatus === 'completed' && (
-                                <CheckCircle className="w-3 h-3 text-green-600" />
-                              )}
-                              {atom.reviewStatus === 'failed' && (
-                                <XCircle className="w-3 h-3 text-red-600" />
-                              )}
-                              {atom.reviewStatus === 'not_started' && (
-                                <div className="w-3 h-3 rounded-full border border-gray-300" />
-                              )}
-                            </div>
-                          </div>
+                          <h3 className="text-sm font-medium text-[var(--foreground)] truncate mb-1">{atom.title}</h3>
                           <p className="text-xs text-[var(--foreground-secondary)] mb-2 line-clamp-1">{atom.content}</p>
                           <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)]">
                             <span>Level {atom.currentLevel}</span>
@@ -765,21 +753,45 @@ export default function NoteStatisticsPage() {
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center space-x-1 ml-3">
-                          <Link
-                            href={`/notes/${noteId}?highlight=${atom.atomId}`}
-                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
-                            title="View in note"
-                          >
-                            <Eye className="w-3 h-3" />
-                          </Link>
-                          <Link
-                            href={`/notes/${noteId}/edit?highlight=${atom.atomId}`}
-                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
-                            title="Edit atom"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                          </Link>
+                        <div className="flex flex-col items-end space-y-2 ml-3">
+                          {/* Status Indicator */}
+                          <div className="flex items-center">
+                            {atom.reviewStatus === 'completed' && (
+                              <div className="flex items-center space-x-1 px-2 py-1 bg-green-100 rounded-full">
+                                <CheckCircle className="w-4 h-4 text-green-700" />
+                                <span className="text-xs font-medium text-green-700">Mastered</span>
+                              </div>
+                            )}
+                            {atom.reviewStatus === 'failed' && (
+                              <div className="flex items-center space-x-1 px-2 py-1 bg-red-100 rounded-full">
+                                <XCircle className="w-4 h-4 text-red-700" />
+                                <span className="text-xs font-medium text-red-700">Failed</span>
+                              </div>
+                            )}
+                            {atom.reviewStatus === 'not_started' && (
+                              <div className="flex items-center space-x-1 px-2 py-1 bg-gray-100 rounded-full">
+                                <Circle className="w-4 h-4 text-gray-600" />
+                                <span className="text-xs font-medium text-gray-600">Not Started</span>
+                              </div>
+                            )}
+                          </div>
+                          {/* Action Buttons */}
+                          <div className="flex items-center space-x-1">
+                            <Link
+                              href={`/notes/${noteId}/atoms/${atom.atomId}`}
+                              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                              title="View atom details"
+                            >
+                              <Eye className="w-3 h-3" />
+                            </Link>
+                            <Link
+                              href={`/atoms/edit/${atom.atomId}`}
+                              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
+                              title="Edit atom"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </Link>
+                          </div>
                         </div>
                       </div>
                     </div>
