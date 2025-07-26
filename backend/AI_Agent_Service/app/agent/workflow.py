@@ -187,18 +187,10 @@ class AgentOrchestrator:
 
     def _handle_research_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
         """
-        ✅ RESEARCH MODE:  Check for smart actions first, then external knowledge
+        ✅ RESEARCH MODE: Only external knowledge
         Available tools: research_tool, external_knowledge, examples_tool, summarize_tool
         """
-        print("🔬 RESEARCH MODE: Checking for smart actions...")
-
-        smart_action_result = self._detect_and_route_smart_action(user_input, user_id, detected_language)
-        if smart_action_result:
-            print("🎯 Smart action executed, returning direct result")
-            response_content = smart_action_result["response"]
-            return {"messages": [AIMessage(content=response_content)]}
-        print("🔬 RESEARCH MODE: Using external knowledge")
-
+        print("🔬 RESEARCH MODE: Using external knowledge only")
         
         # Build context (minimal for research)
         context_str = self._get_frontend_context_only(conversation_messages)
@@ -372,71 +364,6 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             return f"Xin lỗi, tôi gặp khó khăn khi nghiên cứu về '{user_input}'. Hãy thử câu hỏi cụ thể hơn hoặc chuyển sang chế độ Ask để tìm trong ghi chú có sẵn."
         else:
             return f"Sorry, I had trouble researching '{user_input}'. Try a more specific question or switch to Ask mode to search your existing notes."
-    def _detect_and_route_smart_action(self, user_input: str, user_id: str, detected_language: str):
-        """
-        ✅ NEW: Detect smart action requests and route to appropriate tools
-        """
-        try:
-            if not user_input.startswith("ACTION:"):
-                return None
-            print(f"🎯 Smart action detected: {user_input[:100]}...")
-
-            parts = user_input.split(":", 2)
-            if len(parts) != 3:
-                print("❌ Invalid smart action format")
-                return None
-            action_type = parts[1]
-            json_data = parts[2]
-
-            print(f"🔧 Action type: {action_type}")
-            print(f"📄 Action data: {json_data[:200]}...")
-
-            from app.agent.langraph_tools import (
-                create_note_action_tool,
-                extract_atoms_action_tool, 
-                show_details_action_tool
-            )
-            if action_type == "CREATE_NOTE":
-                print("📝 Routing to create_note_action_tool")
-                result = create_note_action_tool(json_data, user_id)
-            
-            elif action_type == "EXTRACT_ATOMS":
-                print("🧩 Routing to extract_atoms_action_tool")  
-                result = extract_atoms_action_tool(json_data, user_id)
-            
-            elif action_type == "SHOW_DETAILS":
-                print("📖 Routing to show_details_action_tool")
-                result = show_details_action_tool(json_data, user_id)
-            
-            else:
-                print(f"❌ Unknown action type: {action_type}")
-                return None
-            
-            print(f"✅ Tool execution completed: {result}")
-
-            return {
-                "action_executed": True,
-                "action_type": action_type,
-                "tool_result": result,
-                "response": result.get("note_creation_result") or
-                            result.get("atoms_extraction_result") or
-                            result.get("show_details_result") or
-                            "Action completed successfully"
-            }
-        except Exception as e:
-            print(f"❌ Smart action routing error: {e}")
-            import traceback
-            traceback.print_exc()
-            return {
-                "action_executed": False,
-                "error": str(e),
-                "response": f"Failed to execute action: {str(e)}"
-            }
-
-
-
-        
-
     
     def _generate_simple_response(self, user_input: str, detected_language: str) -> str:
         """✅ Generate simple response without tools"""
