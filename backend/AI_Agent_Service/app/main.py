@@ -31,6 +31,7 @@ class QueryRequest(BaseModel):
     conversation_history: Optional[List[Dict[str, Any]]] = None
     conversation_metadata: Optional[Dict[str, Any]] = None
     context_window: Optional[Dict[str, Any]] = None
+    smart_suggestion_context: Optional[Dict[str, Any]] = None
 
 @app.post("/agent/query")
 async def query_agent(request: QueryRequest):
