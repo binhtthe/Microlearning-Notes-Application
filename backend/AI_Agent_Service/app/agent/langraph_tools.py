@@ -169,7 +169,7 @@ def create_note_action_tool(suggestion_data: str, user_id: str = "default") -> d
             user_id=user_id
         )
         
-        if result.get("success"):
+        if result.get("action_completed"):
             note_id = result.get("note_id", "")
             atoms_count = result.get("atoms_count", 0)
 
