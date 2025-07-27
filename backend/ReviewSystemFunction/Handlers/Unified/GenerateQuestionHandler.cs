@@ -100,12 +100,24 @@ namespace ReviewSystemFunction.Handlers.Unified
         {
             try
             {
+                // Try to get from path parameters
                 if (request.PathParameters != null && request.PathParameters.ContainsKey("sessionId"))
                 {
                     return request.PathParameters["sessionId"];
                 }
 
-                context.Logger.LogError("[GenerateQuestion] Session ID not found in path parameters");
+                // Try to get from raw path (fallback)
+                if (!string.IsNullOrEmpty(request.RequestContext?.Http?.Path))
+                {
+                    var pathParts = request.RequestContext.Http.Path.Split('/');
+                    // Path format: /reviews/unified/sessions/{sessionId}/questions
+                    if (pathParts.Length >= 5 && pathParts[1] == "reviews" && pathParts[2] == "unified" && pathParts[3] == "sessions")
+                    {
+                        return pathParts[4];
+                    }
+                }
+
+                context.Logger.LogError("[GenerateQuestion] Session ID not found in path parameters or raw path");
                 return null;
             }
             catch (Exception ex)

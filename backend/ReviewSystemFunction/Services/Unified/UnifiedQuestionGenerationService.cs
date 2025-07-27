@@ -1072,26 +1072,30 @@ namespace ReviewSystemFunction.Services.Unified
 
             // Log the raw response for debugging
             context.Logger.LogInformation($"[UnifiedQuestionGen] Raw Python response: {responseContent}");
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {apiResponse.questionType}");
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {apiResponse.pairs != null}");
+
+            // Extract the question data from the nested structure
+            var questionResponse = apiResponse.question ?? apiResponse;
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {questionResponse.questionType}");
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {questionResponse.pairs != null}");
 
             var questionData = new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
-                QuestionType = apiResponse.questionType?.ToString() ?? "multiple_choice",
-                Question = apiResponse.questionText?.ToString() ?? "",
-                Options = apiResponse.options?.ToObject<List<string>>() ?? new List<string>(),
-                CorrectAnswer = apiResponse.correctAnswer?.ToString() ?? "",
-                Hint = apiResponse.hint?.ToString() ?? "", // Python returns single hint as string
-                Guidance = apiResponse.guidance?.ToString() ?? ""
+                QuestionType = questionResponse.questionType?.ToString() ?? "multiple_choice",
+                Question = questionResponse.questionText?.ToString() ?? "",
+                Options = questionResponse.options?.ToObject<List<string>>() ?? new List<string>(),
+                CorrectAnswer = questionResponse.correctAnswer?.ToString() ?? "",
+                Hint = questionResponse.hint?.ToString() ?? "", // Python returns single hint as string
+                Guidance = questionResponse.guidance?.ToString() ?? ""
             };
 
             // Handle matching questions - convert pairs to QuestionPair objects
-            if (apiResponse.pairs != null)
+            if (questionResponse.pairs != null)
             {
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Processing pairs: {apiResponse.pairs}");
-                var pairs = apiResponse.pairs.ToObject<List<dynamic>>();
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Processing pairs: {questionResponse.pairs}");
+                var pairs = questionResponse.pairs.ToObject<List<dynamic>>();
                 var questionPairs = new List<QuestionPair>();
                 foreach (var pair in pairs)
                 {
@@ -1112,10 +1116,10 @@ namespace ReviewSystemFunction.Services.Unified
             }
 
             // Handle flashcard questions
-            if (apiResponse.front != null && apiResponse.back != null)
+            if (questionResponse.front != null && questionResponse.back != null)
             {
-                questionData.Front = apiResponse.front.ToString();
-                questionData.Back = apiResponse.back.ToString();
+                questionData.Front = questionResponse.front.ToString();
+                questionData.Back = questionResponse.back.ToString();
             }
 
             return questionData;
