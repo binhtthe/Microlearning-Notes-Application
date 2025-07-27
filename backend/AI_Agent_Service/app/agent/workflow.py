@@ -1,6 +1,6 @@
 # app/agent/workflow.py - COMPLETE WITH MODE SEPARATION
 
-from typing import Annotated, Any, Dict, List, TypedDict
+from typing import Annotated, Any, Dict, List, TypedDict, Optional
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, START, END
@@ -13,6 +13,7 @@ from app.service_initializer import memory_service
 from app.agent.language_detector import LanguageDetector
 import json
 import uuid
+from app.agent.action_executor import ActionExecutor
 from datetime import datetime
 
 # Keep existing LangGraph State but simplified
@@ -31,6 +32,7 @@ class LangGraphState(TypedDict):
     detected_language: str
     language_confidence: float
     recursion_count: int
+    smart_suggestion_context: Optional[Dict[str, Any]]
 
 class AgentOrchestrator:
     """
@@ -87,6 +89,17 @@ class AgentOrchestrator:
         conversation_id = state.get("conversation_context", {}).get("conversation_id", "")
         messages = state["messages"]
         recursion_count = state.get("recursion_count", 0)
+
+        print(f"🔍 DEBUG: state keys = {list(state.keys())}")
+
+        smart_suggestion_context = state.get("smart_suggestion_context")
+        print(f"🔍 DEBUG: smart_suggestion_context = {smart_suggestion_context}")
+        print(f"🔍 DEBUG: smart_suggestion_context type = {type(smart_suggestion_context)}")
+        if smart_suggestion_context and smart_suggestion_context.get("execute_directly"):
+            print("🎯 Detected smart suggestion action request")
+            return self._handle_action_request(state)
+        else:
+            print(f"🚫 No action request detected. Context: {smart_suggestion_context}")
         
         # Get conversation data
         conversation_messages = state.get("conversation_messages", [])
@@ -153,12 +166,94 @@ class AgentOrchestrator:
             simple_response = self._generate_simple_response(user_input, detected_language)
             return {"messages": [AIMessage(content=simple_response)]}
 
+    def _handle_action_request(self, state: LangGraphState):
+        """
+        ✅ NEW: Handle smart suggestion action requests using SimpleExecutor
+        No more LangChain tool invocation issues
+        """
+        user_input = state.get("user_input", "")
+        user_id = state.get("user_id", "default")
+        smart_suggestion_context = state.get("smart_suggestion_context", {})
+
+        action = smart_suggestion_context.get("action", "")
+        data = smart_suggestion_context.get("data", {})
+
+        print(f"🎯 Executing action: {action}")
+        print(f"📦 Action data: {data}")
+
+        if not action:
+            error_message = "❌ No action specified in smart suggestion context"
+            return {"messages": [AIMessage(content=error_message)]}
+        
+        try:
+            executor = ActionExecutor()
+            tool_result = executor.execute_action(action, data, user_id)
+            
+            print(f"🔧 ActionExecutor result keys: {list(tool_result.keys())}")
+            
+            response_content = ""
+            follow_up_suggestions = []
+            
+            if isinstance(tool_result, dict):
+                if "error" in tool_result:
+                    response_content = tool_result["error"]
+                else:
+                    result_keys = [
+                        "note_creation_result", 
+                        "atoms_extraction_result", 
+                        "show_details_result",
+                        "view_atoms_result"
+                    ]
+                    for key in result_keys:
+                        if key in tool_result:
+                            response_content = tool_result[key]
+                            break
+
+                if "follow_up_suggestions" in tool_result:
+                    follow_up_suggestions = tool_result["follow_up_suggestions"]
+                    print(f"🎯 Extracted {len(follow_up_suggestions)} follow-up suggestions")
+                else:
+                    print(f"⚠️ No follow_up_suggestions key in tool_result")
+                    
+            if not response_content:
+                response_content = f"✅ Action {action} completed successfully"
+            ai_message = AIMessage(content=response_content)
+            
+            if follow_up_suggestions:
+                ai_message.additional_kwargs = {
+                    "smart_suggestions": follow_up_suggestions,
+                    "tool_data": tool_result
+                }
+                
+                print(f"✅ Added {len(follow_up_suggestions)} follow-up suggestions")
+                print(f"🔍 Follow-up suggestions: {follow_up_suggestions}")
+            else:
+                print(f"⚠️ No follow-up suggestions found in tool_result")
+                print(f"🔍 tool_result keys: {list(tool_result.keys()) if isinstance(tool_result, dict) else 'Not a dict'}")
+                
+            return {"messages": [ai_message]}
+
+        
+        except Exception as e:
+            print(f"❌ Action execution error: {e}")
+            import traceback
+            traceback.print_exc()
+            error_message = f"❌ Failed to execute {action}: {str(e)}"
+            return {"messages": [AIMessage(content=error_message)]}
+
+
+
+    
+
     def _handle_ask_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
         """
         ✅ ASK MODE: Only search internal database
         Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool
         """
         print("🔍 ASK MODE: Searching internal database only")
+        
+        from app.agent.user_context import set_current_user
+        set_current_user(user_id, "ask")
         
         # Build context from frontend messages
         context_str = self._get_frontend_context_only(conversation_messages)
@@ -179,11 +274,74 @@ class AgentOrchestrator:
         try:
             response = ask_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "ask", detected_language)
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
+            
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Ask mode error: {e}")
+            
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
             error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
+        
+    def _create_ask_mode_prompt_with_userid(self, user_id: str, context: str, detected_language: str) -> str:
+        """✅ System prompt for ASK mode với explicit user_id"""
+        
+        language_instruction = ""
+        if detected_language == "vi":
+            language_instruction = """
+    🌍 LANGUAGE: VIETNAMESE
+    - You MUST respond in Vietnamese (Tiếng Việt) ONLY
+    - Use natural Vietnamese expressions and vocabulary
+    """
+        else:
+            language_instruction = """
+    🌍 LANGUAGE: ENGLISH
+    - You MUST respond in English ONLY
+    - Use natural English expressions and vocabulary
+    """
+        context_note = ""
+        if context:
+            context_note = f"""
+    CONVERSATION CONTEXT:
+    {context}
+    
+    Use this context to understand what the user is referring to.
+    """
+        return f"""You are MicroNote AI in ASK MODE - Internal Database Assistant
+    👤 CURRENT USER: {user_id} | 🔍 MODE: ASK (Internal Database Only)
+    
+    🚨 IMPORTANT: When calling any tool, you MUST use the user_id: {user_id}
+    - For get_all_notes_tool: use user_id="{user_id}"
+    - For search_tool: use user_id="{user_id}" 
+    - For notes_by_date_tool: use user_id="{user_id}"
+    - For conversation_history_tool: use user_id="{user_id}"
+    
+    {context_note}{language_instruction}
+    
+    🎯 ASK MODE RULES:
+    - You can ONLY search and access the user's internal notes and database
+    - You CANNOT access external websites or research new information
+    - Focus on helping user find information they already have
+    - Use search_tool to find relevant notes
+    - Use get_all_notes_tool to list all notes
+    - Use notes_by_date_tool for time-based queries
+    - Use conversation_history_tool for previous discussions
+    
+    🧠 CORE BEHAVIOR:
+    - Help user find information in their existing notes
+    - Explain and connect information from their knowledge base
+    - Suggest related notes or topics they might be interested in
+    - Be conversational and helpful with their stored information
+    
+    🛠️ Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool, chitchat_tool
+    
+    IMPORTANT: You cannot research new topics or access external information. Only work with what the user has already saved.
+    
+    REMEMBER: Always use user_id="{user_id}" when calling tools!"""
+    
 
     def _handle_research_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
         """
@@ -191,6 +349,9 @@ class AgentOrchestrator:
         Available tools: research_tool, external_knowledge, examples_tool, summarize_tool
         """
         print("🔬 RESEARCH MODE: Using external knowledge only")
+        
+        from app.agent.user_context import set_current_user
+        set_current_user(user_id, "research")
         
         # Build context (minimal for research)
         context_str = self._get_frontend_context_only(conversation_messages)
@@ -211,9 +372,14 @@ class AgentOrchestrator:
         try:
             response = research_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "research", detected_language)
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
+            
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Research mode error: {e}")
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
             error_response = self._generate_research_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
 
@@ -241,14 +407,20 @@ class AgentOrchestrator:
             research_tool,
             examples_tool,
             summarize_tool,
-            chitchat_tool
+            chitchat_tool,
+            create_note_action_tool,     # ✅ NEW: Create note action
+            extract_atoms_action_tool,   # ✅ NEW: Extract atoms action  
+            show_details_action_tool     # ✅ NEW: Show detailed analysis
         )
         
         return [
             research_tool,    # External research
             examples_tool,    # Generate examples
             summarize_tool,   # Summarize content
-            chitchat_tool     # Basic chat
+            chitchat_tool,    # Basic chat
+            create_note_action_tool,     # ✅ NEW: Create note from research
+            extract_atoms_action_tool,   # ✅ NEW: Extract knowledge atoms
+            show_details_action_tool     # ✅ NEW: Show detailed analysis
         ]
 
     def _create_ask_mode_prompt(self, user_id: str, context: str, detected_language: str) -> str:
@@ -608,7 +780,8 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 "previous_context": "",
                 "detected_language": detected_language,
                 "language_confidence": language_confidence,
-                "recursion_count": 0
+                "recursion_count": 0,
+                "smart_suggestion_context": state.get("smart_suggestion_context")
             }
             
             # ✅ Run workflow with threading timeout (cross-platform)
@@ -673,9 +846,12 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 print(f"🔍 Final message type: {type(final_message)}")
                 print(f"🔍 Final message has additional_kwargs: {hasattr(final_message, 'additional_kwargs')}")
                 if hasattr(final_message, 'additional_kwargs') and final_message.additional_kwargs:
-                     tool_data = final_message.additional_kwargs.get("tool_data", {})
-                     smart_suggestions = tool_data.get("smart_suggestions", [])
+                     # tool_data = final_message.additional_kwargs.get("tool_data", {})
+                     smart_suggestions = final_message.additional_kwargs.get("smart_suggestions", [])
                      print(f"🎯 Smart suggestions from additional_kwargs: {len(smart_suggestions)}")
+                     if not smart_suggestions:
+                         tool_data = final_message.additional_kwargs.get("tool_data", {})
+                         smart_suggestions = tool_data.get("smart_suggestions", [])
 
                      if smart_suggestions:
                         print("✅ Found smart suggestions in additional_kwargs:")

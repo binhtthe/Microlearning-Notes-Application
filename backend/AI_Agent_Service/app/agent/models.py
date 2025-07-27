@@ -59,3 +59,4 @@ class AgentState(TypedDict):
     conversation_metadata: Optional[Dict[str, Any]]
     context_entities: Optional[Dict[str, Any]]
     previous_context: Optional[str]
+    smart_suggestion_context: Optional[Dict[str, Any]]

@@ -51,12 +51,12 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
       <div className="px-8 py-6">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Memory Panel - Enhanced Design */}
-          {memoryContext && (
+          {/* {memoryContext && (
             <MemoryPanel
               memoryContext={memoryContext}
               onSuggestionClick={onPersonalizedSuggestion}
             />
-          )}
+          )} */}
 
           {/* Messages */}
           {messages.map((msg, idx) => {

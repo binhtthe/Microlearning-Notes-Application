@@ -22,13 +22,20 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
     📚 Get ALL notes from user's database
     Use when user asks for "all notes", "tất cả ghi chú", "show all my notes", "list all notes"
     """
-    print(f"📚 Getting ALL notes for user: {user_id}")
+    
+    from app.agent.user_context import get_current_user_id
+    actual_user_id = get_current_user_id()
+    
+    print(f"📚 Getting ALL notes for user: {actual_user_id}")
+    print(f"🔍 [DEBUG] Tool param user_id: {user_id}")
+    print(f"🔍 [DEBUG] Global context user_id: {actual_user_id}")
     
     try:
         from app.service_initializer import repo
         
         # Get ALL notes without filtering
-        all_notes = repo.get_all_notes_by_user(user_id)
+        all_notes = repo.get_all_notes_by_user(actual_user_id)
+        print(f"📅 [DEBUG] Retrieved {len(all_notes)} notes from repo")
         
         if not all_notes:
             return {
@@ -169,19 +176,56 @@ def create_note_action_tool(suggestion_data: str, user_id: str = "default") -> d
             user_id=user_id
         )
         
-        if result.get("success"):
+        if result.get("action_completed"):
             note_id = result.get("note_id", "")
+            atoms_count = result.get("atoms_count", 0)
+
+            follow_up_suggestions = [
+                {
+                    "text": "🧩 Extract Atoms from this Note",
+                    "action": "extract_atoms",
+                    "icon": "🧩",
+                    "data": {
+                        "content": content,
+                        "note_id": note_id,
+                        "source": "created_note"
+                    }
+                },
+                {
+                    "text": "📖 View Note Details",
+                    "action": "show_note_details", 
+                    "icon": "📖",
+                    "data": {
+                        "note_id": note_id,
+                        "title": title,
+                        "content_length": len(content)
+                    }
+                }
+            ]
             
             return {
-                "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n🆔 **Note ID:** {note_id}\n📄 **Content Length:** {len(content)} characters\n\n✨ Your research has been saved for future reference!",
+                "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n\n✨ Your research has been saved for future reference!",
                 "action_completed": True,
                 "note_id": note_id,
-                "content_length": len(content)
+                "content_length": len(content),
+                "follow_up_suggestions": follow_up_suggestions
             }
         else:
+            follow_up_suggestions = [
+                {
+                    "text": "🔄 Retry Note Creation",
+                    "action": "create_note",
+                    "icon": "🔄",
+                    "data": {
+                        "content": content,
+                        "title": title
+                    }
+                }               
+            ]
             return {
                 "note_creation_result": f"❌ **Failed to create note:**\n\n{result.get('result', 'Unknown error occurred')}",
-                "action_completed": False
+                "action_completed": False,
+                "follow_up_suggestions": follow_up_suggestions
             }
             
     except json.JSONDecodeError:
@@ -252,6 +296,17 @@ def extract_atoms_action_tool(suggestion_data: str, user_id: str = "default") ->
                 
                 if len(extracted_atoms) > 3:
                     atoms_preview += f"   ... and {len(extracted_atoms) - 3} more atoms\n"
+            follow_up_suggestions = [
+                {
+                    "text": "📖 View Extracted Atoms",
+                    "action": "view_atoms",
+                    "icon": "📖",
+                    "data": {
+                        "atoms_count": atoms_count,
+                        "content_processed": len(content)
+                    }
+                }
+            ]
             
             return {
                 "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
@@ -872,6 +927,7 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
         
         # Get notes
         all_notes = repo.get_all_notes_by_user(user_id)
+        print(f"📅 [DEBUG] Retrieved {len(all_notes)} notes from repo")
         print(f"📊 [DEBUG] Total notes: {len(all_notes)}")
         
         if not all_notes:

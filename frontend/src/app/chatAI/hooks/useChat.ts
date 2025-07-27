@@ -316,65 +316,65 @@ export const useChat = (userId: string | null) => {
     }
   };
 
-//   const executeSmartSuggestion = async (suggestion: SmartSuggestion) => {
-//   if (!suggestion.data || !userId || !currentChatId) {
-//     console.warn("Cannot execute suggestion: missing data");
-//     return;
-//   }
+  //   const executeSmartSuggestion = async (suggestion: SmartSuggestion) => {
+  //   if (!suggestion.data || !userId || !currentChatId) {
+  //     console.warn("Cannot execute suggestion: missing data");
+  //     return;
+  //   }
 
-//   console.log(`🎯 Executing smart suggestion: ${suggestion.action}`);
+  //   console.log(`🎯 Executing smart suggestion: ${suggestion.action}`);
 
-//   try {
-//     // Create proper API payload
-//     const requestPayload: RequestPayload = {
-//       query: `Execute action: ${suggestion.action}`,
-//       user_id: userId,
-//       conversation_id: conversationId,
-//       confirmed: true,
-//       chat_mode: chatMode,
-//       conversation_history: messages.slice(-10),
-//       conversation_metadata: {
-//         session_start: new Date().toISOString(),
-//         total_turns: Math.floor(messages.length / 2),
-//         current_topic: undefined,
-//         last_user_intent: suggestion.action,
-//         entities_mentioned: [],
-//       },
-//       context_window: {
-//         recent_messages: messages.slice(-5),
-//         important_messages: [],
-//         reference_entities: {},
-//       },
-//       // ✅ ADD: Smart suggestion context  
-//         smart_suggestion_context: {
-//         action: suggestion.action,
-//         data: suggestion.data,
-//         execute_directly: true
-//       }
-//     };
+  //   try {
+  //     // Create proper API payload
+  //     const requestPayload: RequestPayload = {
+  //       query: `Execute action: ${suggestion.action}`,
+  //       user_id: userId,
+  //       conversation_id: conversationId,
+  //       confirmed: true,
+  //       chat_mode: chatMode,
+  //       conversation_history: messages.slice(-10),
+  //       conversation_metadata: {
+  //         session_start: new Date().toISOString(),
+  //         total_turns: Math.floor(messages.length / 2),
+  //         current_topic: undefined,
+  //         last_user_intent: suggestion.action,
+  //         entities_mentioned: [],
+  //       },
+  //       context_window: {
+  //         recent_messages: messages.slice(-5),
+  //         important_messages: [],
+  //         reference_entities: {},
+  //       },
+  //       // ✅ ADD: Smart suggestion context
+  //         smart_suggestion_context: {
+  //         action: suggestion.action,
+  //         data: suggestion.data,
+  //         execute_directly: true
+  //       }
+  //     };
 
-//     // Call API properly
-//     const response = await chatAPI.sendQuery(requestPayload);
+  //     // Call API properly
+  //     const response = await chatAPI.sendQuery(requestPayload);
 
-//     if (response.error) {
-//       throw new Error(response.error);
-//     } else {
-//       handleAgentResponse(response, `Execute ${suggestion.action}`);
-//     }
+  //     if (response.error) {
+  //       throw new Error(response.error);
+  //     } else {
+  //       handleAgentResponse(response, `Execute ${suggestion.action}`);
+  //     }
 
-//   } catch (error) {
-//     console.error(`❌ Smart suggestion error:`, error);
-    
-//     const errorMessage: ChatMessage = {
-//       role: "agent",
-//       content: `❌ **Action Failed:** ${suggestion.text}\n\nError: ${error instanceof Error ? error.message : "Unknown error"}`,
-//       timestamp: new Date(),
-//       message_id: `error_${Date.now()}`,
-//     };
+  //   } catch (error) {
+  //     console.error(`❌ Smart suggestion error:`, error);
 
-//     setMessages((prev) => [...prev, errorMessage]);
-//   }
-// };
+  //     const errorMessage: ChatMessage = {
+  //       role: "agent",
+  //       content: `❌ **Action Failed:** ${suggestion.text}\n\nError: ${error instanceof Error ? error.message : "Unknown error"}`,
+  //       timestamp: new Date(),
+  //       message_id: `error_${Date.now()}`,
+  //     };
+
+  //     setMessages((prev) => [...prev, errorMessage]);
+  //   }
+  // };
 
   const handleAgentResponse = (
     responseData: LangGraphResponse,
@@ -383,6 +383,26 @@ export const useChat = (userId: string | null) => {
     const { tool_results } = responseData;
     console.log("🔍 FULL Tool results:", JSON.stringify(tool_results, null, 2));
     console.log("✨ Smart suggestions raw:", tool_results.smart_suggestions);
+    // ✅ NEW: Extract follow-up suggestions from tool results
+    let followUpSuggestions: SmartSuggestion[] = [];
+    if (tool_results.follow_up_suggestions) {
+      followUpSuggestions = tool_results.follow_up_suggestions;
+      console.log(
+        "🔄 Follow-up suggestions found:",
+        followUpSuggestions.length
+      );
+    }
+
+    // ✅ NEW: Combine smart suggestions with follow-ups
+    const allSuggestions = [
+      ...(tool_results.smart_suggestions || []),
+      ...followUpSuggestions,
+    ];
+
+    console.log(
+      "🎯 Total suggestions (smart + follow-up):",
+      allSuggestions.length
+    );
 
     if (tool_results.smart_suggestions) {
       console.log("📊 Each suggestion:");
@@ -399,7 +419,8 @@ export const useChat = (userId: string | null) => {
       context_notes_count: tool_results.context_notes_count || 0,
       personalized_suggestions: tool_results.personalized_suggestions || [],
       user_insights: tool_results.user_insights || [],
-      smart_suggestions: tool_results.smart_suggestions || [],
+      smart_suggestions: allSuggestions, // ✅ Combined suggestions
+      follow_up_suggestions: followUpSuggestions, // ✅ NEW: Separate follow-ups
     };
     setMemoryContext(newMemoryContext);
 
@@ -411,7 +432,7 @@ export const useChat = (userId: string | null) => {
       memory_context: newMemoryContext,
       timestamp: new Date(),
       message_id: `agent_${Date.now()}`,
-      smart_suggestions: tool_results.smart_suggestions || [],
+      smart_suggestions: allSuggestions, // ✅ Combined suggestions
     };
 
     setMessages((prev) => [...prev, agentMessage]);
@@ -564,48 +585,125 @@ export const useChat = (userId: string | null) => {
     return queryText;
   };
   // ✅ NEW: Handle smart suggestion clicks
- // Simple fix cho smart suggestion - File: useChat.ts
+  // Simple fix cho smart suggestion - File: useChat.ts
 
-// ✅ SIMPLE FIX: Replace existing handleSmartSuggestion method
-const handleSmartSuggestion = useCallback(
-  async (suggestion: SmartSuggestion) => {
-    if (!suggestion.text || isLoading || !userId || !currentChatId) {
-      return;
-    }
+  // ✅ SIMPLE FIX: Replace existing handleSmartSuggestion method
+  const handleSmartSuggestion = useCallback(
+    async (suggestion: SmartSuggestion) => {
+      if (!suggestion.text || isLoading || !userId || !currentChatId) {
+        return;
+      }
 
-    console.log(`🎯 Smart suggestion clicked: ${suggestion.text}`);
+      console.log(
+        `🎯 Smart suggestion clicked: ${suggestion.action}`,
+        suggestion
+      );
 
-    // ✅ SIMPLE: Just send the button text as if user typed it
-    await handleSend(suggestion.text);
-  },
-  [handleSend, isLoading, userId, currentChatId]
-);
+      // ✅ NEW: Create structured request for action execution
+      const userMessage: ChatMessage = {
+        role: "user",
+        content: suggestion.text,
+        timestamp: new Date(),
+        message_id: `user_${Date.now()}`,
+      };
 
-// ✅ ALTERNATIVE: If you want to be more explicit about the action
-// const handleSmartSuggestionAlternative = useCallback(
-//   async (suggestion: SmartSuggestion) => {
-//     if (!suggestion.text || isLoading || !userId || !currentChatId) {
-//       return;
-//     }
+      setMessages((prev) => [...prev, userMessage]);
+      setIsLoading(true);
 
-//     console.log(`🎯 Smart suggestion clicked: ${suggestion.text}`);
+      // ✅ Create new AbortController for this request
+      abortControllerRef.current = new AbortController();
 
-//     // Create a more detailed message based on action
-//     let messageToSend = suggestion.text;
-    
-//     if (suggestion.action === "create_note") {
-//       messageToSend = "Create a note from the research above";
-//     } else if (suggestion.action === "extract_atoms") {
-//       messageToSend = "Extract and save knowledge atoms from the research above";
-//     } else if (suggestion.action === "show_details") {
-//       messageToSend = "Show detailed analysis of the research above";
-//     }
+      try {
+        const requestPayload: RequestPayload = {
+          query: `Execute ${suggestion.action} action`,
+          user_id: userId,
+          conversation_id: conversationId,
+          confirmed: true,
+          chat_mode: chatMode,
+          conversation_history: messages.slice(-20),
+          conversation_metadata: {
+            session_start: new Date().toISOString(),
+            total_turns: Math.floor(messages.length / 2),
+            current_topic: undefined,
+            last_user_intent: suggestion.action,
+            entities_mentioned: [],
+          },
+          context_window: {
+            recent_messages: messages.slice(-5),
+            important_messages: [],
+            reference_entities: {},
+            token_count: undefined,
+          },
+          // ✅ NEW: Smart suggestion context for backend
+          smart_suggestion_context: {
+            action: suggestion.action,
+            data: suggestion.data || {},
+            execute_directly: true,
+          },
+        };
 
-//     // Send as if user typed it
-//     await handleSend(messageToSend);
-//   },
-//   [handleSend, isLoading, userId, currentChatId]
-// );
+        // ✅ Send structured request with action context
+        const response = await chatAPI.sendQuery(
+          requestPayload,
+          abortControllerRef.current.signal
+        );
+
+        if (response.error) {
+          const errorMessage: ChatMessage = {
+            role: "agent",
+            content: `**Action Error:** ${response.error}`,
+            timestamp: new Date(),
+            message_id: `error_${Date.now()}`,
+          };
+          setMessages((prev) => [...prev, errorMessage]);
+        } else {
+          handleAgentResponse(response, userMessage.content);
+        }
+      } catch (error: unknown) {
+        handleError(error);
+      } finally {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
+    },
+    [
+      handleSend,
+      isLoading,
+      userId,
+      currentChatId,
+      conversationId,
+      chatMode,
+      messages,
+      handleAgentResponse,
+      handleError,
+    ]
+  );
+
+  // ✅ ALTERNATIVE: If you want to be more explicit about the action
+  // const handleSmartSuggestionAlternative = useCallback(
+  //   async (suggestion: SmartSuggestion) => {
+  //     if (!suggestion.text || isLoading || !userId || !currentChatId) {
+  //       return;
+  //     }
+
+  //     console.log(`🎯 Smart suggestion clicked: ${suggestion.text}`);
+
+  //     // Create a more detailed message based on action
+  //     let messageToSend = suggestion.text;
+
+  //     if (suggestion.action === "create_note") {
+  //       messageToSend = "Create a note from the research above";
+  //     } else if (suggestion.action === "extract_atoms") {
+  //       messageToSend = "Extract and save knowledge atoms from the research above";
+  //     } else if (suggestion.action === "show_details") {
+  //       messageToSend = "Show detailed analysis of the research above";
+  //     }
+
+  //     // Send as if user typed it
+  //     await handleSend(messageToSend);
+  //   },
+  //   [handleSend, isLoading, userId, currentChatId]
+  // );
 
   return {
     // State

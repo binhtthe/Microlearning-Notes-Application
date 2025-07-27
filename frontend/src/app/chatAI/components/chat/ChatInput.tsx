@@ -54,10 +54,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   // ✅ NEW: Handle send with input clearing
   const handleSendClick = () => {
     if (!input.trim() || !currentChatId || isLoading) return;
-    
+
     // Call onSend first
     onSend();
-    
+
     // Clear input immediately after sending
     setInput("");
   };
@@ -74,12 +74,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (isLoading) {
       return (
         <>
-          
-          Stop
+          <Loader2 size={16} className="animate-spin" />
         </>
       );
     }
-    
+
     return (
       <>
         <Send size={16} />
@@ -91,23 +90,23 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   // ✅ NEW: Get button styling based on state
   const getButtonStyling = () => {
     if (isLoading) {
-      return "bg-red-500 hover:bg-red-600 text-white";
+      return "bg-blue-500 hover:bg-blue-600 text-white"; // ✅ THAY ĐỔI: màu xanh thay vì đỏ
     }
-    
+
     return "bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white";
   };
 
   return (
     <div className="border-t border-gray-200 bg-white p-6">
       <div className="max-w-4xl mx-auto">
-        {waitingForApproval && (
+        {/* {waitingForApproval && (
           <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-center">
             <p className="text-sm text-amber-700 font-medium flex items-center justify-center gap-2">
               <Clock size={16} />
               Waiting for your approval above, or type a custom response below
             </p>
           </div>
-        )}
+        )} */}
 
         {/* Memory Status Bar */}
         {memoryContext &&
@@ -118,17 +117,18 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           )}
 
         {/* Input Area */}
-        <div className="flex w-full border-2 border-[var(--primary)] rounded-lg overflow-hidden bg-white shadow-sm">
+        <div className="flex w-full border-2 border-gray-300 rounded-lg overflow-hidden bg-white shadow-sm focus-within:border-blue-500">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={getPlaceholderText(chatMode, waitingForApproval)}
-            className="flex-1 px-4 py-3 text-gray-900 focus:outline-none placeholder-gray-500 text-sm caret-gray-900"
+            className="flex-1 px-4 py-3 text-gray-900 placeholder-gray-500 text-sm caret-gray-900 border-0 outline-0 focus:outline-0 focus:ring-0 focus:border-0"
+            style={{ outline: "none", border: "none", boxShadow: "none" }}
             disabled={!currentChatId && !isLoading}
           />
-          
+
           {/* ✅ ENHANCED: Smart button with pause functionality */}
           <button
             onClick={isLoading ? handlePauseClick : handleSendClick}
@@ -136,9 +136,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             className={`px-6 flex items-center gap-2 font-medium transition-all duration-200 ${getButtonStyling()}`}
           >
             {/* ✅ Loading spinner when processing */}
-            {isLoading && (
-              <Loader2 size={16} className="animate-spin" />
-            )}
             {getButtonContent()}
           </button>
         </div>
@@ -157,13 +154,17 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   <span>Processing...</span>
                 </div>
               )}
-              
-              {memoryContext && memoryContext.context_notes_count > 0 && !isLoading && (
-                <div className="flex items-center gap-1">
-                  <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-                  <span>{memoryContext.context_notes_count} notes loaded</span>
-                </div>
-              )}
+
+              {memoryContext &&
+                memoryContext.context_notes_count > 0 &&
+                !isLoading && (
+                  <div className="flex items-center gap-1">
+                    <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
+                    <span>
+                      {memoryContext.context_notes_count} notes loaded
+                    </span>
+                  </div>
+                )}
             </div>
           </div>
         )}

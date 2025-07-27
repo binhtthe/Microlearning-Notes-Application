@@ -31,6 +31,7 @@ class NoteRepository:
         self._cache_ttl = 300  # 5 minutes
 
     def get_all_notes_by_user(self, user_id: str):
+        print(f"🔍 [DEBUG] get_all_notes_by_user called with: {user_id}")
         """✅ Simple version with basic caching"""
         cache_key = f"user_notes_{user_id}"
         
@@ -39,6 +40,7 @@ class NoteRepository:
             cached_data = self._cache[cache_key]
             if time.time() - cached_data['timestamp'] < self._cache_ttl:
                 return cached_data['notes']
+        print(f"📦 [DEBUG] Cache MISS, querying DynamoDB...")
         
         try:
             print(f"🔍 Querying notes for user: {user_id}")
@@ -48,6 +50,9 @@ class NoteRepository:
                 Limit=50  # Limit results
             )
             notes = response.get("Items", [])
+            
+            print(f"🗄️ [DEBUG] DynamoDB response: {len(notes)} notes")
+            print(f"🗄️ [DEBUG] First note sample: {notes[0] if notes else 'NONE'}")
             
             # Cache result
             self._cache[cache_key] = {
