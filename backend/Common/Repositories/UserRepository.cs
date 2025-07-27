@@ -80,7 +80,7 @@ public class UserRepository : IUserRepository
             ["LastName"] = new AttributeValue { S = user.LastName },
             ["CreatedAt"] = new AttributeValue { S = user.CreatedAt.ToString("o") },
             ["LastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
-            ["IsVerified"] = new AttributeValue { BOOL = user.IsVerified },
+            ["IsVerified"] = new AttributeValue { N = (user.IsVerified ? "1" : "0") },
             ["SubscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
             ["SubscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
             ["role"] = new AttributeValue { S = user.Role },
@@ -96,7 +96,7 @@ public class UserRepository : IUserRepository
         return user;
     }
     // ? METHOD M?I cho payment integration
-    // ?? THAY TH? METHOD UpdateUserSubscriptionAsync() C? B?NG VERSION NÀY
+    // ?? THAY TH? METHOD UpdateUserSubscriptionAsync() C? B?NG VERSION Nï¿½Y
     public async Task<User> UpdateUserSubscriptionAsync(string userId, string subscriptionTier, string role, int billingCycle)
     {
         Console.WriteLine($"?? Updating subscription for user {userId}");
@@ -104,14 +104,14 @@ public class UserRepository : IUserRepository
         Console.WriteLine($"   New tier: {subscriptionTier}");
         Console.WriteLine($"   Billing cycle: {billingCycle}");
 
-        // Tính toán ngày h?t h?n - ?ÚNG CÁCH
+        // Tï¿½nh toï¿½n ngï¿½y h?t h?n - ?ï¿½NG Cï¿½CH
         DateTime newExpiry = billingCycle == 1
             ? DateTime.UtcNow.AddMonths(1)
             : DateTime.UtcNow.AddYears(1);
 
         Console.WriteLine($"   New expiry: {newExpiry}");
 
-        // ? CH? UPDATE CÁC FIELDS SUBSCRIPTION - KHÔNG ??NG VÀO IsVerified
+        // ? CH? UPDATE Cï¿½C FIELDS SUBSCRIPTION - KHï¿½NG ??NG Vï¿½O IsVerified
         var updateExpression = "SET #subscriptionTier = :subscriptionTier, #subscriptionExpiry = :subscriptionExpiry, #role = :role";
 
         var expressionAttributeNames = new Dictionary<string, string>
@@ -178,7 +178,8 @@ public class UserRepository : IUserRepository
         if (user.LastLogin == default) user.LastLogin = existingUser.LastLogin;
         if (user.SubscriptionExpiry == default) user.SubscriptionExpiry = existingUser.SubscriptionExpiry;
         if (string.IsNullOrEmpty(user.SubscriptionTier)) user.SubscriptionTier = existingUser.SubscriptionTier;
-        user.IsVerified = existingUser.IsVerified;
+        // Note: IsVerified preservation is handled in the handler layer where we can detect if it was provided
+        // The handler should only set IsVerified when explicitly provided in the request
 
         var updateExpression = "SET #email = :email, #firstName = :firstName, #lastName = :lastName, " +
                               "#isVerified = :isVerified, #subscriptionTier = :subscriptionTier, " +
@@ -203,7 +204,7 @@ public class UserRepository : IUserRepository
             [":email"] = new AttributeValue { S = user.Email },
             [":firstName"] = new AttributeValue { S = user.FirstName },
             [":lastName"] = new AttributeValue { S = user.LastName },
-            [":isVerified"] = new AttributeValue { BOOL = user.IsVerified },
+            [":isVerified"] = new AttributeValue { N = (user.IsVerified ? "1" : "0") },
             [":subscriptionTier"] = new AttributeValue { S = user.SubscriptionTier },
             [":subscriptionExpiry"] = new AttributeValue { S = user.SubscriptionExpiry.ToString("o") },
             [":lastLogin"] = new AttributeValue { S = user.LastLogin.ToString("o") },
@@ -242,10 +243,12 @@ public class UserRepository : IUserRepository
         return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
     }
 
-    private User MapFromDynamoDb(Dictionary<string, AttributeValue> item)
-    {
-        if (item == null || !item.Any())
-            return null;
+            private User MapFromDynamoDb(Dictionary<string, AttributeValue> item)
+        {
+            if (item == null || !item.Any())
+                return null;
+
+
 
         var user = new User
         {
@@ -253,10 +256,14 @@ public class UserRepository : IUserRepository
             Email = item.ContainsKey("Email") ? item["Email"].S : string.Empty,
             FirstName = item.ContainsKey("FirstName") ? item["FirstName"].S : string.Empty,
             LastName = item.ContainsKey("LastName") ? item["LastName"].S : string.Empty,
-            IsVerified = item.ContainsKey("IsVerified") && item["IsVerified"].BOOL.HasValue ? item["IsVerified"].BOOL.Value : false,
+            IsVerified = item.ContainsKey("IsVerified") ? 
+                (item["IsVerified"].BOOL.HasValue ? item["IsVerified"].BOOL.Value : 
+                 (int.TryParse(item["IsVerified"].N, out int isVerifiedInt) ? isVerifiedInt == 1 : false)) : false,
             SubscriptionTier = item.ContainsKey("SubscriptionTier") ? item["SubscriptionTier"].S : "free",
             Role = item.ContainsKey("role") ? item["role"].S : "basic"
         };
+
+
 
         // Parse DateTime fields
         if (item.ContainsKey("CreatedAt") && DateTime.TryParse(item["CreatedAt"].S, out var createdAt))

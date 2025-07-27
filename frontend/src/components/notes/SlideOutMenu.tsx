@@ -6,15 +6,12 @@ import {
   Plus,
   Upload,
   Download,
-  Printer,
-  Clock,
   Undo,
   Redo,
   Scissors,
   Copy,
   ClipboardPaste,
   MousePointer,
-  Settings,
 } from "lucide-react";
 import Link from 'next/link';
 
@@ -27,9 +24,14 @@ interface SlideOutMenuProps {
   onRedoClick?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
+  onCutClick?: () => void;
+  onCopyClick?: () => void;
+  onPasteClick?: () => void;
+  onSelectAllClick?: () => void;
+  onNewDocumentClick?: () => void;
 }
 
-export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, onUndoClick, onRedoClick, canUndo, canRedo }: SlideOutMenuProps) {
+export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, onUndoClick, onRedoClick, canUndo, canRedo, onCutClick, onCopyClick, onPasteClick, onSelectAllClick, onNewDocumentClick }: SlideOutMenuProps) {
   if (!isOpen) return null;
 
   return (
@@ -65,7 +67,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
               Document
             </div>
             <div className="space-y-0.5">
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onNewDocumentClick}
+              >
                 <div className="flex items-center space-x-2">
                   <Plus className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -94,25 +98,6 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                     Export
                   </span>
                 </div>
-              </button>
-
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                <div className="flex items-center space-x-2">
-                  <Printer className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                  <span className="text-sm text-[var(--foreground)]">
-                    Print
-                  </span>
-                </div>
-                <span className="text-xs text-[var(--muted)]">
-                  Ctrl+P
-                </span>
-              </button>
-
-              <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-                <Clock className="w-4 h-4 text-[var(--foreground-secondary)]" />
-                <span className="text-sm text-[var(--foreground)]">
-                  Version history
-                </span>
               </button>
             </div>
           </div>
@@ -154,7 +139,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onCutClick}
+              >
                 <div className="flex items-center space-x-2">
                   <Scissors className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -166,7 +153,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left opacity-50">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onCopyClick}
+              >
                 <div className="flex items-center space-x-2">
                   <Copy className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -178,7 +167,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onPasteClick}
+              >
                 <div className="flex items-center space-x-2">
                   <ClipboardPaste className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -190,7 +181,9 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
                 </span>
               </button>
 
-              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
+              <button className="w-full flex items-center justify-between p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left"
+                onClick={onSelectAllClick}
+              >
                 <div className="flex items-center space-x-2">
                   <MousePointer className="w-4 h-4 text-[var(--foreground-secondary)]" />
                   <span className="text-sm text-[var(--foreground)]">
@@ -204,15 +197,7 @@ export function SlideOutMenu({ isOpen, onClose, onImportClick, onExportClick, on
             </div>
           </div>
 
-          {/* Editor Settings */}
-          <div className="pt-2 border-t border-[var(--border)]">
-            <button className="w-full flex items-center space-x-2 p-2 hover:bg-[var(--accent)] rounded-md transition-colors text-left">
-              <Settings className="w-4 h-4 text-[var(--foreground-secondary)]" />
-              <span className="text-sm text-[var(--foreground)]">
-                Editor settings
-              </span>
-            </button>
-          </div>
+
         </div>
       </div>
     </>

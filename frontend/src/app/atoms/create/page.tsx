@@ -17,6 +17,7 @@ import { Menu } from "lucide-react";
 import { MoreVertical, Plus, Minus } from 'lucide-react';
 import { useRef } from "react";
 import { Editor } from '@tiptap/core';
+import { useRouter } from 'next/navigation';
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -781,6 +782,61 @@ function CreateAtomPage() {
     </div>
   );
 
+  const router = useRouter();
+
+  // Các hàm thao tác clipboard và select all cho TipTap
+  const handleCopy = () => {
+    if (editor) {
+      const selectedText = editor.state.doc.textBetween(
+        editor.state.selection.from,
+        editor.state.selection.to,
+        '\n'
+      );
+      if (selectedText) {
+        navigator.clipboard.writeText(selectedText);
+      }
+    }
+  };
+
+  const handleCut = () => {
+    if (editor) {
+      const { from, to } = editor.state.selection;
+      const selectedText = editor.state.doc.textBetween(from, to, '\n');
+      if (selectedText) {
+        navigator.clipboard.writeText(selectedText).then(() => {
+          editor.chain().focus().deleteSelection().run();
+        });
+      }
+    }
+  };
+
+  const handlePaste = async () => {
+    if (editor) {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          editor.chain().focus().insertContent(text).run();
+        }
+      } catch {
+        alert('Trình duyệt không cho phép dán nội dung qua menu. Hãy dùng Ctrl+V.');
+      }
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (editor) {
+      editor.chain().focus().selectAll().run();
+    }
+  };
+
+  const handleNewDocumentClick = () => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/atoms/create') {
+      window.location.reload();
+    } else {
+      router.push('/atoms/create');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
@@ -819,6 +875,11 @@ function CreateAtomPage() {
           onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
           canUndo={!!editor?.can().undo()}
           canRedo={!!editor?.can().redo()}
+          onCutClick={handleCut}
+          onCopyClick={handleCopy}
+          onPasteClick={handlePaste}
+          onSelectAllClick={handleSelectAll}
+          onNewDocumentClick={handleNewDocumentClick}
         />
 
         {/* Main Content Area */}

@@ -17,6 +17,7 @@ import MarkdownIt from "markdown-it";
 import { useSearchParams } from 'next/navigation';
 import { useRef } from "react";
 import { MoreVertical, Plus, Minus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -430,6 +431,7 @@ function CreateNotePage() {
   const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
   const SCOPES = "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
   const [showImportModal, setShowImportModal] = useState(false);
+  const router = useRouter();
 
   // Auto-save hook
   const { saveStatus } = useNoteAutoSave({
@@ -770,6 +772,59 @@ function CreateNotePage() {
     setContentChanged(true);
   };
 
+  // Các hàm thao tác clipboard và select all cho TipTap
+  const handleCopy = () => {
+    if (editor) {
+      const selectedText = editor.state.doc.textBetween(
+        editor.state.selection.from,
+        editor.state.selection.to,
+        '\n'
+      );
+      if (selectedText) {
+        navigator.clipboard.writeText(selectedText);
+      }
+    }
+  };
+
+  const handleCut = () => {
+    if (editor) {
+      const { from, to } = editor.state.selection;
+      const selectedText = editor.state.doc.textBetween(from, to, '\n');
+      if (selectedText) {
+        navigator.clipboard.writeText(selectedText).then(() => {
+          editor.chain().focus().deleteSelection().run();
+        });
+      }
+    }
+  };
+
+  const handlePaste = async () => {
+    if (editor) {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          editor.chain().focus().insertContent(text).run();
+        }
+      } catch {
+        alert('Trình duyệt không cho phép dán nội dung qua menu. Hãy dùng Ctrl+V.');
+      }
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (editor) {
+      editor.chain().focus().selectAll().run();
+    }
+  };
+
+  const handleNewDocumentClick = () => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/notes/create') {
+      window.location.reload();
+    } else {
+      router.push('/notes/create');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
@@ -813,6 +868,11 @@ function CreateNotePage() {
           onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
           canUndo={!!editor?.can().undo()}
           canRedo={!!editor?.can().redo()}
+          onCutClick={handleCut}
+          onCopyClick={handleCopy}
+          onPasteClick={handlePaste}
+          onSelectAllClick={handleSelectAll}
+          onNewDocumentClick={handleNewDocumentClick}
         />
 
         {/* Main Content Area */}

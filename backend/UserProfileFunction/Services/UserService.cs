@@ -118,7 +118,7 @@ namespace UserProfileFunction.Services
                 return null;
             }
 
-            //Console.WriteLine($"[DEBUG] Existing user data: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
+
 
             // Ensure the userId matches
             updatedUser.UserId = userId;
@@ -133,8 +133,9 @@ namespace UserProfileFunction.Services
             if (updatedUser.LastLogin == default) updatedUser.LastLogin = existingUser.LastLogin;
             if (updatedUser.SubscriptionExpiry == default) updatedUser.SubscriptionExpiry = existingUser.SubscriptionExpiry;
             if (string.IsNullOrEmpty(updatedUser.SubscriptionTier)) updatedUser.SubscriptionTier = existingUser.SubscriptionTier;
+            updatedUser.IsVerified = existingUser.IsVerified;
 
-           // Console.WriteLine($"[DEBUG] Updated user data: Email={updatedUser.Email}, FirstName={updatedUser.FirstName}, LastName={updatedUser.LastName}, IsVerified={updatedUser.IsVerified}");
+
 
             // Update user
             var result = await _userRepository.UpdateAsync(updatedUser);
@@ -142,7 +143,7 @@ namespace UserProfileFunction.Services
             // Ensure profile data is included in result
             result.Profile = updatedUser.Profile;
 
-            //Console.WriteLine($"[DEBUG] Result user data: Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}");
+
 
             return result;
         }
@@ -277,6 +278,33 @@ namespace UserProfileFunction.Services
             {
                 Console.WriteLine($"[ERROR] Failed to delete user content for user {userId}: {ex.Message}");
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Updates only the IsVerified field for a user
+        /// This method should be used when explicitly updating verification status
+        /// </summary>
+        public async Task<User> UpdateVerificationStatusAsync(string userId, bool isVerified)
+        {
+            try
+            {
+                var existingUser = await _userRepository.GetByIdAsync(userId);
+                if (existingUser == null)
+                {
+                    return null;
+                }
+
+                existingUser.IsVerified = isVerified;
+                var result = await _userRepository.UpdateAsync(existingUser);
+                
+                Console.WriteLine($"[INFO] Updated verification status for user {userId} to {isVerified}");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to update verification status for user {userId}: {ex.Message}");
+                throw;
             }
         }
     }

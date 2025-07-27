@@ -28,6 +28,8 @@ namespace UserProfileFunction.Handlers
                     return BadRequest("User ID is required");
                 }
 
+
+
                 // Parse the request body
                 var updateRequest = DeserializeBody<UpdateUserWithProfileRequest>(request.Body);
                 if (updateRequest == null)
@@ -58,7 +60,7 @@ namespace UserProfileFunction.Handlers
                     return NotFound($"User with ID {userId} not found");
                 }
 
-                //Console.WriteLine($"[DEBUG] Request data: Email={updateRequest.User?.Email}, FirstName={updateRequest.User?.FirstName}, LastName={updateRequest.User?.LastName}, IsVerified={updateRequest.User?.IsVerified}");
+
 
                 // Ensure Profile object exists
                 if (existingUser.Profile == null)
@@ -120,7 +122,7 @@ namespace UserProfileFunction.Handlers
                     existingUser.Profile = updatedProfile; // Ensure we use the updated profile
                 }
 
-                //Console.WriteLine($"[DEBUG] Existing user before update: Email={existingUser.Email}, FirstName={existingUser.FirstName}, LastName={existingUser.LastName}, IsVerified={existingUser.IsVerified}");
+
 
                 // Update user in database
                 var result = await _userService.UpdateAsync(existingUser, userId);
@@ -131,7 +133,7 @@ namespace UserProfileFunction.Handlers
                     result.Profile = await _userProfileService.GetByUserIdAsync(userId);
                 }
 
-                Console.WriteLine($"[DEBUG] Result after update: Email={result.Email}, FirstName={result.FirstName}, LastName={result.LastName}, IsVerified={result.IsVerified}");
+
 
                 // Map to response
                 var response = new UserResponse

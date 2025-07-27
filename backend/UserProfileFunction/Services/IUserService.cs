@@ -17,5 +17,8 @@ namespace UserProfileFunction.Services
         Task<bool> DeleteUserNotesAsync(string userId);
         Task<bool> DeleteUserAtomsAsync(string userId);
         Task<bool> DeleteUserContentAsync(string userId); // Deletes both notes and atoms
+
+        // Verification status update
+        Task<User> UpdateVerificationStatusAsync(string userId, bool isVerified);
     }
 }
