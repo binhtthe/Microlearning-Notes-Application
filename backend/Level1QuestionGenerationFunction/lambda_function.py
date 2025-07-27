@@ -194,15 +194,10 @@ class OpenAIQuestionGenerator:
                          last_question_type: Optional[str] = None) -> GeneratedQuestion:
         """Generate a question using OpenAI (synchronous fallback)."""
         try:
-            # Run async function in sync context
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                return loop.run_until_complete(
-                    self.generate_question_async(atom_id, content, question_type, last_question_type)
-                )
-            finally:
-                loop.close()
+            # Run async function in sync context using asyncio.run for Python 3.13 compatibility
+            return asyncio.run(
+                self.generate_question_async(atom_id, content, question_type, last_question_type)
+            )
 
         except Exception as e:
             logger.error(f"OpenAI API error: {str(e)}")
@@ -1006,20 +1001,19 @@ def handle_batch_request(requests: List[Dict], context) -> Dict:
 
         # Process all requests simultaneously using async
         try:
-            # Try to get existing event loop
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                # If loop is already running, use thread pool
+            # Use asyncio.run for Python 3.13 compatibility
+            results = asyncio.run(service.generate_multiple_questions_async(requests))
+        except RuntimeError as e:
+            if "asyncio.run() cannot be called from a running event loop" in str(e):
+                # If there's already a running event loop, use thread pool
                 import concurrent.futures
                 with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(asyncio.run, service.generate_multiple_questions_async(requests))
+                    def run_async():
+                        return asyncio.run(service.generate_multiple_questions_async(requests))
+                    future = executor.submit(run_async)
                     results = future.result()
             else:
-                # If no loop is running, use run_until_complete
-                results = loop.run_until_complete(service.generate_multiple_questions_async(requests))
-        except RuntimeError:
-            # If no event loop exists, create a new one
-            results = asyncio.run(service.generate_multiple_questions_async(requests))
+                raise
 
         processing_time = time.time() - start_time
 

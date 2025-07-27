@@ -229,30 +229,26 @@ def generate_question_with_openai(content, content_source, difficulty_level, que
                                  industry_focus="auto", include_real_world=True, multi_step=False):
     """Generate question using OpenAI with creative intelligence and Vietnamese language support (sync wrapper)"""
 
-    # Run async function in sync context
+    # Run async function in sync context using asyncio.run for Python 3.13 compatibility
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            # If loop is already running, use thread pool
-            import concurrent.futures
-            with concurrent.futures.ThreadPoolExecutor() as executor:
-                future = executor.submit(asyncio.run, generate_question_with_openai_async(
-                    content, content_source, difficulty_level, question_type,
-                    industry_focus, include_real_world, multi_step
-                ))
-                return future.result()
-        else:
-            # If no loop is running, use run_until_complete
-            return loop.run_until_complete(generate_question_with_openai_async(
-                content, content_source, difficulty_level, question_type,
-                industry_focus, include_real_world, multi_step
-            ))
-    except RuntimeError:
-        # If no event loop exists, create a new one
         return asyncio.run(generate_question_with_openai_async(
             content, content_source, difficulty_level, question_type,
             industry_focus, include_real_world, multi_step
         ))
+    except RuntimeError as e:
+        if "asyncio.run() cannot be called from a running event loop" in str(e):
+            # If there's already a running event loop, use thread pool
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                def run_async():
+                    return asyncio.run(generate_question_with_openai_async(
+                        content, content_source, difficulty_level, question_type,
+                        industry_focus, include_real_world, multi_step
+                    ))
+                future = executor.submit(run_async)
+                return future.result()
+        else:
+            raise
 
 def create_level3_prompt(content, content_source, difficulty_level, question_type,
                         industry_focus, include_real_world, multi_step, language):
@@ -558,20 +554,19 @@ def handle_batch_request(requests: List[Dict], context) -> Dict:
 
         # Process all requests simultaneously using async
         try:
-            # Try to get existing event loop
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                # If loop is already running, use thread pool
+            # Use asyncio.run for Python 3.13 compatibility
+            results, performance_metrics = asyncio.run(generate_multiple_questions_async(requests))
+        except RuntimeError as e:
+            if "asyncio.run() cannot be called from a running event loop" in str(e):
+                # If there's already a running event loop, use thread pool
                 import concurrent.futures
                 with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(asyncio.run, generate_multiple_questions_async(requests))
+                    def run_async():
+                        return asyncio.run(generate_multiple_questions_async(requests))
+                    future = executor.submit(run_async)
                     results, performance_metrics = future.result()
             else:
-                # If no loop is running, use run_until_complete
-                results, performance_metrics = loop.run_until_complete(generate_multiple_questions_async(requests))
-        except RuntimeError:
-            # If no event loop exists, create a new one
-            results, performance_metrics = asyncio.run(generate_multiple_questions_async(requests))
+                raise
 
         processing_time = time.time() - start_time
 
