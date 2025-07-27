@@ -105,16 +105,7 @@ class ActionExecutor:
                             "title": title
                         }
                     },
-                    # {
-                    #     "text": "📖 View Note Details",
-                    #     "action": "show_note_details", 
-                    #     "icon": "📖",
-                    #     "data": {
-                    #         "note_id": note_id,
-                    #         "title": title,
-                    #         "content_length": len(content)
-                    #     }
-                    # }
+                    
                 ]
                 
                 return {
@@ -158,13 +149,13 @@ class ActionExecutor:
     
     def extract_atoms(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ FIXED: Extract atoms with proper note content fetching
+        ✅ FIXED: Extract atoms with proper note content fetching AND SAVE TO DATABASE
         """
         try:
             note_id = data.get("note_id")
             content = ""
             
-            # ✅ NEW: If note_id provided, fetch content from the note
+            # ✅ If note_id provided, fetch content from the note
             if note_id:
                 print(f"🧩 Extracting atoms from note: {note_id}")
                 try:
@@ -231,6 +222,63 @@ class ActionExecutor:
                 
                 print(f"✅ Successfully extracted {atoms_count} atoms")
                 
+                # ✅ SAVE EXTRACTED ATOMS TO DATABASE using correct API
+                saved_count = 0
+                if extracted_atoms:
+                    print(f"💾 Saving {len(extracted_atoms)} atoms to database...")
+                    
+                    try:
+                        # ✅ CORRECT API FORMAT: Send all atoms in one request
+                        save_payload = {
+                            "userId": user_id,
+                            "atoms": [
+                                {
+                                    "content": atom.get("content", ""),
+                                    "type": atom.get("type", "concept"),
+                                    "title": atom.get("title", ""),
+                                    "noteId": note_id if note_id else None,
+                                    "tags": atom.get("tags", [])
+                                }
+                                for atom in extracted_atoms
+                            ]
+                        }
+                        
+                        print(f"🔗 Calling save atoms API: /atoms/save-extracted")
+                        print(f"📦 Save payload preview: userId={user_id}, atoms_count={len(save_payload['atoms'])}")
+                        
+                        # ✅ CORRECT ENDPOINT: /atoms/save-extracted
+                        save_response = requests.post(
+                            f"{self.api_base}/atoms/save-extracted",
+                            json=save_payload,
+                            timeout=self.timeout,
+                            headers={"Content-Type": "application/json"}
+                        )
+                        
+                        print(f"📡 Save API Response: {save_response.status_code}")
+                        
+                        if save_response.status_code in [200, 201]:
+                            saved_count = len(extracted_atoms)
+                            print(f"✅ Successfully saved all {saved_count} atoms to database")
+                            
+                            # Try to get response details
+                            try:
+                                save_data = save_response.json()
+                                print(f"📄 Save response: {save_data}")
+                            except:
+                                print(f"📄 Save response text: {save_response.text}")
+                        else:
+                            print(f"⚠️ Failed to save atoms: HTTP {save_response.status_code}")
+                            try:
+                                error_data = save_response.json()
+                                print(f"📄 Save error details: {error_data}")
+                            except:
+                                print(f"📄 Save response text: {save_response.text}")
+                                
+                    except Exception as save_error:
+                        print(f"❌ Error saving atoms: {save_error}")
+                        import traceback
+                        traceback.print_exc()
+                
                 # Format atoms preview (first 3 atoms)
                 atoms_preview = ""
                 if extracted_atoms:
@@ -248,13 +296,20 @@ class ActionExecutor:
                     note_title = data.get("title", "Unknown Note")
                     source_info = f"\n\n📋 **Source:** Extracted from note '{note_title}' (ID: {note_id[:8]}...)"
                 
+                # Add save status
+                save_status = ""
+                if saved_count > 0:
+                    save_status = f"\n\n💾 **Database Status:** {saved_count}/{atoms_count} atoms saved successfully to your knowledge base"
+                elif atoms_count > 0:
+                    save_status = f"\n\n⚠️ **Database Status:** {atoms_count} atoms extracted but failed to save. Please try again."
+                
                 follow_up_suggestions = [
                     {
                         "text": "📖 View Extracted Atoms",
                         "action": "view_atoms",
                         "icon": "📖",
                         "data": {
-                            "atoms_count": atoms_count,
+                            "atoms_count": saved_count,
                             "content_processed": len(content),
                             "note_id": note_id if note_id else None
                         }
@@ -262,9 +317,10 @@ class ActionExecutor:
                 ]
                 
                 return {
-                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
+                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
                     "action_completed": True,
                     "atoms_count": atoms_count,
+                    "atoms_saved": saved_count,
                     "content_processed": len(content),
                     "source_note_id": note_id,
                     "follow_up_suggestions": follow_up_suggestions
