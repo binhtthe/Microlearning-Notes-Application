@@ -29,6 +29,7 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
         
         # Get ALL notes without filtering
         all_notes = repo.get_all_notes_by_user(user_id)
+        print(f"📅 [DEBUG] Retrieved {len(all_notes)} notes from repo")
         
         if not all_notes:
             return {
@@ -920,6 +921,7 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
         
         # Get notes
         all_notes = repo.get_all_notes_by_user(user_id)
+        print(f"📅 [DEBUG] Retrieved {len(all_notes)} notes from repo")
         print(f"📊 [DEBUG] Total notes: {len(all_notes)}")
         
         if not all_notes:

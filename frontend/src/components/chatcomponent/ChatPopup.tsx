@@ -506,7 +506,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
       <div className="flex w-full h-full bg-white rounded-xl overflow-hidden shadow-xl">
         {/* Sidebar - Only show when showSidebar is true */}
         {showSidebar && (
-          <div className="w-80 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in sidebar-interactive">
+          <div className="w-64 bg-slate-50 border-r border-slate-200 flex flex-col animate-slide-in sidebar-interactive">
             {/* Sidebar Header */}
             <div className="p-4 border-b border-slate-200">
               <div className="flex items-center gap-3 mb-4">
@@ -571,7 +571,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
               )}
             </div>
 
-            {/* Stats */}
+            {/* Stats
             {memoryContext && (
               <div className="p-4 border-t border-slate-200">
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
@@ -583,7 +583,7 @@ const ChatPopup: React.FC<ChatPopupProps> = ({
                   </div>
                 </div>
               </div>
-            )}
+            )} */}
           </div>
         )}
 
