@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Bot,
   MessageSquare,
-  Brain,
+  // Brain,
   X,
   MoreVertical, // 3 dots menu for sidebar toggle
   Sparkles,

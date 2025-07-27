@@ -1,6 +1,6 @@
 // components/chat/ChatInput.tsx - ENHANCED VERSION
 import React from "react";
-import { Send, Clock, Loader2 } from "lucide-react";
+import { Send, Loader2 } from "lucide-react";
 import { MemoryContext } from "../../types/chat.types";
 import ModeSelector, { ChatMode } from "./ModeSelector";
 
