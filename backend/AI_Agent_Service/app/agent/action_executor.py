@@ -1,7 +1,4 @@
 # app/agent/action_executor.py
-
-from typing import List, Dict
-
 """
 Simple Action Executor - Bypass LangChain complexity
 Handles smart suggestion actions directly without LangChain overhead
@@ -10,7 +7,7 @@ Handles smart suggestion actions directly without LangChain overhead
 import json
 import requests
 import uuid
-from typing import Dict, Any
+from typing import Dict, Any, List
 from datetime import datetime
 
 class ActionExecutor:
@@ -537,215 +534,213 @@ Make it educational, comprehensive, and well-structured. Use specific examples w
                 "action_completed": False
             }
     
-# Thêm method này vào class ActionExecutor trong file action_executor.py
-
-def view_atoms(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
-    """
-    ✅ NEW: View extracted atoms from a specific note or user's all atoms
-    """
-    try:
-        note_id = data.get("note_id")
-        atoms_count = data.get("atoms_count", 0)
-        content_processed = data.get("content_processed", 0)
-        
-        print(f"📖 Viewing atoms for user: {user_id}")
-        print(f"📖 Note ID: {note_id}")
-        print(f"📖 Expected atoms count: {atoms_count}")
-        
-        # Prepare API call
-        if note_id:
-            # Get atoms for specific note
-            url = f"{self.api_base}/atoms"
-            params = {"noteId": note_id}
-            print(f"🔗 Calling: {url} with noteId={note_id}")
-        else:
-            # Get all atoms for user (fallback)
-            url = f"{self.api_base}/atoms"
-            params = {"userId": user_id}
-            print(f"🔗 Calling: {url} with userId={user_id}")
-        
-        # Make API call
-        response = requests.get(
-            url,
-            params=params,
-            timeout=self.timeout,
-            headers={"Content-Type": "application/json"}
-        )
-        
-        print(f"📡 Atoms API Response: {response.status_code}")
-        
-        if response.status_code == 200:
-            atoms_data = response.json()
-            print(f"📄 Raw response keys: {list(atoms_data.keys()) if isinstance(atoms_data, dict) else 'Not a dict'}")
+    def view_atoms(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        ✅ NEW: View extracted atoms from a specific note or user's all atoms
+        """
+        try:
+            note_id = data.get("note_id")
+            atoms_count = data.get("atoms_count", 0)
+            content_processed = data.get("content_processed", 0)
             
-            # Handle different response formats
-            atoms_list = []
-            if isinstance(atoms_data, list):
-                # Response is directly a list of atoms
-                atoms_list = atoms_data
-            elif isinstance(atoms_data, dict):
-                # Response is an object, try different keys
-                atoms_list = (atoms_data.get("atoms") or 
-                             atoms_data.get("items") or 
-                             atoms_data.get("data") or 
-                             [])
+            print(f"📖 Viewing atoms for user: {user_id}")
+            print(f"📖 Note ID: {note_id}")
+            print(f"📖 Expected atoms count: {atoms_count}")
             
-            print(f"✅ Found {len(atoms_list)} atoms")
+            # Prepare API call
+            if note_id:
+                # Get atoms for specific note
+                url = f"{self.api_base}/atoms"
+                params = {"noteId": note_id}
+                print(f"🔗 Calling: {url} with noteId={note_id}")
+            else:
+                # Get all atoms for user (fallback)
+                url = f"{self.api_base}/atoms"
+                params = {"userId": user_id}
+                print(f"🔗 Calling: {url} with userId={user_id}")
             
-            if not atoms_list:
+            # Make API call
+            response = requests.get(
+                url,
+                params=params,
+                timeout=self.timeout,
+                headers={"Content-Type": "application/json"}
+            )
+            
+            print(f"📡 Atoms API Response: {response.status_code}")
+            
+            if response.status_code == 200:
+                atoms_data = response.json()
+                print(f"📄 Raw response keys: {list(atoms_data.keys()) if isinstance(atoms_data, dict) else 'Not a dict'}")
+                
+                # Handle different response formats
+                atoms_list = []
+                if isinstance(atoms_data, list):
+                    # Response is directly a list of atoms
+                    atoms_list = atoms_data
+                elif isinstance(atoms_data, dict):
+                    # Response is an object, try different keys
+                    atoms_list = (atoms_data.get("atoms") or 
+                                 atoms_data.get("items") or 
+                                 atoms_data.get("data") or 
+                                 [])
+                
+                print(f"✅ Found {len(atoms_list)} atoms")
+                
+                if not atoms_list:
+                    return {
+                        "show_details_result": "📖 **No Atoms Found**\n\nNo knowledge atoms were found for this note. This could happen if:\n\n- The atoms extraction failed\n- The note content was too short\n- The atoms were not saved properly\n\n💡 **Try:** Re-extracting atoms from the note content.",
+                        "action_completed": True,
+                        "atoms_found": False,
+                        "atoms_count": 0
+                    }
+                
+                # Format atoms for display
+                formatted_atoms = self._format_atoms_for_display(atoms_list, note_id)
+                
+                # Create follow-up suggestions
+                follow_up_suggestions = []
+                if note_id:
+                    follow_up_suggestions = [
+                        {
+                            "text": "🔄 Re-extract Atoms",
+                            "action": "extract_atoms",
+                            "icon": "🔄",
+                            "data": {
+                                "note_id": note_id,
+                                "source": "re_extract"
+                            }
+                        }
+                    ]
+                
                 return {
-                    "show_details_result": "📖 **No Atoms Found**\n\nNo knowledge atoms were found for this note. This could happen if:\n\n- The atoms extraction failed\n- The note content was too short\n- The atoms were not saved properly\n\n💡 **Try:** Re-extracting atoms from the note content.",
+                    "show_details_result": formatted_atoms,
+                    "action_completed": True,
+                    "atoms_found": True,
+                    "atoms_count": len(atoms_list),
+                    "note_id": note_id,
+                    "follow_up_suggestions": follow_up_suggestions
+                }
+                
+            elif response.status_code == 404:
+                return {
+                    "show_details_result": "📖 **No Atoms Found**\n\nNo atoms were found for this note. The note might not have been processed for atom extraction yet.\n\n💡 **Try:** Extract atoms from the note first.",
                     "action_completed": True,
                     "atoms_found": False,
                     "atoms_count": 0
                 }
-            
-            # Format atoms for display
-            formatted_atoms = self._format_atoms_for_display(atoms_list, note_id)
-            
-            # Create follow-up suggestions
-            follow_up_suggestions = []
-            if note_id:
-                follow_up_suggestions = [
-                    {
-                        "text": "🔄 Re-extract Atoms",
-                        "action": "extract_atoms",
-                        "icon": "🔄",
-                        "data": {
-                            "note_id": note_id,
-                            "source": "re_extract"
-                        }
-                    }
-                ]
-            
-            return {
-                "show_details_result": formatted_atoms,
-                "action_completed": True,
-                "atoms_found": True,
-                "atoms_count": len(atoms_list),
-                "note_id": note_id,
-                "follow_up_suggestions": follow_up_suggestions
-            }
-            
-        elif response.status_code == 404:
-            return {
-                "show_details_result": "📖 **No Atoms Found**\n\nNo atoms were found for this note. The note might not have been processed for atom extraction yet.\n\n💡 **Try:** Extract atoms from the note first.",
-                "action_completed": True,
-                "atoms_found": False,
-                "atoms_count": 0
-            }
-            
-        else:
-            # Handle API errors
-            error_detail = f"HTTP {response.status_code}"
-            try:
-                if response.content:
-                    error_data = response.json()
-                    if error_data and isinstance(error_data, dict):
-                        error_detail = error_data.get("message", error_detail)
-            except:
-                pass
                 
+            else:
+                # Handle API errors
+                error_detail = f"HTTP {response.status_code}"
+                try:
+                    if response.content:
+                        error_data = response.json()
+                        if error_data and isinstance(error_data, dict):
+                            error_detail = error_data.get("message", error_detail)
+                except:
+                    pass
+                    
+                return {
+                    "show_details_result": f"❌ **Failed to load atoms**\n\nServer error: {error_detail}\n\nPlease try again in a few moments.",
+                    "action_completed": False,
+                    "error_code": response.status_code
+                }
+                
+        except requests.Timeout:
             return {
-                "show_details_result": f"❌ **Failed to load atoms**\n\nServer error: {error_detail}\n\nPlease try again in a few moments.",
-                "action_completed": False,
-                "error_code": response.status_code
+                "show_details_result": "⏰ **Request timeout**\n\nLoading atoms took too long (>30 seconds).\n\nPlease try again.",
+                "action_completed": False
             }
-            
-    except requests.Timeout:
-        return {
-            "show_details_result": "⏰ **Request timeout**\n\nLoading atoms took too long (>30 seconds).\n\nPlease try again.",
-            "action_completed": False
-        }
-    except requests.ConnectionError:
-        return {
-            "show_details_result": "🔌 **Connection error**\n\nCannot connect to the server.\n\nPlease check your internet connection and try again.",
-            "action_completed": False
-        }
-    except Exception as e:
-        print(f"❌ View atoms error: {e}")
-        import traceback
-        traceback.print_exc()
-        return {
-            "show_details_result": f"❌ **Error loading atoms:** {str(e)}",
-            "action_completed": False
-        }
+        except requests.ConnectionError:
+            return {
+                "show_details_result": "🔌 **Connection error**\n\nCannot connect to the server.\n\nPlease check your internet connection and try again.",
+                "action_completed": False
+            }
+        except Exception as e:
+            print(f"❌ View atoms error: {e}")
+            import traceback
+            traceback.print_exc()
+            return {
+                "show_details_result": f"❌ **Error loading atoms:** {str(e)}",
+                "action_completed": False
+            }
 
-def _format_atoms_for_display(self, atoms_list: List[Dict], note_id: str = None) -> str:
-    """
-    ✅ Format atoms for readable display
-    """
-    try:
-        # Header
-        header_parts = [f"📖 **Extracted Knowledge Atoms ({len(atoms_list)} found)**"]
-        
-        if note_id:
-            header_parts.append(f"📋 **Source Note ID:** {note_id[:12]}...")
-        
-        response_parts = ["\n".join(header_parts), ""]
-        
-        # Group atoms by type if available
-        atoms_by_type = {}
-        for atom in atoms_list:
-            atom_type = atom.get("type", "concept")
-            if atom_type not in atoms_by_type:
-                atoms_by_type[atom_type] = []
-            atoms_by_type[atom_type].append(atom)
-        
-        # Display atoms by type
-        type_icons = {
-            "concept": "💡",
-            "definition": "📚", 
-            "example": "📝",
-            "relationship": "🔗",
-            "fact": "⚡",
-            "process": "🔄",
-            "principle": "🎯"
-        }
-        
-        for atom_type, atoms in atoms_by_type.items():
-            icon = type_icons.get(atom_type, "🧩")
-            response_parts.append(f"## {icon} **{atom_type.title()} ({len(atoms)})**")
-            response_parts.append("")
+    def _format_atoms_for_display(self, atoms_list: List[Dict], note_id: str = None) -> str:
+        """
+        ✅ Format atoms for readable display
+        """
+        try:
+            # Header
+            header_parts = [f"📖 **Extracted Knowledge Atoms ({len(atoms_list)} found)**"]
             
-            for i, atom in enumerate(atoms[:10], 1):  # Limit to 10 per type
-                atom_id = atom.get("AtomId", "unknown")[:8]
-                title = atom.get("Title", atom.get("title", f"Atom {i}"))
-                content = atom.get("Content", atom.get("content", "No content"))
-                created_at = atom.get("CreatedAt", atom.get("createdAt", ""))
-                
-                # Format creation date
-                date_str = ""
-                if created_at:
-                    try:
-                        from datetime import datetime
-                        date_obj = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                        date_str = f" • {date_obj.strftime('%Y-%m-%d %H:%M')}"
-                    except:
-                        date_str = f" • {created_at[:10]}"
-                
-                # Truncate long content
-                if len(content) > 200:
-                    content = content[:200] + "..."
-                
-                response_parts.append(f"**{i}. {title}**{date_str}")
-                response_parts.append(f"   {content}")
-                response_parts.append(f"   `ID: {atom_id}`")
-                response_parts.append("")
+            if note_id:
+                header_parts.append(f"📋 **Source Note ID:** {note_id[:12]}...")
             
-            if len(atoms) > 10:
-                response_parts.append(f"   ... and {len(atoms) - 10} more {atom_type} atoms")
+            response_parts = ["\n".join(header_parts), ""]
+            
+            # Group atoms by type if available
+            atoms_by_type = {}
+            for atom in atoms_list:
+                atom_type = atom.get("type", "concept")
+                if atom_type not in atoms_by_type:
+                    atoms_by_type[atom_type] = []
+                atoms_by_type[atom_type].append(atom)
+            
+            # Display atoms by type
+            type_icons = {
+                "concept": "💡",
+                "definition": "📚", 
+                "example": "📝",
+                "relationship": "🔗",
+                "fact": "⚡",
+                "process": "🔄",
+                "principle": "🎯"
+            }
+            
+            for atom_type, atoms in atoms_by_type.items():
+                icon = type_icons.get(atom_type, "🧩")
+                response_parts.append(f"## {icon} **{atom_type.title()} ({len(atoms)})**")
                 response_parts.append("")
-        
-        # Summary
-        response_parts.append("---")
-        response_parts.append(f"**📊 Summary:**")
-        response_parts.append(f"- Total Atoms: {len(atoms_list)}")
-        response_parts.append(f"- Types Found: {', '.join(atoms_by_type.keys())}")
-        response_parts.append(f"- Ready for knowledge connections and learning!")
-        
-        return "\n".join(response_parts)
-        
-    except Exception as e:
-        print(f"❌ Error formatting atoms: {e}")
-        return f"📖 **Atoms Found:** {len(atoms_list)}\n\nAtoms were found but could not be formatted properly. Raw count: {len(atoms_list)} atoms."
+                
+                for i, atom in enumerate(atoms[:10], 1):  # Limit to 10 per type
+                    atom_id = atom.get("AtomId", "unknown")[:8]
+                    title = atom.get("Title", atom.get("title", f"Atom {i}"))
+                    content = atom.get("Content", atom.get("content", "No content"))
+                    created_at = atom.get("CreatedAt", atom.get("createdAt", ""))
+                    
+                    # Format creation date
+                    date_str = ""
+                    if created_at:
+                        try:
+                            from datetime import datetime
+                            date_obj = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                            date_str = f" • {date_obj.strftime('%Y-%m-%d %H:%M')}"
+                        except:
+                            date_str = f" • {created_at[:10]}"
+                    
+                    # Truncate long content
+                    if len(content) > 200:
+                        content = content[:200] + "..."
+                    
+                    response_parts.append(f"**{i}. {title}**{date_str}")
+                    response_parts.append(f"   {content}")
+                    response_parts.append(f"   `ID: {atom_id}`")
+                    response_parts.append("")
+                
+                if len(atoms) > 10:
+                    response_parts.append(f"   ... and {len(atoms) - 10} more {atom_type} atoms")
+                    response_parts.append("")
+            
+            # Summary
+            response_parts.append("---")
+            response_parts.append(f"**📊 Summary:**")
+            response_parts.append(f"- Total Atoms: {len(atoms_list)}")
+            response_parts.append(f"- Types Found: {', '.join(atoms_by_type.keys())}")
+            response_parts.append(f"- Ready for knowledge connections and learning!")
+            
+            return "\n".join(response_parts)
+            
+        except Exception as e:
+            print(f"❌ Error formatting atoms: {e}")
+            return f"📖 **Atoms Found:** {len(atoms_list)}\n\nAtoms were found but could not be formatted properly. Raw count: {len(atoms_list)} atoms."
