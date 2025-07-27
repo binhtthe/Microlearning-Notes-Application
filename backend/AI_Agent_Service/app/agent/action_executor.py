@@ -47,7 +47,7 @@ class ActionExecutor:
     
     def create_note(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ Create note action - Direct API call
+        ✅ Create note action - Direct API call with proper follow-up suggestions
         """
         try:
             content = data.get("content", "")
@@ -85,30 +85,36 @@ class ActionExecutor:
             print(f"📡 API Response: {response.status_code}")
             
             if response.status_code in [200, 201]:
-                note_id = str(uuid.uuid4())
+                # Try to get note_id from response, fallback to generated UUID
+                try:
+                    response_data = response.json()
+                    note_id = response_data.get("noteId", str(uuid.uuid4()))
+                except:
+                    note_id = str(uuid.uuid4())
                 
-                # Create follow-up suggestions
+                # ✅ FIXED: Create follow-up suggestions that extract from the created note
                 follow_up_suggestions = [
                     {
                         "text": "🧩 Extract Atoms from this Note",
                         "action": "extract_atoms",
                         "icon": "🧩",
                         "data": {
-                            "content": content,
-                            "note_id": note_id,
-                            "source": "created_note"
+                            "note_id": note_id,           # ✅ Use note_id to fetch from DB
+                            "content": content,           # ✅ Also include content as fallback
+                            "source": "created_note",     # ✅ Mark as from created note
+                            "title": title
                         }
                     },
-                    {
-                        "text": "📖 View Note Details",
-                        "action": "show_note_details", 
-                        "icon": "📖",
-                        "data": {
-                            "note_id": note_id,
-                            "title": title,
-                            "content_length": len(content)
-                        }
-                    }
+                    # {
+                    #     "text": "📖 View Note Details",
+                    #     "action": "show_note_details", 
+                    #     "icon": "📖",
+                    #     "data": {
+                    #         "note_id": note_id,
+                    #         "title": title,
+                    #         "content_length": len(content)
+                    #     }
+                    # }
                 ]
                 
                 return {
@@ -152,13 +158,41 @@ class ActionExecutor:
     
     def extract_atoms(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ Extract atoms action - Direct API call
+        ✅ FIXED: Extract atoms with proper note content fetching
         """
         try:
-            content = data.get("content", "")
+            note_id = data.get("note_id")
+            content = ""
+            
+            # ✅ NEW: If note_id provided, fetch content from the note
+            if note_id:
+                print(f"🧩 Extracting atoms from note: {note_id}")
+                try:
+                    # Try to fetch note content from API
+                    note_response = requests.get(
+                        f"{self.api_base}/notes/{note_id}",
+                        params={"userId": user_id},
+                        timeout=self.timeout,
+                        headers={"Content-Type": "application/json"}
+                    )
+                    
+                    if note_response.status_code == 200:
+                        note_data = note_response.json()
+                        content = note_data.get("content", "")
+                        print(f"✅ Fetched note content from DB: {len(content)} characters")
+                    else:
+                        print(f"⚠️ Failed to fetch note (HTTP {note_response.status_code}), using fallback content")
+                        content = data.get("content", "")
+                except Exception as fetch_error:
+                    print(f"⚠️ Error fetching note: {fetch_error}, using fallback content")
+                    content = data.get("content", "")
+            else:
+                # Use content directly (for research extractions)
+                content = data.get("content", "")
+                print(f"🧩 Using direct content for extraction")
             
             print(f"🧩 Extracting atoms for user: {user_id}")
-            print(f"🧩 Content length: {len(content)} characters")
+            print(f"🧩 Final content length: {len(content)} characters")
             
             if len(content) < 50:
                 return {
@@ -167,9 +201,10 @@ class ActionExecutor:
                 }
             
             # Limit content length to prevent timeout
+            original_length = len(content)
             if len(content) > 3000:
                 content = content[:3000] + "\n\n[Content truncated for optimal processing]"
-                print(f"⚠️ Content truncated to 3000 characters for processing")
+                print(f"⚠️ Content truncated from {original_length} to 3000 characters for processing")
             
             extract_payload = {
                 "userId": user_id,
@@ -207,6 +242,12 @@ class ActionExecutor:
                     if len(extracted_atoms) > 3:
                         atoms_preview += f"   ... and {len(extracted_atoms) - 3} more atoms\n"
                 
+                # Add source information
+                source_info = ""
+                if note_id:
+                    note_title = data.get("title", "Unknown Note")
+                    source_info = f"\n\n📋 **Source:** Extracted from note '{note_title}' (ID: {note_id[:8]}...)"
+                
                 follow_up_suggestions = [
                     {
                         "text": "📖 View Extracted Atoms",
@@ -214,16 +255,18 @@ class ActionExecutor:
                         "icon": "📖",
                         "data": {
                             "atoms_count": atoms_count,
-                            "content_processed": len(content)
+                            "content_processed": len(content),
+                            "note_id": note_id if note_id else None
                         }
                     }
                 ]
                 
                 return {
-                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
+                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
                     "action_completed": True,
                     "atoms_count": atoms_count,
                     "content_processed": len(content),
+                    "source_note_id": note_id,
                     "follow_up_suggestions": follow_up_suggestions
                 }
             else:
@@ -247,6 +290,8 @@ class ActionExecutor:
             }
         except Exception as e:
             print(f"❌ Extract atoms error: {e}")
+            import traceback
+            traceback.print_exc()
             return {
                 "atoms_extraction_result": f"❌ **Error during extraction:** {str(e)}",
                 "action_completed": False
