@@ -3,7 +3,7 @@
 boto3==1.35.36
 
 # Multi-threading and async support
-aiohttp==3.9.1
+aiohttp==3.12.14
 
 # Standard library modules used:
 # - json (for JSON parsing and serialization)
