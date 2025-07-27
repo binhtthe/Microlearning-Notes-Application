@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { UserProfile } from '@/types/user';
 import { userProfileService } from '@/services/userProfileService';
 import Image from 'next/image';
-import { DeleteAccountButton } from '@/components/userprofile/DeleteAccountButton';
+import { DeleteAccountButton } from '@/components/userprofiles/DeleteAccountButton';
 import { Bell, Settings, Edit3, Key, BookOpen, Star } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 
