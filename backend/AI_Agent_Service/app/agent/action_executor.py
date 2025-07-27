@@ -47,13 +47,15 @@ class ActionExecutor:
     
     def create_note(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ Create note action with smart follow-up suggestions based on source
+        ✅ FIXED: Create note action with proper syntax and logic flow
         """
         try:
+            # ✅ Initialize all variables at start
             content = data.get("content", "")
             title = data.get("title", "Research Note")
             source = data.get("source", "research")
             original_query = data.get("original_query", "")
+            source_info = ""  # ✅ Initialize source_info
             
             print(f"📝 Creating note: {title[:50]}...")
             print(f"📝 Source type: {source}")
@@ -64,13 +66,21 @@ class ActionExecutor:
                     "note_creation_result": "❌ **Content too short** to create a meaningful note (minimum 20 characters required)",
                     "action_completed": False
                 }
-                
+            
+            # ✅ FIXED: Proper if-elif-else structure
             if source == "detailed_analysis":
                 if not title.startswith("Analysis:"):
                     title = f"Analysis: {original_query}" if original_query else f"Analysis: {title}"
+                source_info = f"\n\n📊 **Source:** Created from detailed analysis of '{original_query}'"
             elif source == "research":
                 if not title.startswith("Research:"):
                     title = f"Research: {original_query}" if original_query else f"Research: {title}"
+                source_info = f"\n\n🔬 **Source:** Created from research about '{original_query}'"
+            else:
+                source_info = f"\n\n📄 **Source:** Created from {source}"
+            
+            # ✅ FIXED: Single tags field with proper values
+            tags = ["AI-generated", source if source in ["research", "detailed_analysis"] else "research"]
             
             # Prepare note payload
             note_payload = {
@@ -78,8 +88,7 @@ class ActionExecutor:
                 "title": title[:100] if len(title) > 100 else title,
                 "content": content,
                 "format": "plain",
-                "tags": ["AI-generated", source],
-                "tags": ["AI-generated", "research"],
+                "tags": tags,  # ✅ Fixed: single tags field
                 "sourceType": "smart-suggestion",
                 "sourceUrl": "ai-research-generated",
                 "createdAt": datetime.now().isoformat()
@@ -96,14 +105,26 @@ class ActionExecutor:
             
             print(f"📡 API Response: {response.status_code}")
             
+            # ✅ FIXED: Proper null check
+            if response is None:
+                return {
+                    "note_creation_result": "❌ **Failed to create note**\n\nServer did not respond. Please try again later.",
+                    "action_completed": False
+                }
+            
             if response.status_code in [200, 201]:
-                # Try to get note_id from response, fallback to generated UUID
+                # ✅ FIXED: Proper indentation and null checks
+                note_id = str(uuid.uuid4())  # Default fallback
                 try:
-                    response_data = response.json()
-                    note_id = response_data.get("noteId", str(uuid.uuid4()))
-                except:
-                    note_id = str(uuid.uuid4())
-                    
+                    if response.content:  # ✅ Fixed indentation
+                        response_data = response.json()  # ✅ Fixed indentation
+                        if response_data and isinstance(response_data, dict):
+                            note_id = response_data.get("noteId", note_id)
+                except Exception as json_error:
+                    print(f"⚠️ JSON parse error: {json_error}")
+                    # Continue with default note_id
+                
+                # ✅ FIXED: Proper follow-up suggestions logic
                 follow_up_suggestions = []
                 
                 if source == "detailed_analysis":
@@ -122,46 +143,47 @@ class ActionExecutor:
                         }
                     ]
                     print(f"✅ Created follow-up for analysis note: Extract Atoms only")
-                    
                 else:
-                
-                # ✅ FIXED: Create follow-up suggestions that extract from the created note
+                    # For research and other sources
                     follow_up_suggestions = [
                         {
                             "text": "🧩 Extract Atoms from this Note",
                             "action": "extract_atoms",
                             "icon": "🧩",
                             "data": {
-                                "note_id": note_id,           # ✅ Use note_id to fetch from DB
-                                "content": content,           # ✅ Also include content as fallback
-                                "source": "created_note_from_research",     # ✅ Mark as from created note
+                                "note_id": note_id,
+                                "content": content,
+                                "source": "created_note_from_research",
                                 "title": title,
                                 "original_query": original_query
                             }
                         }
                     ]
-                  
-        
-            source_info = ""
-            if source == "detailed_analysis":
-                source_info = f"\n\n📊 **Source:** Created from detailed analysis of '{original_query}'"
-            elif source == "research":
-                source_info = f"\n\n🔬 **Source:** Created from research about '{original_query}'"
+                    print(f"✅ Created follow-up for research note")
+                
+                # ✅ FIXED: Return with source_info included
                 return {
-                    "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n📅 **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n✨ Your research has been saved for future reference!",
+                    "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n📅 **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}{source_info}\n\n✨ Your research has been saved for future reference!",
                     "action_completed": True,
                     "note_id": note_id,
                     "content_length": len(content),
                     "follow_up_suggestions": follow_up_suggestions
                 }
             else:
-                # Handle API errors
+                # Handle API errors with proper null checks
                 error_detail = "Unknown error"
                 try:
-                    error_data = response.json()
-                    error_detail = error_data.get("message", f"HTTP {response.status_code}")
-                except:
-                    error_detail = f"HTTP {response.status_code}"
+                    if response.content:
+                        error_data = response.json()
+                        if error_data and isinstance(error_data, dict):
+                            error_detail = error_data.get("message", f"HTTP {response.status_code}")
+                        else:
+                            error_detail = f"HTTP {response.status_code}"
+                    else:
+                        error_detail = f"HTTP {response.status_code} - No response content"
+                except Exception as error_parse_error:
+                    print(f"⚠️ Error parsing error response: {error_parse_error}")
+                    error_detail = f"HTTP {response.status_code} - Response parse failed"
                 
                 return {
                     "note_creation_result": f"❌ **Failed to create note**\n\nServer error: {error_detail}\n\nPlease try again in a few moments.",
@@ -181,6 +203,8 @@ class ActionExecutor:
             }
         except Exception as e:
             print(f"❌ Create note error: {e}")
+            import traceback
+            traceback.print_exc()
             return {
                 "note_creation_result": f"❌ **Error creating note:** {str(e)}",
                 "action_completed": False
