@@ -54,6 +54,7 @@ const ProgressRingChart = ({ data }: ProgressRingProps) => {
     // Create pie data
     const pieData = [
       { label: "Completed", value: data.completedAtoms, color: "#10b981" },
+      { label: "In Progress", value: data.inProgressAtoms, color: "#f59e0b" },
       { label: "Failed", value: data.failedAtoms, color: "#ef4444" },
       { label: "Not Started", value: data.notReviewedAtoms, color: "#e5e7eb" },
     ];
@@ -356,6 +357,7 @@ export default function NoteStatisticsPage() {
                 notReviewedAtoms: noteData.atomCount || 0,
                 completedAtoms: 0,
                 failedAtoms: 0,
+                inProgressAtoms: 0,
                 averageScore: 0,
                 atoms: [] // Empty array since we don't have atom details from basic note data
               };
@@ -750,6 +752,18 @@ export default function NoteStatisticsPage() {
             <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
+                  <p className="text-xs text-[var(--foreground-secondary)] mb-1">In Progress</p>
+                  <p className="text-xl font-semibold text-amber-600">{statisticsData.inProgressAtoms}</p>
+                </div>
+                <div className="p-2 bg-amber-100 rounded-lg">
+                  <Circle className="w-4 h-4 text-amber-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between">
+                <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">Average Score</p>
                   <p className="text-xl font-semibold text-blue-600">{Math.round(statisticsData.averageScore)}%</p>
                 </div>
@@ -777,13 +791,20 @@ export default function NoteStatisticsPage() {
                 <div className="w-48 h-48 flex items-center justify-center">
                   <ProgressRingChart data={statisticsData} />
                 </div>
-                <div className="grid grid-cols-3 gap-2 mt-3 w-full">
+                <div className="grid grid-cols-2 gap-2 mt-3 w-full">
                   <div className="text-center p-2 bg-green-50 rounded-lg">
                     <div className="flex items-center justify-center space-x-1 mb-1">
                       <div className="w-2 h-2 bg-green-500 rounded-full"></div>
                       <span className="text-xs font-medium text-green-700">Completed</span>
                     </div>
                     <p className="text-sm font-bold text-green-600">{statisticsData.completedAtoms}</p>
+                  </div>
+                  <div className="text-center p-2 bg-amber-50 rounded-lg">
+                    <div className="flex items-center justify-center space-x-1 mb-1">
+                      <div className="w-2 h-2 bg-amber-500 rounded-full"></div>
+                      <span className="text-xs font-medium text-amber-700">In Progress</span>
+                    </div>
+                    <p className="text-sm font-bold text-amber-600">{statisticsData.inProgressAtoms}</p>
                   </div>
                   <div className="text-center p-2 bg-red-50 rounded-lg">
                     <div className="flex items-center justify-center space-x-1 mb-1">
@@ -890,6 +911,12 @@ export default function NoteStatisticsPage() {
                               <div className="flex items-center space-x-1 px-2 py-1 bg-green-100 rounded-full">
                                 <CheckCircle className="w-4 h-4 text-green-700" />
                                 <span className="text-xs font-medium text-green-700">Mastered</span>
+                              </div>
+                            )}
+                            {atom.reviewStatus === 'in_progress' && (
+                              <div className="flex items-center space-x-1 px-2 py-1 bg-amber-100 rounded-full">
+                                <Circle className="w-4 h-4 text-amber-700" />
+                                <span className="text-xs font-medium text-amber-700">In Progress</span>
                               </div>
                             )}
                             {atom.reviewStatus === 'failed' && (

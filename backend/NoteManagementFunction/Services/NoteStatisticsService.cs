@@ -74,6 +74,7 @@ namespace NoteManagementFunction.Services
                         NotReviewedAtoms = 0,
                         CompletedAtoms = 0,
                         FailedAtoms = 0,
+                        InProgressAtoms = 0,
                         AverageScore = 0,
                         Atoms = new List<AtomStatisticsResponse>()
                     };
@@ -100,7 +101,10 @@ namespace NoteManagementFunction.Services
                 var reviewedAtoms = atomStatistics.Count(a => a.ReviewStatus != "not_started");
                 var completedAtoms = atomStatistics.Count(a => a.ReviewStatus == "completed");
                 var failedAtoms = atomStatistics.Count(a => a.ReviewStatus == "failed");
+                var inProgressAtoms = atomStatistics.Count(a => a.ReviewStatus == "in_progress");
                 var averageScore = totalScores.Any() ? totalScores.Average() : 0;
+
+                Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Statistics calculated - Total: {atoms.Count}, Reviewed: {reviewedAtoms}, Completed: {completedAtoms}, Failed: {failedAtoms}, InProgress: {inProgressAtoms}");
 
                 return new NoteStatisticsResponse
                 {
@@ -111,6 +115,7 @@ namespace NoteManagementFunction.Services
                     NotReviewedAtoms = atoms.Count - reviewedAtoms,
                     CompletedAtoms = completedAtoms,
                     FailedAtoms = failedAtoms,
+                    InProgressAtoms = inProgressAtoms,
                     AverageScore = Math.Round(averageScore, 1),
                     Atoms = atomStatistics
                 };
@@ -706,7 +711,7 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        private string DetermineReviewStatus(List<UnifiedAttempt> attempts)
+        protected virtual string DetermineReviewStatus(List<UnifiedAttempt> attempts)
         {
             if (!attempts.Any())
                 return "not_started";
@@ -719,14 +724,63 @@ namespace NoteManagementFunction.Services
             if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
                 return "completed";
 
-            // Any failure at any level means the atom is failed
-            var failures = validAttempts.Where(a => !a.IsCorrect).ToList();
-            if (failures.Any())
+            // Check for actual failures at each level
+            if (HasActualFailure(validAttempts))
                 return "failed";
 
-            // If there are only successful attempts but no Level 3 completion yet, still failed
-            // (This shouldn't happen in normal flow, but being explicit)
-            return "failed";
+            // If there are attempts but no failures and no completion, it's in progress
+            if (validAttempts.Any())
+                return "in_progress";
+
+            return "not_started";
+        }
+
+        /// <summary>
+        /// Determines if an atom has actually failed at any level based on the review system rules:
+        /// - Level 1: Failed if all 3 attempts are incorrect
+        /// - Level 2: Failed if the single attempt is incorrect
+        /// - Level 3: Failed if the single attempt is incorrect
+        /// </summary>
+        protected virtual bool HasActualFailure(List<UnifiedAttempt> validAttempts)
+        {
+            // Group attempts by level
+            var attemptsByLevel = validAttempts.GroupBy(a => a.Level).ToDictionary(g => g.Key, g => g.ToList());
+
+            // Check Level 1 failure: All 3 attempts must be incorrect
+            if (attemptsByLevel.ContainsKey(1))
+            {
+                var level1Attempts = attemptsByLevel[1];
+                if (level1Attempts.Count == 3 && level1Attempts.All(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 1 failed - all 3 attempts incorrect");
+                    return true;
+                }
+            }
+
+            // Check Level 2 failure: Single attempt is incorrect
+            if (attemptsByLevel.ContainsKey(2))
+            {
+                var level2Attempts = attemptsByLevel[2];
+                if (level2Attempts.Any(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 2 failed - attempt incorrect");
+                    return true;
+                }
+            }
+
+            // Check Level 3 failure: Single attempt is incorrect
+            if (attemptsByLevel.ContainsKey(3))
+            {
+                var level3Attempts = attemptsByLevel[3];
+                if (level3Attempts.Any(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 3 failed - attempt incorrect");
+                    return true;
+                }
+            }
+
+            Console.WriteLine($"[DEBUG] HasActualFailure: No actual failures detected");
+            return false;
         }
 
         /// <summary>
@@ -735,7 +789,7 @@ namespace NoteManagementFunction.Services
         /// - Level 2: AttemptNumber must be 1
         /// - Level 3: AttemptNumber must be 1
         /// </summary>
-        private List<UnifiedAttempt> ValidateAttempts(List<UnifiedAttempt> attempts)
+        protected virtual List<UnifiedAttempt> ValidateAttempts(List<UnifiedAttempt> attempts)
         {
             var validAttempts = new List<UnifiedAttempt>();
 
@@ -802,9 +856,9 @@ namespace NoteManagementFunction.Services
 
         /// <summary>
         /// Determine review status based on unified review data (attempts + sessions)
-        /// This provides more accurate status by considering session completion
+        /// This provides more accurate status by considering session completion and paused states
         /// </summary>
-        private string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions)
+        protected virtual string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions)
         {
             Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions");
 
@@ -814,24 +868,48 @@ namespace NoteManagementFunction.Services
                 return "not_started";
             }
 
-            // Check for completed sessions first (most reliable indicator)
-            var completedSessions = sessions.Where(s => s.Status == "completed" || s.EndTime.HasValue).ToList();
-            if (completedSessions.Any())
-            {
-                // Check if the most recent completed session indicates full completion
-                var mostRecentCompleted = completedSessions.OrderByDescending(s => s.EndTime ?? s.StartTime).First();
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
 
-                // If we have level 3 successful attempts, it's completed
-                var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
-                if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
-                {
-                    Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found successful level 3 attempts - completed");
-                    return "completed";
-                }
+            // Check for completion: Level 3 success with score >= 50
+            var level3Attempts = validAttempts.Where(a => a.Level == 3).ToList();
+            if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found successful level 3 attempts - completed");
+                return "completed";
             }
 
-            // Fall back to attempt-based analysis
-            return DetermineReviewStatus(attempts);
+            // Check for actual failures at any level
+            if (HasActualFailure(validAttempts))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Actual failure detected - failed");
+                return "failed";
+            }
+
+            // Check for paused sessions with attempts (indicates in progress)
+            var pausedSessions = sessions.Where(s => s.Status == "paused").ToList();
+            if (pausedSessions.Any() && validAttempts.Any())
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found paused session with attempts - in_progress");
+                return "in_progress";
+            }
+
+            // If there are attempts but no failures and no completion, it's in progress
+            if (validAttempts.Any())
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has attempts but no completion/failure - in_progress");
+                return "in_progress";
+            }
+
+            // Check if there are any sessions without attempts (started but no questions answered)
+            if (sessions.Any())
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has sessions but no attempts - in_progress");
+                return "in_progress";
+            }
+
+            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Default case - not_started");
+            return "not_started";
         }
 
         /// <summary>

@@ -49,6 +49,7 @@ export interface NoteStatisticsResponse {
   notReviewedAtoms: number
   completedAtoms: number
   failedAtoms: number
+  inProgressAtoms: number
   averageScore: number
   atoms: AtomStatisticsResponse[]
 }
@@ -58,7 +59,7 @@ export interface AtomStatisticsResponse {
   title: string
   content: string
   currentLevel: number
-  reviewStatus: 'not_started' | 'completed' | 'failed'
+  reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed'
   totalAttempts: number
   successfulAttempts: number
   lastReviewDate?: string

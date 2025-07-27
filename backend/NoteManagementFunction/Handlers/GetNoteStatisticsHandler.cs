@@ -110,6 +110,7 @@ namespace NoteManagementFunction.Handlers
         public int NotReviewedAtoms { get; set; }
         public int CompletedAtoms { get; set; }
         public int FailedAtoms { get; set; }
+        public int InProgressAtoms { get; set; }
         public double AverageScore { get; set; }
         public List<AtomStatisticsResponse> Atoms { get; set; } = new List<AtomStatisticsResponse>();
     }
