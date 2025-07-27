@@ -26,7 +26,7 @@ import sys
 import unicodedata
 import re
 import asyncio
-import aiohttp
+import requests
 import time
 import concurrent.futures
 from typing import Dict, List, Optional, Any
@@ -155,36 +155,40 @@ class OpenAIQuestionGenerator:
             language = detect_language(content)
             system_message = self._get_system_message(language)
 
-            # Use async HTTP client for true multi-threading
-            async with aiohttp.ClientSession() as session:
-                headers = {
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json"
-                }
+            # Use requests in thread pool for multi-threading compatibility
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json"
+            }
 
-                payload = {
-                    "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": system_message},
-                        {"role": "user", "content": prompt}
-                    ],
-                    "max_tokens": 500,
-                    "temperature": 0.7
-                }
+            payload = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system_message},
+                    {"role": "user", "content": prompt}
+                ],
+                "max_tokens": 500,
+                "temperature": 0.7
+            }
 
-                async with session.post(
+            # Run in thread pool to maintain async behavior
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: requests.post(
                     "https://api.openai.com/v1/chat/completions",
                     headers=headers,
                     json=payload,
-                    timeout=aiohttp.ClientTimeout(total=15)  # Reduced timeout for faster processing
-                ) as response:
-                    if response.status == 200:
-                        response_data = await response.json()
-                        response_text = response_data['choices'][0]['message']['content'].strip()
-                        return self._parse_response(atom_id, question_type, response_text, content)
-                    else:
-                        error_text = await response.text()
-                        raise Exception(f"OpenAI API error {response.status}: {error_text}")
+                    timeout=15
+                )
+            )
+
+            if response.status_code == 200:
+                response_data = response.json()
+                response_text = response_data['choices'][0]['message']['content'].strip()
+                return self._parse_response(atom_id, question_type, response_text, content)
+            else:
+                raise Exception(f"OpenAI API error {response.status_code}: {response.text}")
 
         except Exception as e:
             logger.error(f"Async OpenAI API error: {str(e)}")

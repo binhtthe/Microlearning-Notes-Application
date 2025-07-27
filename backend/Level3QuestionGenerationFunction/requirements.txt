@@ -1,9 +1,9 @@
 # Python 3.13 compatible dependencies + Multi-threading support
 # Enhanced with async HTTP capabilities for true multi-threading
 boto3==1.35.36
+requests==2.32.3
 
-# Multi-threading and async support
-aiohttp==3.9.5
+# Multi-threading support (using requests instead of aiohttp for better compatibility)
 
 # Standard library modules used:
 # - json (for JSON parsing and serialization)

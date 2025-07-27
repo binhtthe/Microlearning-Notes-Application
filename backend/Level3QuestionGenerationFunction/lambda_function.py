@@ -8,7 +8,7 @@ import random
 import re
 import unicodedata
 import asyncio
-import aiohttp
+import requests
 import time
 import concurrent.futures
 from datetime import datetime
@@ -180,50 +180,54 @@ async def generate_question_with_openai_async(content, content_source, difficult
         'presence_penalty': 0.2
     }
 
-    # Use async HTTP client for true multi-threading
-    async with aiohttp.ClientSession() as session:
-        try:
-            async with session.post(
+    # Use requests in thread pool for multi-threading compatibility
+    try:
+        # Run in thread pool to maintain async behavior
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: requests.post(
                 'https://api.openai.com/v1/chat/completions',
                 headers=headers,
                 json=data,
-                timeout=aiohttp.ClientTimeout(total=20)  # Reduced timeout for faster processing
-            ) as response:
-                if response.status == 200:
-                    result = await response.json()
-                    ai_response = result['choices'][0]['message']['content'].strip()
+                timeout=20
+            )
+        )
 
-                    try:
-                        question_data = json.loads(ai_response)
-                        logger.info("Successfully generated question with OpenAI async")
+        if response.status_code == 200:
+            result = response.json()
+            ai_response = result['choices'][0]['message']['content'].strip()
 
-                        # Transform AI's creative response into streamlined format for learning
-                        return {
-                            "questionType": question_type,
-                            "primaryQuestion": question_data.get("main_question", ""),
-                            "subQuestions": question_data.get("sub_questions", []),
-                            "expectedAnswer": question_data.get("expected_answer", ""),
-                            "evaluationCriteria": question_data.get("evaluation_criteria", []),
-                            "hints": question_data.get("hints", []),
-                            "difficulty": difficulty_level,
-                            "metadata": {
-                                "content_source": content_source,
-                                "language": language,
-                                "rag_context_quality": 0.88,
-                                "can_generate_alternatives": True
-                            }
-                        }
-                    except json.JSONDecodeError as e:
-                        logger.error(f"Failed to parse OpenAI JSON response: {e}")
-                        raise Exception("Failed to parse OpenAI response")
-                else:
-                    error_text = await response.text()
-                    logger.error(f"OpenAI API error: {response.status} - {error_text}")
-                    raise Exception(f"OpenAI API error: {response.status}")
+            try:
+                question_data = json.loads(ai_response)
+                logger.info("Successfully generated question with OpenAI async")
 
-        except Exception as e:
-            logger.error(f"Async OpenAI API error: {str(e)}")
-            raise
+                # Transform AI's creative response into streamlined format for learning
+                return {
+                    "questionType": question_type,
+                    "primaryQuestion": question_data.get("main_question", ""),
+                    "subQuestions": question_data.get("sub_questions", []),
+                    "expectedAnswer": question_data.get("expected_answer", ""),
+                    "evaluationCriteria": question_data.get("evaluation_criteria", []),
+                    "hints": question_data.get("hints", []),
+                    "difficulty": difficulty_level,
+                    "metadata": {
+                        "content_source": content_source,
+                        "language": language,
+                        "rag_context_quality": 0.88,
+                        "can_generate_alternatives": True
+                    }
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse OpenAI JSON response: {e}")
+                raise Exception("Failed to parse OpenAI response")
+        else:
+            logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
+            raise Exception(f"OpenAI API error: {response.status_code}")
+
+    except Exception as e:
+        logger.error(f"OpenAI API error: {str(e)}")
+        raise
 
 def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
                                  industry_focus="auto", include_real_world=True, multi_step=False):
