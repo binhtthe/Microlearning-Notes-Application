@@ -359,7 +359,7 @@ class ActionExecutor:
                 source_info = ""
                 if note_id:
                     note_title = data.get("title", "Unknown Note")
-                    source_info = f"\n\n📋 **Source:** Extracted from note '{note_title}' (ID: {note_id[:8]}...)"
+                    source_info = f"\n\n📋 **Source:** Extracted from note '{note_title}'"
                 
                 # Add save status
                 save_status = ""
