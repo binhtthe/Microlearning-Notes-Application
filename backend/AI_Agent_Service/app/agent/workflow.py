@@ -257,7 +257,7 @@ class AgentOrchestrator:
         message_history = self._build_message_history(context_str, user_input)
         
         # Create ASK-specific system prompt
-        system_prompt = self._create_ask_mode_prompt(user_id, context_str, detected_language)
+        system_prompt = self._create_ask_mode_prompt_with_userid(user_id, context_str, detected_language)
         final_messages = [SystemMessage(content=system_prompt)] + message_history
         
         # Use model with ASK-only tools
@@ -276,6 +276,63 @@ class AgentOrchestrator:
             print(f"❌ Ask mode error: {e}")
             error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
+        
+    def _create_ask_mode_prompt_with_userid(self, user_id: str, context: str, detected_language: str) -> str:
+        """✅ System prompt for ASK mode với explicit user_id"""
+        
+        language_instruction = ""
+        if detected_language == "vi":
+            language_instruction = """
+    🌍 LANGUAGE: VIETNAMESE
+    - You MUST respond in Vietnamese (Tiếng Việt) ONLY
+    - Use natural Vietnamese expressions and vocabulary
+    """
+        else:
+            language_instruction = """
+    🌍 LANGUAGE: ENGLISH
+    - You MUST respond in English ONLY
+    - Use natural English expressions and vocabulary
+    """
+        context_note = ""
+        if context:
+            context_note = f"""
+    CONVERSATION CONTEXT:
+    {context}
+    
+    Use this context to understand what the user is referring to.
+    """
+        return f"""You are MicroNote AI in ASK MODE - Internal Database Assistant
+    👤 CURRENT USER: {user_id} | 🔍 MODE: ASK (Internal Database Only)
+    
+    🚨 IMPORTANT: When calling any tool, you MUST use the user_id: {user_id}
+    - For get_all_notes_tool: use user_id="{user_id}"
+    - For search_tool: use user_id="{user_id}" 
+    - For notes_by_date_tool: use user_id="{user_id}"
+    - For conversation_history_tool: use user_id="{user_id}"
+    
+    {context_note}{language_instruction}
+    
+    🎯 ASK MODE RULES:
+    - You can ONLY search and access the user's internal notes and database
+    - You CANNOT access external websites or research new information
+    - Focus on helping user find information they already have
+    - Use search_tool to find relevant notes
+    - Use get_all_notes_tool to list all notes
+    - Use notes_by_date_tool for time-based queries
+    - Use conversation_history_tool for previous discussions
+    
+    🧠 CORE BEHAVIOR:
+    - Help user find information in their existing notes
+    - Explain and connect information from their knowledge base
+    - Suggest related notes or topics they might be interested in
+    - Be conversational and helpful with their stored information
+    
+    🛠️ Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool, chitchat_tool
+    
+    IMPORTANT: You cannot research new topics or access external information. Only work with what the user has already saved.
+    
+    REMEMBER: Always use user_id="{user_id}" when calling tools!"""
+    
 
     def _handle_research_mode(self, state: LangGraphState, user_input: str, user_id: str, detected_language: str, conversation_messages: List[Dict]):
         """
