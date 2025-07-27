@@ -252,7 +252,7 @@ class AgentOrchestrator:
         """
         print("🔍 ASK MODE: Searching internal database only")
         
-        from app.agent.user_context import set_current_user
+        from app.agent.user_context import set_current_user, get_current_user_id
         set_current_user(user_id, "ask")
         debug_user_id = get_current_user_id()
         print(f"🔍 IMMEDIATE CHECK: Set user_id={user_id}, Got user_id={debug_user_id}")
