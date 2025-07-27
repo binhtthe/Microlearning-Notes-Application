@@ -850,8 +850,12 @@ ENGLISH LANGUAGE REQUIREMENTS:
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""
         try:
+            logger.info(f"🔍 Parsing OpenAI response for {question_type} question")
+            logger.info(f"📝 Raw response: {response_text[:500]}...")
+
             # Try to parse as JSON
             data = json.loads(response_text)
+            logger.info(f"✅ Successfully parsed JSON response: {json.dumps(data, ensure_ascii=False)[:300]}...")
 
             if question_type == "flashcard":
                 return GeneratedQuestion(
@@ -895,6 +899,8 @@ ENGLISH LANGUAGE REQUIREMENTS:
                 correct_answer = data.get("correct_answer", "")
                 options = data.get("options", [])
 
+                logger.info(f"🎯 Processing {question_type} question - correct_answer: '{correct_answer}', options: {options}")
+
                 # Critical fix: Ensure correct answer is always included in options
                 if question_type == "multiple_choice" and correct_answer and options:
                     # Check if correct answer is in options (case-insensitive)
@@ -915,8 +921,11 @@ ENGLISH LANGUAGE REQUIREMENTS:
                         import random
                         random.shuffle(options)
                         logger.info(f"Fixed options: {options}")
+                else:
+                    logger.warning(f"⚠️  Multiple choice question has empty or missing options: correct_answer='{correct_answer}', options={options}")
 
-                return GeneratedQuestion(
+                # Create the question object
+                question_obj = GeneratedQuestion(
                     atom_id=atom_id,
                     question_type=question_type,
                     question_text=data.get("question", ""),
@@ -925,6 +934,9 @@ ENGLISH LANGUAGE REQUIREMENTS:
                     hint=data.get("hint", ""),
                     guidance=data.get("guidance", "")
                 )
+
+                logger.info(f"📋 Created question object with {len(options) if options else 0} options")
+                return question_obj
 
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse JSON response from OpenAI: {response_text}")
@@ -1192,18 +1204,37 @@ def lambda_handler(event, context):
         if 'requests' in body and isinstance(body['requests'], list):
             return handle_batch_request(body['requests'], context)
 
-        # Single question request
-        atom_id = body.get('atom_id')
-        content = body.get('content')
-        level = body.get('level', 1)
-        last_question_type = body.get('last_question_type')
-        preferred_question_types = body.get('preferred_question_types', ['multiple_choice'])
+        # Single question request - support multiple parameter name formats
+        atom_id = body.get('atom_id') or body.get('atomId') or body.get('AtomId')
+        content = body.get('content') or body.get('Content') or body.get('atomContent')
+        level = body.get('level', body.get('Level', 1))
+        last_question_type = body.get('last_question_type') or body.get('lastQuestionType') or body.get('LastQuestionType')
+        preferred_question_types = body.get('preferred_question_types') or body.get('preferredQuestionTypes') or body.get('PreferredQuestionTypes') or ['multiple_choice']
+
+        # Also check for question_type parameter (single type)
+        question_type = body.get('question_type') or body.get('questionType') or body.get('QuestionType')
+        if question_type and not preferred_question_types:
+            preferred_question_types = [question_type]
+
+        # Log received parameters for debugging
+        logger.info(f"📥 Received request body keys: {list(body.keys())}")
+        logger.info(f"📝 Extracted parameters - atom_id: {atom_id}, content length: {len(content) if content else 0}, level: {level}")
+        logger.info(f"🎯 Question preferences: {preferred_question_types}")
 
         logger.info(f"Generating Level 1 question for atom {atom_id}")
         logger.info(f"Preferred question types: {preferred_question_types}")
 
         # Validate required parameters
         if not atom_id or not content:
+            error_details = {
+                'atom_id_provided': bool(atom_id),
+                'content_provided': bool(content),
+                'received_keys': list(body.keys()),
+                'atom_id_value': atom_id,
+                'content_length': len(content) if content else 0
+            }
+            logger.error(f"❌ Missing required parameters: {error_details}")
+
             return {
                 'statusCode': 400,
                 'headers': {
@@ -1214,16 +1245,29 @@ def lambda_handler(event, context):
                 },
                 'body': json.dumps({
                     'success': False,
-                    'error': 'Missing required parameters: atom_id and content'
+                    'error': 'Missing required parameters: atom_id and content',
+                    'details': error_details,
+                    'expected_parameters': ['atom_id', 'content'],
+                    'supported_parameter_names': {
+                        'atom_id': ['atom_id', 'atomId', 'AtomId'],
+                        'content': ['content', 'Content', 'atomContent']
+                    }
                 })
             }
 
         # Generate question using OpenAI-powered system
+        logger.info("🤖 Initializing OpenAI question generation service...")
         generator = OpenAIQuestionGenerationService()
 
         if level == 1:
+            logger.info(f"🎯 Generating Level 1 question with parameters: atom_id={atom_id}, content_length={len(content)}, preferred_types={preferred_question_types}")
             question = generator.generate_level1_question(atom_id, content, last_question_type, preferred_question_types)
-            logger.info(f"Generated {question.question_type} question successfully")
+            logger.info(f"✅ Generated {question.question_type} question successfully")
+            logger.info(f"📝 Question details: text_length={len(question.question_text)}, options_count={len(question.options) if hasattr(question, 'options') and question.options else 0}")
+
+            # Log the actual question for debugging
+            question_dict = question.to_dict()
+            logger.info(f"🔍 Generated question structure: {json.dumps(question_dict, ensure_ascii=False)[:500]}...")
         else:
             # This function only handles Level 1 questions
             return {
