@@ -201,7 +201,8 @@ class AgentOrchestrator:
                     result_keys = [
                         "note_creation_result", 
                         "atoms_extraction_result", 
-                        "show_details_result"
+                        "show_details_result",
+                        "view_atoms_result"
                     ]
                     for key in result_keys:
                         if key in tool_result:

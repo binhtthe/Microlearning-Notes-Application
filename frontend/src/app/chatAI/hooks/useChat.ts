@@ -602,7 +602,7 @@ export const useChat = (userId: string | null) => {
       // ✅ NEW: Create structured request for action execution
       const userMessage: ChatMessage = {
         role: "user",
-        content: `Execute ${suggestion.action}: ${suggestion.text}`,
+        content: suggestion.text,
         timestamp: new Date(),
         message_id: `user_${Date.now()}`,
       };
