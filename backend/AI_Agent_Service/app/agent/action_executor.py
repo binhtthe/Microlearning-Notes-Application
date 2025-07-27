@@ -126,21 +126,22 @@ class ActionExecutor:
                 else:
                 
                 # ✅ FIXED: Create follow-up suggestions that extract from the created note
-                follow_up_suggestions = [
-                    {
-                        "text": "🧩 Extract Atoms from this Note",
-                        "action": "extract_atoms",
-                        "icon": "🧩",
-                        "data": {
-                            "note_id": note_id,           # ✅ Use note_id to fetch from DB
-                            "content": content,           # ✅ Also include content as fallback
-                            "source": "created_note_from_research",     # ✅ Mark as from created note
-                            "title": title,
-                            "original_query": original_query
+                    follow_up_suggestions = [
+                        {
+                            "text": "🧩 Extract Atoms from this Note",
+                            "action": "extract_atoms",
+                            "icon": "🧩",
+                            "data": {
+                                "note_id": note_id,           # ✅ Use note_id to fetch from DB
+                                "content": content,           # ✅ Also include content as fallback
+                                "source": "created_note_from_research",     # ✅ Mark as from created note
+                                "title": title,
+                                "original_query": original_query
+                            }
                         }
-                    },
-                    
-                ]
+                    ]
+                  
+        
             source_info = ""
             if source == "detailed_analysis":
                 source_info = f"\n\n📊 **Source:** Created from detailed analysis of '{original_query}'"
