@@ -15,6 +15,8 @@ from datetime import datetime
 from typing import List, Dict, Optional
 
 # Configure logging
+# test
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 

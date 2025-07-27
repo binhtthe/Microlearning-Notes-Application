@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 # Configure logging
+# test
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 

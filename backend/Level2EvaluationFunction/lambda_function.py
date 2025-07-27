@@ -13,6 +13,8 @@ from typing import List, Dict, Tuple
 from collections import Counter
 
 # Configure logging
+# test
+
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
