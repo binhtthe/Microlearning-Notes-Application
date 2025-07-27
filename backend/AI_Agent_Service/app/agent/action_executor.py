@@ -368,18 +368,7 @@ class ActionExecutor:
                 elif atoms_count > 0:
                     save_status = f"\n\n⚠️ **Database Status:** {atoms_count} atoms extracted but failed to save. Please try again."
                 
-                follow_up_suggestions = [
-                    {
-                        "text": "📖 View Extracted Atoms",
-                        "action": "view_atoms",
-                        "icon": "📖",
-                        "data": {
-                            "atoms_count": saved_count,
-                            "content_processed": len(content),
-                            "note_id": note_id if note_id else None
-                        }
-                    }
-                ]
+                follow_up_suggestions = []
                 
                 return {
                     "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
