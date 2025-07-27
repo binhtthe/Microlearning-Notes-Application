@@ -65,19 +65,19 @@ def normalize_vietnamese_text(text: str) -> str:
 
 async def generate_question_with_openai_async(content, content_source, difficulty_level, question_type="application",
                                             industry_focus="auto", include_real_world=True, multi_step=False):
-    """Generate question using OpenAI with async support for multi-threading"""
+    """Generate question using OpenAI with async support and improved error handling"""
 
     # Detect language and normalize content
     content = normalize_vietnamese_text(content)
     language = detect_language(content)
 
-    # Create the prompt (same logic as original)
-    prompt = create_level3_prompt(content, content_source, difficulty_level, question_type,
-                                 industry_focus, include_real_world, multi_step, language)
+    # Create the prompt (optimized for better JSON responses)
+    prompt = create_level3_prompt_optimized(content, content_source, difficulty_level, question_type,
+                                           industry_focus, include_real_world, multi_step, language)
 
-    # Add randomization to OpenAI parameters for more variety
-    temperature = round(random.uniform(0.9, 1.3), 2)  # Random temperature between 0.9-1.3
-    top_p = round(random.uniform(0.85, 0.98), 2)      # Random top_p for variety
+    # Optimized parameters for faster, more reliable responses
+    temperature = round(random.uniform(0.7, 1.0), 2)  # Lower temperature for more consistent JSON
+    top_p = round(random.uniform(0.9, 0.95), 2)       # Higher top_p for better quality
 
     headers = {
         'Authorization': f'Bearer {OPENAI_API_KEY}',
@@ -89,68 +89,152 @@ async def generate_question_with_openai_async(content, content_source, difficult
         'messages': [
             {
                 'role': 'system',
-                'content': f'You are an expert educational content creator specializing in {language} language learning materials. Generate creative, challenging Level 3 questions that test deep understanding and application skills.'
+                'content': f'You are an expert educational content creator. Always respond with valid JSON only. No additional text outside the JSON structure. Language: {language}.'
             },
             {
                 'role': 'user',
                 'content': prompt
             }
         ],
-        'max_tokens': 800,
+        'max_tokens': 600,  # Reduced for faster responses
         'temperature': temperature,
         'top_p': top_p,
-        'frequency_penalty': 0.3,
-        'presence_penalty': 0.2
+        'frequency_penalty': 0.2,
+        'presence_penalty': 0.1
     }
 
-    # Use requests in thread pool for multi-threading compatibility
-    try:
-        # Run in thread pool to maintain async behavior
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(
-            None,
-            lambda: requests.post(
-                'https://api.openai.com/v1/chat/completions',
-                headers=headers,
-                json=data,
-                timeout=20
+    # Multiple retry attempts with exponential backoff
+    max_retries = 3
+    base_delay = 1
+
+    for attempt in range(max_retries):
+        try:
+            # Run in thread pool to maintain async behavior
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: requests.post(
+                    'https://api.openai.com/v1/chat/completions',
+                    headers=headers,
+                    json=data,
+                    timeout=15  # Reduced timeout for faster failure detection
+                )
             )
-        )
 
-        if response.status_code == 200:
-            result = response.json()
-            ai_response = result['choices'][0]['message']['content'].strip()
+            if response.status_code == 200:
+                result = response.json()
+                ai_response = result['choices'][0]['message']['content'].strip()
 
-            try:
-                question_data = json.loads(ai_response)
-                logger.info("Successfully generated question with OpenAI async")
+                # Clean the response to extract JSON
+                ai_response = extract_json_from_response(ai_response)
 
-                # Transform AI's creative response into streamlined format for learning
-                return {
-                    "questionType": question_type,
-                    "primaryQuestion": question_data.get("main_question", ""),
-                    "subQuestions": question_data.get("sub_questions", []),
-                    "expectedAnswer": question_data.get("expected_answer", ""),
-                    "evaluationCriteria": question_data.get("evaluation_criteria", []),
-                    "hints": question_data.get("hints", []),
-                    "difficulty": difficulty_level,
-                    "metadata": {
-                        "content_source": content_source,
-                        "language": language,
-                        "rag_context_quality": 0.88,
-                        "can_generate_alternatives": True
+                try:
+                    question_data = json.loads(ai_response)
+                    logger.info(f"Successfully generated question with OpenAI async (attempt {attempt + 1})")
+
+                    # Transform AI's response with fallback values
+                    return {
+                        "questionType": question_type,
+                        "primaryQuestion": question_data.get("main_question", question_data.get("question", "How would you apply this concept in practice?")),
+                        "subQuestions": question_data.get("follow_up_questions", question_data.get("sub_questions", [])),
+                        "expectedAnswer": question_data.get("expected_answer", question_data.get("what_good_answer_shows", "")),
+                        "evaluationCriteria": question_data.get("evaluation_criteria", []),
+                        "hints": question_data.get("hints", []),
+                        "difficulty": difficulty_level,
+                        "scenario": question_data.get("scenario", ""),
+                        "metadata": {
+                            "content_source": content_source,
+                            "language": language,
+                            "rag_context_quality": 0.88,
+                            "can_generate_alternatives": True,
+                            "generation_attempt": attempt + 1
+                        }
                     }
-                }
-            except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse OpenAI JSON response: {e}")
-                raise Exception("Failed to parse OpenAI response")
-        else:
-            logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
-            raise Exception(f"OpenAI API error: {response.status_code}")
+                except json.JSONDecodeError as e:
+                    logger.warning(f"JSON parsing failed on attempt {attempt + 1}: {e}")
+                    if attempt == max_retries - 1:
+                        # Last attempt - return fallback question
+                        return create_fallback_level3_question(content, language, difficulty_level, question_type)
+                    else:
+                        # Wait before retry
+                        await asyncio.sleep(base_delay * (2 ** attempt))
+                        continue
+            else:
+                logger.warning(f"OpenAI API error on attempt {attempt + 1}: {response.status_code}")
+                if attempt == max_retries - 1:
+                    raise Exception(f"OpenAI API error: {response.status_code}")
+                else:
+                    await asyncio.sleep(base_delay * (2 ** attempt))
+                    continue
 
-    except Exception as e:
-        logger.error(f"OpenAI API error: {str(e)}")
-        raise
+        except Exception as e:
+            logger.warning(f"Request failed on attempt {attempt + 1}: {str(e)}")
+            if attempt == max_retries - 1:
+                logger.error(f"All retry attempts failed: {str(e)}")
+                return create_fallback_level3_question(content, language, difficulty_level, question_type)
+            else:
+                await asyncio.sleep(base_delay * (2 ** attempt))
+                continue
+
+def extract_json_from_response(response_text):
+    """Extract JSON from OpenAI response, handling markdown and extra text"""
+    # Remove markdown code blocks
+    response_text = re.sub(r'```json\s*', '', response_text)
+    response_text = re.sub(r'```\s*$', '', response_text)
+
+    # Find JSON object boundaries
+    json_start = response_text.find('{')
+    json_end = response_text.rfind('}')
+
+    if json_start != -1 and json_end != -1 and json_end > json_start:
+        return response_text[json_start:json_end + 1]
+
+    return response_text.strip()
+
+def create_fallback_level3_question(content, language, difficulty_level, question_type):
+    """Create a fallback Level 3 question when OpenAI fails"""
+    if language == "vietnamese":
+        return {
+            "questionType": question_type,
+            "primaryQuestion": f"Làm thế nào bạn sẽ áp dụng các khái niệm từ nội dung này trong một tình huống thực tế? Hãy phân tích và đưa ra giải pháp cụ thể.",
+            "subQuestions": [
+                "Những thách thức nào có thể xuất hiện khi triển khai?",
+                "Bạn sẽ đo lường thành công như thế nào?"
+            ],
+            "expectedAnswer": "Câu trả lời tốt sẽ thể hiện sự hiểu biết sâu sắc về khái niệm và khả năng áp dụng thực tế.",
+            "evaluationCriteria": ["Hiểu biết khái niệm", "Tư duy phân tích", "Ứng dụng thực tế"],
+            "hints": ["Hãy nghĩ về các tình huống cụ thể", "Xem xét nhiều góc độ khác nhau"],
+            "difficulty": difficulty_level,
+            "scenario": "Tình huống ứng dụng thực tế",
+            "metadata": {
+                "content_source": "fallback",
+                "language": language,
+                "rag_context_quality": 0.5,
+                "can_generate_alternatives": False,
+                "is_fallback": True
+            }
+        }
+    else:
+        return {
+            "questionType": question_type,
+            "primaryQuestion": f"How would you apply the concepts from this content in a real-world scenario? Analyze and provide specific solutions.",
+            "subQuestions": [
+                "What challenges might arise during implementation?",
+                "How would you measure success?"
+            ],
+            "expectedAnswer": "A good answer will demonstrate deep understanding of the concept and practical application ability.",
+            "evaluationCriteria": ["Concept understanding", "Analytical thinking", "Practical application"],
+            "hints": ["Think about specific situations", "Consider multiple perspectives"],
+            "difficulty": difficulty_level,
+            "scenario": "Real-world application scenario",
+            "metadata": {
+                "content_source": "fallback",
+                "language": language,
+                "rag_context_quality": 0.5,
+                "can_generate_alternatives": False,
+                "is_fallback": True
+            }
+        }
 
 def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
                                  industry_focus="auto", include_real_world=True, multi_step=False):
@@ -177,201 +261,129 @@ def generate_question_with_openai(content, content_source, difficulty_level, que
         else:
             raise
 
-def create_level3_prompt(content, content_source, difficulty_level, question_type,
-                        industry_focus, include_real_world, multi_step, language):
-    """Create the Level 3 prompt (extracted from original function)"""
+def create_level3_prompt_optimized(content, content_source, difficulty_level, question_type,
+                                  industry_focus, include_real_world, multi_step, language):
+    """Create optimized Level 3 prompt for faster, more reliable JSON responses"""
 
-    logger.info(f"Creating Level 3 prompt for language: {language}")
+    logger.info(f"Creating optimized Level 3 prompt for language: {language}")
 
-    # Language-specific approaches and contexts
-    if language == "vietnamese":
-        approaches = [
-            "Hãy suy nghĩ như một chuyên gia tư vấn cần giải quyết vấn đề phức tạp",
-            "Tiếp cận vấn đề như một nhà nghiên cứu đang khám phá hiện tượng mới",
-            "Xem xét từ góc độ của người triển khai giải pháp thực tế",
-            "Suy nghĩ như người cần giải thích cho các bên liên quan",
-            "Tiếp cận như người thiết kế hệ thống hoặc quy trình"
-        ]
-
-        contexts = [
-            "trong môi trường startup với nguồn lực hạn chế",
-            "trong tổ chức lớn với nhiều ràng buộc phức tạp",
-            "trong môi trường nghiên cứu học thuật",
-            "trong dự án tư vấn với thời hạn gấp",
-            "trong môi trường nhóm đa chức năng"
-        ]
-    else:
-        approaches = [
-            "Think like a consultant who needs to solve a complex problem",
-            "Approach this as a researcher investigating a new phenomenon",
-            "Consider this from the perspective of someone implementing a solution",
-            "Think about this as someone who needs to explain it to stakeholders",
-            "Approach this as someone designing a system or process"
-        ]
-
-        contexts = [
-            "in a startup environment with limited resources",
-            "in a large organization with complex constraints",
-            "in an academic research setting",
-            "in a consulting project with tight deadlines",
-            "in a cross-functional team environment"
-        ]
-
-    selected_approach = random.choice(approaches)
-    selected_context = random.choice(contexts)
-    timestamp_seed = str(datetime.utcnow().timestamp())[-4:]  # Use last 4 digits as variation seed
-
-    # Adjust approach and complexity based on difficulty level with language support
+    # Simplified approach for faster processing
     if language == "vietnamese":
         if difficulty_level == "easy":
-            complexity_instruction = "Tạo tình huống ứng dụng đơn giản với hướng dẫn rõ ràng và độ phức tạp có thể quản lý được. Tập trung vào ứng dụng cơ bản của các khái niệm với một số hỗ trợ."
-            time_estimate = "10-15 phút"
-            depth_requirement = "ứng dụng cơ bản với các bước rõ ràng"
+            complexity = "đơn giản, thực tế"
         elif difficulty_level == "hard":
-            complexity_instruction = "Tạo tình huống phức tạp, đa chiều yêu cầu phân tích nâng cao, tư duy chiến lược và xử lý nhiều biến số hoặc ràng buộc. Thách thức hiểu biết ở cấp độ chuyên gia."
-            time_estimate = "20-30 phút"
-            depth_requirement = "phân tích nâng cao với nhiều cân nhắc"
-        else:  # medium (default)
-            complexity_instruction = "Tạo tình huống có độ phức tạp vừa phải yêu cầu tư duy phân tích và giải quyết vấn đề thực tế. Cân bằng giữa thách thức và khả năng thực hiện."
-            time_estimate = "15-20 phút"
-            depth_requirement = "phân tích vừa phải với ứng dụng thực tế"
+            complexity = "phức tạp, đa chiều"
+        else:
+            complexity = "vừa phải, cân bằng"
+
+        prompt = f"""Tạo câu hỏi ứng dụng Level 3 cho nội dung sau:
+
+{content}
+
+Yêu cầu:
+- Độ khó: {difficulty_level} ({complexity})
+- Tạo tình huống thực tế để áp dụng kiến thức
+- Câu hỏi phải khiến người học suy nghĩ và phân tích
+
+Trả lời CHÍNH XÁC theo định dạng JSON này:
+{{
+  "main_question": "Câu hỏi chính ứng dụng thực tế",
+  "scenario": "Tình huống cụ thể",
+  "follow_up_questions": ["Câu hỏi phụ 1", "Câu hỏi phụ 2"],
+  "what_good_answer_shows": "Tiêu chí đánh giá câu trả lời tốt",
+  "hints": ["Gợi ý 1", "Gợi ý 2"]
+}}"""
     else:
         if difficulty_level == "easy":
-            complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
-            time_estimate = "10-15 minutes"
-            depth_requirement = "basic application with clear steps"
+            complexity = "straightforward, practical"
         elif difficulty_level == "hard":
-            complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
-            time_estimate = "20-30 minutes"
-            depth_requirement = "advanced analysis with multiple considerations"
-        else:  # medium (default)
-            complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
-            time_estimate = "15-20 minutes"
-            depth_requirement = "moderate analysis with practical application"
+            complexity = "complex, multi-dimensional"
+        else:
+            complexity = "moderate, balanced"
 
-    # Create language-appropriate prompt
-    if language == "vietnamese":
-        prompt = f"""Bạn là một chuyên gia giáo dục đang tạo câu hỏi #{timestamp_seed}. {selected_approach} {selected_context}.
+        prompt = f"""Create a Level 3 application question for this content:
 
-Tôi sẽ cung cấp cho bạn nội dung học tập, và tôi muốn bạn tạo một câu hỏi ứng dụng sâu sắc.
-
-Đây là nội dung:
 {content}
 
-Mức độ khó: {difficulty_level.upper()}
-{complexity_instruction}
+Requirements:
+- Difficulty: {difficulty_level} ({complexity})
+- Create real-world scenario for applying knowledge
+- Question should make learners think and analyze
 
-Hãy suy nghĩ từng bước:
-
-1. Nội dung này thực sự nói về điều gì? Bản chất là gì?
-2. Các chuyên gia thực sự sử dụng kiến thức này trong đời sống thực như thế nào?
-3. Điều gì sẽ thách thức phù hợp với người ở cấp độ {difficulty_level}?
-4. Làm thế nào bạn có thể tạo ra tình huống phù hợp với độ phức tạp {difficulty_level}?
-
-Tạo câu hỏi:
-- Khiến người ta suy nghĩ và áp dụng khái niệm (không chỉ nhớ lại)
-- Kết nối với thách thức nghề nghiệp thực tế
-- Yêu cầu giải quyết vấn đề phù hợp với cấp độ {difficulty_level}
-- Phù hợp với yêu cầu độ phức tạp: {depth_requirement}
-- Thời gian ước tính: {time_estimate}
-
-Đừng theo bất kỳ công thức nào. Chỉ cần nghĩ: "Nếu tôi đang tuyển dụng ai đó và muốn kiểm tra xem họ có thực sự hiểu khái niệm này và có thể áp dụng một cách sáng tạo không, tôi sẽ hỏi gì?"
-
-QUAN TRỌNG: Tạo TẤT CẢ nội dung bằng tiếng Việt, bao gồm câu hỏi, tình huống và giải thích.
-
-Hãy suy nghĩ tự do, sau đó trả lời bằng định dạng JSON:
+Respond EXACTLY in this JSON format:
 {{
-  "thought_process": "Suy nghĩ của bạn về điều gì làm cho nội dung này thách thức",
-  "question_approach": "Tại sao bạn chọn góc độ đặc biệt này",
-  "scenario": "Tình huống bạn đã tạo ra",
-  "main_question": "Câu hỏi chính của bạn",
-  "follow_up_questions": ["Các câu hỏi làm sâu sắc thêm thách thức"],
-  "what_good_answer_shows": "Điều gì thể hiện sự hiểu biết thực sự",
-  "time_needed": "Phút ước tính",
-  "why_this_is_hard": "Điều gì làm cho điều này thách thức"
-}}
-
-Hãy sáng tạo. Hãy làm tôi ngạc nhiên với câu hỏi của bạn."""
-    else:
-        prompt = f"""You're an expert educator creating question #{timestamp_seed}. {selected_approach} {selected_context}.
-
-I'm going to give you some learning content, and I want you to create a thoughtful application question.
-
-Here's the content:
-{content}
-
-Difficulty Level: {difficulty_level.upper()}
-{complexity_instruction}
-
-Now, think step by step:
-
-1. What is this really about? What's the essence?
-2. How do professionals actually use this knowledge in real life?
-3. What would appropriately challenge someone at the {difficulty_level} level?
-4. How can you create a scenario that matches the {difficulty_level} complexity?
-
-Create a question that:
-- Makes people think and apply concepts (not just recall)
-- Connects to real professional challenges
-- Requires problem-solving appropriate for {difficulty_level} level
-- Matches the complexity requirement: {depth_requirement}
-- Estimated time: {time_estimate}
-
-Don't follow any formula. Just think: "If I were hiring someone and wanted to test if they truly understand this concept and can apply it creatively, what would I ask?"
-
-Think freely, then respond in JSON format:
-{{
-  "thought_process": "Your thinking about what makes this content challenging",
-  "question_approach": "Why you chose this particular angle",
-  "scenario": "The situation you created",
-  "main_question": "Your main question",
-  "follow_up_questions": ["Questions that deepen the challenge"],
-  "what_good_answer_shows": "What demonstrates real understanding",
-  "time_needed": "Estimated minutes",
-  "why_this_is_hard": "What makes this challenging"
-}}
-
-Think creatively. Surprise me with your question."""
+  "main_question": "Main practical application question",
+  "scenario": "Specific situation context",
+  "follow_up_questions": ["Sub-question 1", "Sub-question 2"],
+  "what_good_answer_shows": "Criteria for good answer evaluation",
+  "hints": ["Hint 1", "Hint 2"]
+}}"""
 
     return prompt
 
+def create_level3_prompt(content, content_source, difficulty_level, question_type,
+                        industry_focus, include_real_world, multi_step, language):
+    """Create the Level 3 prompt (original function - kept for backward compatibility)"""
+    return create_level3_prompt_optimized(content, content_source, difficulty_level, question_type,
+                                         industry_focus, include_real_world, multi_step, language)
+
 async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
-    """Generate multiple Level 3 questions simultaneously using true multi-threading."""
+    """Generate multiple Level 3 questions simultaneously with optimized performance."""
     start_time = time.time()
 
-    logger.info(f"🚀 LEVEL 3 MULTI-THREADING: Processing {len(requests)} questions simultaneously")
+    logger.info(f"🚀 LEVEL 3 OPTIMIZED MULTI-THREADING: Processing {len(requests)} questions simultaneously")
+
+    # Create semaphore to limit concurrent OpenAI requests (avoid rate limiting)
+    semaphore = asyncio.Semaphore(5)  # Max 5 concurrent requests to OpenAI
+
+    async def process_single_request(req):
+        async with semaphore:
+            try:
+                # Handle both atom content and RAG context for batch requests
+                atom_content = req.get('content', '')
+                rag_context = req.get('context', '')
+                content_source = req.get('content_source', 'user_provided')
+
+                # Combine content for question generation
+                if rag_context and content_source == 'rag_context':
+                    combined_content = f"Atom Content:\n{atom_content}\n\nNote Context:\n{rag_context}"
+                else:
+                    combined_content = atom_content
+
+                result = await generate_question_with_openai_async(
+                    combined_content,
+                    content_source,
+                    req.get('difficulty_level', 'medium'),
+                    req.get('question_type', 'application'),
+                    req.get('industry_focus', 'auto'),
+                    req.get('include_real_world', True),
+                    req.get('multi_step', False)
+                )
+
+                # Add request metadata to result
+                if isinstance(result, dict):
+                    result['atom_id'] = req.get('atom_id', 'unknown')
+
+                return result
+            except Exception as e:
+                logger.warning(f"Request failed for atom {req.get('atom_id', 'unknown')}: {str(e)}")
+                # Return fallback question instead of failing
+                return create_fallback_level3_question(
+                    req.get('content', ''),
+                    detect_language(req.get('content', '')),
+                    req.get('difficulty_level', 'medium'),
+                    req.get('question_type', 'application')
+                )
 
     # Create tasks for all questions simultaneously
-    tasks = []
-    for req in requests:
-        # Handle both atom content and RAG context for batch requests
-        atom_content = req.get('content', '')
-        rag_context = req.get('context', '')
-        content_source = req.get('content_source', 'user_provided')
+    tasks = [process_single_request(req) for req in requests]
 
-        # Combine content for question generation
-        if rag_context and content_source == 'rag_context':
-            combined_content = f"Atom Content:\n{atom_content}\n\nNote Context:\n{rag_context}"
-        else:
-            combined_content = atom_content
-
-        task = generate_question_with_openai_async(
-            combined_content,
-            content_source,
-            req.get('difficulty_level', 'medium'),
-            req.get('question_type', 'application'),
-            req.get('industry_focus', 'auto'),
-            req.get('include_real_world', True),
-            req.get('multi_step', False)
-        )
-        tasks.append(task)
-
-    # Process ALL questions simultaneously - true parallelism
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    # Process ALL questions simultaneously with controlled concurrency
+    results = await asyncio.gather(*tasks, return_exceptions=False)  # Don't return exceptions, handle them in process_single_request
 
     processing_time = time.time() - start_time
     successful_results = [r for r in results if isinstance(r, dict)]
-    failed_results = [r for r in results if isinstance(r, Exception)]
+    failed_results = [r for r in results if not isinstance(r, dict)]
 
     # Performance metrics
     performance_metrics = {
@@ -380,12 +392,14 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
         'successful_requests': len(successful_results),
         'failed_requests': len(failed_results),
         'requests_per_second': len(requests) / processing_time if processing_time > 0 else 0,
-        'parallelism_efficiency': len(requests) * 20.0 / processing_time if processing_time > 0 else 0,  # 20s baseline per request
-        'multi_threading_achieved': processing_time <= 25.0  # Target: all requests in 25s
+        'parallelism_efficiency': len(requests) * 15.0 / processing_time if processing_time > 0 else 0,  # 15s baseline per request (optimized)
+        'multi_threading_achieved': processing_time <= 20.0,  # Target: all requests in 20s (improved)
+        'average_time_per_request': processing_time / len(requests) if requests else 0
     }
 
-    logger.info(f"⚡ LEVEL 3 MULTI-THREADING COMPLETE: {len(successful_results)}/{len(requests)} successful in {processing_time:.2f}s")
+    logger.info(f"⚡ LEVEL 3 OPTIMIZED COMPLETE: {len(successful_results)}/{len(requests)} successful in {processing_time:.2f}s")
     logger.info(f"🚀 Parallelism Efficiency: {performance_metrics['parallelism_efficiency']:.1f}x speedup")
+    logger.info(f"📊 Average time per request: {performance_metrics['average_time_per_request']:.2f}s")
 
     return successful_results, performance_metrics
 
