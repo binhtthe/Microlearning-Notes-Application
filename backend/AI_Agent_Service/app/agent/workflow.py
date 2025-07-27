@@ -254,6 +254,7 @@ class AgentOrchestrator:
         
         from app.agent.user_context import set_current_user
         set_current_user(user_id, "ask")
+        print(f"🔍 IMMEDIATE CHECK: Set user_id={user_id}, Got user_id={debug_user_id}")
         
         # Build context from frontend messages
         context_str = self._get_frontend_context_only(conversation_messages)
