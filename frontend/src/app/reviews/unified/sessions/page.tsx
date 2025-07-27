@@ -583,13 +583,13 @@ function UnifiedSessionPageContent() {
 
             {/* Center Section - Current Atom Info */}
             {currentAtom && (
-              <div className="hidden md:flex items-center space-x-4 bg-gray-100 rounded-lg px-4 py-2 border border-gray-200">
-                <Brain className="w-4 h-4 text-primary" />
-                <div className="text-center">
-                  <p className="text-sm font-medium text-gray-900 truncate max-w-48">
+              <div className="hidden md:flex items-center space-x-3 bg-gray-100 rounded-lg px-3 py-1.5 border border-gray-200 max-w-xs">
+                <Brain className="w-4 h-4 text-primary flex-shrink-0" />
+                <div className="text-center min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-900 truncate">
                     {currentAtom.title}
                   </p>
-                  <div className="flex items-center justify-center space-x-3 text-xs text-gray-600">
+                  <div className="flex items-center justify-center space-x-2 text-xs text-gray-600">
                     <span>Level {
                       // Show appropriate level based on context
                       (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :

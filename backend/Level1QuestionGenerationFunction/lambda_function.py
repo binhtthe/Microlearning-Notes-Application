@@ -25,16 +25,11 @@ import random
 import sys
 import unicodedata
 import re
-import asyncio
-import requests
-import time
-import concurrent.futures
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from enum import Enum
 
 # Configure logging
-# test
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
@@ -131,23 +126,36 @@ class GeneratedQuestion:
 
 
 class OpenAIQuestionGenerator:
-    """OpenAI-powered question generator with multi-threading support."""
+    """OpenAI-powered question generator."""
 
     def __init__(self):
         """Initialize the OpenAI client."""
-        self.api_key = os.getenv('OPENAI_API_KEY')
-        if not self.api_key:
+        api_key = os.getenv('OPENAI_API_KEY')
+        if not api_key:
             raise ValueError("OPENAI_API_KEY environment variable is required")
+
+        # Initialize OpenAI client with custom HTTP client to avoid version conflicts
+        try:
+            import httpx
+            # Create a custom HTTP client without problematic parameters
+            http_client = httpx.Client(timeout=30.0)
+            self.client = OpenAI(api_key=api_key, http_client=http_client)
+            self.use_legacy_api = False
+        except Exception as e:
+            logger.error(f"Failed to initialize OpenAI client with custom HTTP client: {str(e)}")
+            # Try without custom HTTP client as fallback
+            try:
+                self.client = OpenAI(api_key=api_key)
+                self.use_legacy_api = False
+            except Exception as e2:
+                logger.error(f"Failed to initialize OpenAI client: {str(e2)}")
+                raise
 
         self.model = "gpt-3.5-turbo"
 
-        # Performance tracking
-        self.start_time = None
-        self.performance_metrics = {}
-
-    async def generate_question_async(self, atom_id: str, content: str, question_type: str,
-                                    last_question_type: Optional[str] = None) -> GeneratedQuestion:
-        """Generate a question using OpenAI with async support for multi-threading."""
+    def generate_question(self, atom_id: str, content: str, question_type: str,
+                         last_question_type: Optional[str] = None) -> GeneratedQuestion:
+        """Generate a question using OpenAI."""
         try:
             prompt = self._create_prompt(content, question_type)
 
@@ -155,97 +163,23 @@ class OpenAIQuestionGenerator:
             language = detect_language(content)
             system_message = self._get_system_message(language)
 
-            # Use requests in thread pool for multi-threading compatibility
-            headers = {
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json"
-            }
-
-            payload = {
-                "model": self.model,
-                "messages": [
+            # Use the new OpenAI API (v1.0+)
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
                     {"role": "system", "content": system_message},
                     {"role": "user", "content": prompt}
                 ],
-                "max_tokens": 500,
-                "temperature": 0.7
-            }
-
-            # Run in thread pool to maintain async behavior
-            loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(
-                None,
-                lambda: requests.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers=headers,
-                    json=payload,
-                    timeout=15
-                )
+                max_tokens=500,
+                temperature=0.7
             )
 
-            if response.status_code == 200:
-                response_data = response.json()
-                response_text = response_data['choices'][0]['message']['content'].strip()
-                return self._parse_response(atom_id, question_type, response_text, content)
-            else:
-                raise Exception(f"OpenAI API error {response.status_code}: {response.text}")
-
-        except Exception as e:
-            logger.error(f"Async OpenAI API error: {str(e)}")
-            raise
-
-    def generate_question(self, atom_id: str, content: str, question_type: str,
-                         last_question_type: Optional[str] = None) -> GeneratedQuestion:
-        """Generate a question using OpenAI (synchronous fallback)."""
-        try:
-            # Run async function in sync context using asyncio.run for Python 3.13 compatibility
-            return asyncio.run(
-                self.generate_question_async(atom_id, content, question_type, last_question_type)
-            )
+            response_text = response.choices[0].message.content.strip()
+            return self._parse_response(atom_id, question_type, response_text, content)
 
         except Exception as e:
             logger.error(f"OpenAI API error: {str(e)}")
             raise
-
-    async def generate_multiple_questions_async(self, requests: List[Dict]) -> List[GeneratedQuestion]:
-        """Generate multiple questions simultaneously using true multi-threading."""
-        self.start_time = time.time()
-
-        logger.info(f"🚀 MULTI-THREADING: Processing {len(requests)} questions simultaneously")
-
-        # Create tasks for all questions simultaneously
-        tasks = []
-        for req in requests:
-            task = self.generate_question_async(
-                req['atom_id'],
-                req['content'],
-                req['question_type'],
-                req.get('last_question_type')
-            )
-            tasks.append(task)
-
-        # Process ALL questions simultaneously - true parallelism
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        processing_time = time.time() - self.start_time
-        successful_results = [r for r in results if isinstance(r, GeneratedQuestion)]
-        failed_results = [r for r in results if isinstance(r, Exception)]
-
-        # Performance metrics
-        self.performance_metrics = {
-            'processing_time': processing_time,
-            'total_requests': len(requests),
-            'successful_requests': len(successful_results),
-            'failed_requests': len(failed_results),
-            'requests_per_second': len(requests) / processing_time if processing_time > 0 else 0,
-            'parallelism_efficiency': len(requests) * 3.0 / processing_time if processing_time > 0 else 0,  # 3s baseline per request
-            'multi_threading_achieved': processing_time <= 15.0  # Target: all requests in 15s
-        }
-
-        logger.info(f"⚡ MULTI-THREADING COMPLETE: {len(successful_results)}/{len(requests)} successful in {processing_time:.2f}s")
-        logger.info(f"🚀 Parallelism Efficiency: {self.performance_metrics['parallelism_efficiency']:.1f}x speedup")
-
-        return successful_results
 
     def _get_system_message(self, language: str) -> str:
         """Get language-appropriate system message for OpenAI."""
@@ -467,15 +401,12 @@ Format your response as JSON:
         elif question_type == "fill_in_blank":
             return base_prompt + """Generate a Level 1 fill-in-the-blank question for basic recognition.
 
-CRITICAL REQUIREMENT: Your question MUST contain exactly one blank represented by _____ (five underscores).
-
 LEVEL 1 FILL-IN-THE-BLANK REQUIREMENTS:
 1. Remove a KEY TERM or important word that is explicitly mentioned in the content
 2. The missing word should be easily identifiable from the content
 3. Create a simple sentence that directly relates to the content
 4. The blank should test recognition of important terms, not complex concepts
 5. Make the question easy to answer for someone who read the content
-6. MANDATORY: Replace the removed word with exactly _____ (five underscores)
 
 LEVEL 1 FILL-IN-THE-BLANK PATTERNS:
 - Take a key sentence from the content and remove the main term
@@ -500,22 +431,13 @@ AVOID THESE (Too advanced for Level 1):
 - Questions requiring analysis or reasoning
 
 CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
-MANDATORY: The "question" field MUST contain _____ where the answer should go.
 
 Format your response as JSON:
 {
-  "question": "Your sentence with _____ replacing the key term",
+  "question": "Your natural fill-in-the-blank question with _____ blank",
   "correct_answer": "The key term/word that fills the blank",
   "hint": "A helpful hint",
   "guidance": "Simple explanation of why this word is correct"
-}
-
-EXAMPLE RESPONSE:
-{
-  "question": "Rạn san hô đóng vai trò quan trọng trong việc _____ môi trường biển",
-  "correct_answer": "bảo vệ",
-  "hint": "Hành động giữ gìn và che chở",
-  "guidance": "Rạn san hô có chức năng bảo vệ môi trường biển khỏi các tác động tiêu cực"
 }"""
 
         elif question_type == "flashcard":
@@ -862,12 +784,8 @@ ENGLISH LANGUAGE REQUIREMENTS:
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""
         try:
-            logger.info(f"🔍 Parsing OpenAI response for {question_type} question")
-            logger.info(f"📝 Raw response: {response_text[:500]}...")
-
             # Try to parse as JSON
             data = json.loads(response_text)
-            logger.info(f"✅ Successfully parsed JSON response: {json.dumps(data, ensure_ascii=False)[:300]}...")
 
             if question_type == "flashcard":
                 return GeneratedQuestion(
@@ -911,8 +829,6 @@ ENGLISH LANGUAGE REQUIREMENTS:
                 correct_answer = data.get("correct_answer", "")
                 options = data.get("options", [])
 
-                logger.info(f"🎯 Processing {question_type} question - correct_answer: '{correct_answer}', options: {options}")
-
                 # Critical fix: Ensure correct answer is always included in options
                 if question_type == "multiple_choice" and correct_answer and options:
                     # Check if correct answer is in options (case-insensitive)
@@ -933,11 +849,8 @@ ENGLISH LANGUAGE REQUIREMENTS:
                         import random
                         random.shuffle(options)
                         logger.info(f"Fixed options: {options}")
-                else:
-                    logger.warning(f"⚠️  Multiple choice question has empty or missing options: correct_answer='{correct_answer}', options={options}")
 
-                # Create the question object
-                question_obj = GeneratedQuestion(
+                return GeneratedQuestion(
                     atom_id=atom_id,
                     question_type=question_type,
                     question_text=data.get("question", ""),
@@ -946,9 +859,6 @@ ENGLISH LANGUAGE REQUIREMENTS:
                     hint=data.get("hint", ""),
                     guidance=data.get("guidance", "")
                 )
-
-                logger.info(f"📋 Created question object with {len(options) if options else 0} options")
-                return question_obj
 
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse JSON response from OpenAI: {response_text}")
@@ -964,10 +874,10 @@ ENGLISH LANGUAGE REQUIREMENTS:
 
 class OpenAIQuestionGenerationService:
     """
-    OpenAI-powered question generation service with multi-threading support.
+    OpenAI-powered question generation service.
 
-    This class provides a high-performance interface for generating questions
-    using OpenAI's API with true parallel processing capabilities.
+    This class provides a simple interface for generating high-quality questions
+    using OpenAI's API.
     """
 
     def __init__(self):
@@ -975,38 +885,10 @@ class OpenAIQuestionGenerationService:
         try:
             # Initialize OpenAI question generator
             self.question_generator = OpenAIQuestionGenerator()
-            logger.info("OpenAI question generation service initialized successfully with multi-threading support")
+            logger.info("OpenAI question generation service initialized successfully")
 
         except Exception as e:
             logger.error(f"Failed to initialize OpenAI question generation service: {str(e)}")
-            raise
-
-    async def generate_multiple_questions_async(self, requests: List[Dict]) -> List[GeneratedQuestion]:
-        """
-        Generate multiple questions simultaneously using true multi-threading.
-
-        Args:
-            requests: List of question generation requests, each containing:
-                - atom_id: Unique identifier for the atom
-                - content: The content text to generate questions from
-                - question_type: Type of question to generate
-                - last_question_type: Previous question type (optional)
-
-        Returns:
-            List of GeneratedQuestion objects
-        """
-        try:
-            logger.info(f"🚀 MULTI-THREADING: Starting parallel generation of {len(requests)} questions")
-
-            # Use the generator's multi-threading capability
-            results = await self.question_generator.generate_multiple_questions_async(requests)
-
-            logger.info(f"✅ MULTI-THREADING SUCCESS: Generated {len(results)} questions")
-            return results
-
-        except Exception as e:
-            logger.error(f"Multi-threaded question generation failed: {str(e)}")
-            logger.error(f"Full traceback: {traceback.format_exc()}")
             raise
 
     def generate_level1_question(self, atom_id: str, content: str,
@@ -1056,7 +938,7 @@ class OpenAIQuestionGenerationService:
             raise
 
     def _determine_question_type(self, preferred_types: Optional[List[str]],
-                                 last_question_type: Optional[str]) -> str:
+                                last_question_type: Optional[str]) -> str:
         """Determine the best question type based on preferences."""
         # Available question types for Level 1
         available_types = [
@@ -1093,112 +975,14 @@ class OpenAIQuestionGenerationService:
             return random.choice(available_types)
         else:
             raise ValueError("No valid question types available after filtering preferences and repetition avoidance")
+    
 
-
-def handle_batch_request(requests: List[Dict], context) -> Dict:
-    """
-    Handle batch request for multiple questions with true multi-threading.
-
-    Args:
-        requests: List of question generation requests
-        context: Lambda context
-
-    Returns:
-        HTTP response with all generated questions
-    """
-    try:
-        start_time = time.time()
-        logger.info(f"🚀 BATCH PROCESSING: {len(requests)} questions with multi-threading")
-
-        # Initialize service
-        service = OpenAIQuestionGenerationService()
-
-        # Process all requests simultaneously using async
-        try:
-            # Use asyncio.run for Python 3.13 compatibility
-            results = asyncio.run(service.generate_multiple_questions_async(requests))
-        except RuntimeError as e:
-            if "asyncio.run() cannot be called from a running event loop" in str(e):
-                # If there's already a running event loop, use thread pool
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor() as executor:
-                    def run_async():
-                        return asyncio.run(service.generate_multiple_questions_async(requests))
-                    future = executor.submit(run_async)
-                    results = future.result()
-            else:
-                raise
-
-        processing_time = time.time() - start_time
-
-        # Convert results to response format
-        questions = []
-        for result in results:
-            questions.append({
-                'atomId': result.atom_id,
-                'questionType': result.question_type,
-                'questionText': result.question_text,
-                'correctAnswer': result.correct_answer,
-                'options': result.options,
-                'explanation': result.explanation,
-                'difficulty': result.difficulty,
-                'keywords': result.keywords
-            })
-
-        # Get performance metrics
-        performance_metrics = service.question_generator.performance_metrics
-
-        response_body = {
-            'success': True,
-            'questions': questions,
-            'totalQuestions': len(questions),
-            'processingTimeSeconds': processing_time,
-            'performance': {
-                'multiThreadingEnabled': True,
-                'parallelismEfficiency': performance_metrics.get('parallelism_efficiency', 0),
-                'requestsPerSecond': performance_metrics.get('requests_per_second', 0),
-                'multiThreadingAchieved': performance_metrics.get('multi_threading_achieved', False),
-                'successRate': len(questions) / len(requests) * 100 if requests else 0
-            },
-            'message': f'Generated {len(questions)} questions in {processing_time:.2f}s using multi-threading'
-        }
-
-        logger.info(f"✅ BATCH SUCCESS: {len(questions)}/{len(requests)} questions in {processing_time:.2f}s")
-
-        return {
-            'statusCode': 200,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
-            },
-            'body': json.dumps(response_body)
-        }
-
-    except Exception as e:
-        logger.error(f"Batch processing failed: {str(e)}")
-        logger.error(f"Full traceback: {traceback.format_exc()}")
-
-        return {
-            'statusCode': 500,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
-            },
-            'body': json.dumps({
-                'success': False,
-                'error': f'Batch processing failed: {str(e)}'
-            })
-        }
 
 
 def lambda_handler(event, context):
-    """AWS Lambda handler function for HTTP API with multi-threading support."""
+    """AWS Lambda handler function for HTTP API."""
     try:
-        logger.info(f"🚀 Level1 Question Generation - Processing request")
+        logger.info(f"Received event: {json.dumps(event)}")
 
         # Parse the request - HTTP API format
         if 'body' in event:
@@ -1212,41 +996,19 @@ def lambda_handler(event, context):
             # Direct invocation format
             body = event
 
-        # Check if this is a batch request (multiple questions)
-        if 'requests' in body and isinstance(body['requests'], list):
-            return handle_batch_request(body['requests'], context)
+        # Extract required parameters
+        atom_id = body.get('atomId')
+        content = body.get('content')
+        level = body.get('level', 1)
+        last_question_type = body.get('lastQuestionType')
+        preferred_question_types = body.get('preferredQuestionTypes', [])
 
-        # Single question request - support multiple parameter name formats
-        atom_id = body.get('atom_id') or body.get('atomId') or body.get('AtomId')
-        content = body.get('content') or body.get('Content') or body.get('atomContent')
-        level = body.get('level', body.get('Level', 1))
-        last_question_type = body.get('last_question_type') or body.get('lastQuestionType') or body.get('LastQuestionType')
-        preferred_question_types = body.get('preferred_question_types') or body.get('preferredQuestionTypes') or body.get('PreferredQuestionTypes') or ['multiple_choice']
-
-        # Also check for question_type parameter (single type)
-        question_type = body.get('question_type') or body.get('questionType') or body.get('QuestionType')
-        if question_type and not preferred_question_types:
-            preferred_question_types = [question_type]
-
-        # Log received parameters for debugging
-        logger.info(f"📥 Received request body keys: {list(body.keys())}")
-        logger.info(f"📝 Extracted parameters - atom_id: {atom_id}, content length: {len(content) if content else 0}, level: {level}")
-        logger.info(f"🎯 Question preferences: {preferred_question_types}")
-
-        logger.info(f"Generating Level 1 question for atom {atom_id}")
+        # Log key parameters
+        logger.info(f"Generating Level {level} question for atom {atom_id}")
         logger.info(f"Preferred question types: {preferred_question_types}")
 
         # Validate required parameters
         if not atom_id or not content:
-            error_details = {
-                'atom_id_provided': bool(atom_id),
-                'content_provided': bool(content),
-                'received_keys': list(body.keys()),
-                'atom_id_value': atom_id,
-                'content_length': len(content) if content else 0
-            }
-            logger.error(f"❌ Missing required parameters: {error_details}")
-
             return {
                 'statusCode': 400,
                 'headers': {
@@ -1256,30 +1018,16 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
                 },
                 'body': json.dumps({
-                    'success': False,
-                    'error': 'Missing required parameters: atom_id and content',
-                    'details': error_details,
-                    'expected_parameters': ['atom_id', 'content'],
-                    'supported_parameter_names': {
-                        'atom_id': ['atom_id', 'atomId', 'AtomId'],
-                        'content': ['content', 'Content', 'atomContent']
-                    }
+                    'error': 'Missing required parameters: atomId and content are required'
                 })
             }
 
         # Generate question using OpenAI-powered system
-        logger.info("🤖 Initializing OpenAI question generation service...")
         generator = OpenAIQuestionGenerationService()
 
         if level == 1:
-            logger.info(f"🎯 Generating Level 1 question with parameters: atom_id={atom_id}, content_length={len(content)}, preferred_types={preferred_question_types}")
             question = generator.generate_level1_question(atom_id, content, last_question_type, preferred_question_types)
-            logger.info(f"✅ Generated {question.question_type} question successfully")
-            logger.info(f"📝 Question details: text_length={len(question.question_text)}, options_count={len(question.options) if hasattr(question, 'options') and question.options else 0}")
-
-            # Log the actual question for debugging
-            question_dict = question.to_dict()
-            logger.info(f"🔍 Generated question structure: {json.dumps(question_dict, ensure_ascii=False)[:500]}...")
+            logger.info(f"Generated {question.question_type} question successfully")
         else:
             # This function only handles Level 1 questions
             return {
@@ -1291,12 +1039,27 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
                 },
                 'body': json.dumps({
-                    'success': False,
-                    'error': f'Level {level} questions not supported by this function'
+                    'error': f'This function only handles Level 1 questions. Use Level2QuestionGenerationFunction for Level {level} questions.'
                 })
             }
 
-        # Return successful response
+        # Convert to dictionary for JSON response
+        result = question.to_dict()
+
+        # Ensure field names match what backend expects
+        if 'questionText' not in result and 'question_text' in result:
+            result['questionText'] = result['question_text']
+        if 'correctAnswer' not in result and 'correct_answer' in result:
+            result['correctAnswer'] = result['correct_answer']
+        if 'questionType' not in result and 'question_type' in result:
+            result['questionType'] = result['question_type']
+
+        # Add text field for backend compatibility
+        if 'text' not in result and 'questionText' in result:
+            result['text'] = result['questionText']
+
+        logger.info(f"Generated Level 1 question: {result}")
+
         return {
             'statusCode': 200,
             'headers': {
@@ -1305,19 +1068,31 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
+            'body': json.dumps(result)
+        }
+# test
+    except ValueError as e:
+        # Handle specific validation errors (invalid question type, parsing errors, etc.)
+        logger.error(f"Validation error in lambda_handler: {str(e)}")
+        logger.error(f"Traceback: {traceback.format_exc()}")
+
+        return {
+            'statusCode': 400,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
             'body': json.dumps({
-                'success': True,
-                'question': question.to_dict(),
-                'metadata': {
-                    'atom_id': atom_id,
-                    'question_type': question.question_type,
-                    'generation_method': 'openai_gpt35_turbo',
-                    'processing_time_ms': 0  # Will be calculated by the service
-                }
+                'error': 'Question generation failed',
+                'message': str(e),
+                'type': 'validation_error'
             })
         }
 
     except Exception as e:
+        # Handle unexpected errors
         logger.error(f"Unexpected error in lambda_handler: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
 
@@ -1330,7 +1105,9 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
             'body': json.dumps({
-                'success': False,
-                'error': f'Internal server error: {str(e)}'
+                'error': 'Question generation failed due to an unexpected error',
+                'message': str(e),
+                'type': 'internal_error'
             })
         }
+#test 

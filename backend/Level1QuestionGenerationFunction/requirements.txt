@@ -1,4 +1,4 @@
-# Level 1 Question Generation Dependencies - Python 3.13 Compatible + Multi-threading
+# Level 1 Question Generation Dependencies - Python 3.13 Compatible
 # Updated to match AI_Agent_Service working versions
 
 # Core dependencies compatible with Python 3.13
@@ -7,5 +7,3 @@ boto3==1.35.36
 requests==2.32.3
 pydantic==2.9.2
 httpx==0.27.2
-
-# Multi-threading support (using requests instead of aiohttp for better compatibility)

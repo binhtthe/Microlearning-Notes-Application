@@ -483,30 +483,19 @@ export function Level3IntegratedInterface({
                   <div className="bg-white rounded-2xl overflow-hidden h-full flex flex-col">
                     {(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? (
                       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-                        <div className="text-center max-w-md mx-auto">
-                          <div className="w-20 h-20 bg-gradient-to-r from-purple-100 to-blue-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
-                            <RefreshCw className="w-10 h-10 text-purple-600 animate-spin" />
+                        <div className="text-center">
+                          <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+                            <RefreshCw className="w-8 h-8 text-purple-600 animate-spin" />
                           </div>
-                          <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                            {isSwappingQuestion ? 'Generating New Question...' : 'Creating Your Challenge...'}
-                          </h3>
-                          <p className="text-gray-600 text-sm mb-4">
-                            {isSwappingQuestion
-                              ? 'Crafting a unique interdisciplinary question with fresh perspectives'
-                              : 'Analyzing content and creating an expert-level challenge that connects multiple domains'
+                          <p className="text-gray-700 font-medium">
+                            {isSwappingQuestion ? 'Generating new question...' : 'Generating challenge question...'}
+                          </p>
+                          <p className="text-sm text-gray-500 mt-2">
+                            {isSwappingQuestion 
+                              ? 'Creating a different challenge scenario'
+                              : 'Creating a practical scenario for you'
                             }
                           </p>
-
-                          {/* Enhanced loading progress indicator */}
-                          <div className="w-full bg-gray-200 rounded-full h-2 mb-4">
-                            <div className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full animate-pulse" style={{width: '70%'}}></div>
-                          </div>
-
-                          <div className="text-xs text-gray-500 space-y-1">
-                            <p>✓ Analyzing content complexity and domain</p>
-                            <p>✓ Connecting interdisciplinary concepts</p>
-                            <p className="animate-pulse">⚡ Generating expert-level challenge...</p>
-                          </div>
                         </div>
                       </div>
                     ) : currentQuestion ? (
