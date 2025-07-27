@@ -1045,7 +1045,7 @@ namespace ReviewSystemFunction.Services.Unified
         // GenerateLevel1QuestionWithTypeAsync method removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
-        /// Generate and store a question for any level in the session
+        /// Generate and store a question for any level in the session with uniqueness support
         /// Calls appropriate Python Lambda function and stores results in both session data and DynamoDB
         /// </summary>
         public async Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
@@ -1054,7 +1054,10 @@ namespace ReviewSystemFunction.Services.Unified
             int level,
             string questionType,
             string difficulty,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             context.Logger.LogInformation($"[UnifiedReview] Generating and storing Level {level} question for session: {sessionId}, atom: {atomId}");
 
@@ -1259,7 +1262,10 @@ namespace ReviewSystemFunction.Services.Unified
                             "application", // Only one type: application
                             difficulty ?? "medium", // Use provided difficulty or default to medium
                             true, // includeRealWorld
-                            context);
+                            context,
+                            previousQuestion, // Pass previous question for uniqueness
+                            forceUnique, // Force unique generation
+                            variationSeed); // Custom variation seed
 
                         // Convert to PythonLambdaQuestionResponse format for consistency
                         pythonResponse = new PythonLambdaQuestionResponse

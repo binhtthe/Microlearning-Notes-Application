@@ -157,7 +157,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate Level 3 question (Application) - calls Python Lambda function with RAG context
+        /// Generate Level 3 question (Application) - calls Python Lambda function with RAG context and uniqueness support
         /// </summary>
         public async Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
             string atomId,
@@ -166,7 +166,10 @@ namespace ReviewSystemFunction.Services.Unified
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             context.Logger.LogInformation($"[UnifiedQuestionGen] Generating Level 3 question for atom: {atomId}");
 
@@ -197,7 +200,7 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogInformation($"[UnifiedQuestionGen] RAG unavailable, using atom content only: {atomContent.Length} chars");
                 }
 
-                // Step 3: Send both atom content and RAG context to Level3QuestionGenerationFunction
+                // Step 3: Send both atom content and RAG context to Level3QuestionGenerationFunction with uniqueness parameters
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
                     atomContent, // Always send atom content
                     ragContextToSend, // Send RAG context if available
@@ -205,7 +208,10 @@ namespace ReviewSystemFunction.Services.Unified
                     questionType,
                     difficultyLevel,
                     includeRealWorld,
-                    context);
+                    context,
+                    previousQuestion,
+                    forceUnique,
+                    variationSeed);
 
                 // Step 4: Convert Python response to UnifiedQuestionData
                 var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, difficultyLevel, context);
@@ -223,7 +229,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Call Level 3 question generation Python Lambda function
+        /// Call Level 3 question generation Python Lambda function with uniqueness support
         /// </summary>
         private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
             string atomContent,
@@ -232,7 +238,10 @@ namespace ReviewSystemFunction.Services.Unified
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             if (string.IsNullOrEmpty(_level3QuestionGenerationApiUrl))
             {
@@ -256,6 +265,11 @@ namespace ReviewSystemFunction.Services.Unified
                 industryFocus = "auto", // Let Python function determine from content
                 includeRealWorld = includeRealWorld,
                 multiStep = false,
+
+                // NEW: Uniqueness parameters for ultra-fast generation
+                previousQuestion = previousQuestion ?? "",
+                forceUnique = forceUnique,
+                variationSeed = variationSeed ?? $"cs_{DateTime.UtcNow.Ticks}_{Guid.NewGuid().ToString("N")[..8]}",
 
                 // Backward compatibility - send content as multiple parameter names
                 atomContent = atomContent,

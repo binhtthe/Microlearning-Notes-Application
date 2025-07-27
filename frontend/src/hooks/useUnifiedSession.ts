@@ -997,11 +997,15 @@ export function useUnifiedSession(sessionId?: string) {
       // Add a small delay to ensure different timestamps in backend
       await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Call the existing Level 3 question generation endpoint
+      // Call the existing Level 3 question generation endpoint with uniqueness parameters
       const sessionResponse = await unifiedReviewService.generateQuestion(state.sessionId, {
         atomId: state.currentAtom.atomId,
         level: 3,
-        questionType: 'application'
+        questionType: 'application',
+        // Pass previous question for uniqueness
+        previousQuestion: currentQuestionText,
+        forceUnique: true,
+        variationSeed: `swap_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
       });
 
       const newQuestion = sessionResponse.currentQuestion;

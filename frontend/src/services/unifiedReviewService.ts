@@ -270,6 +270,11 @@ export interface GenerateQuestionRequest {
   level: number;
   questionType?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
+
+  // Uniqueness parameters for Level 3 question generation
+  previousQuestion?: string;
+  forceUnique?: boolean;
+  variationSeed?: string;
 }
 
 
