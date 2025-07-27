@@ -209,7 +209,7 @@ namespace NoteManagementFunction.Services
                 var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
                 // Determine review status based on unified review data
-                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions);
+                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions, atom.AtomId);
                 var currentLevel = DetermineCurrentLevelFromUnifiedData(validAttempts, sessions);
                 var nextReviewLevel = DetermineNextReviewLevel(validAttempts, reviewStatus);
 
@@ -628,7 +628,7 @@ namespace NoteManagementFunction.Services
         }
 
         /// <summary>
-        /// Parse UnifiedReviewSession from DynamoDB item
+        /// Parse UnifiedReviewSession from DynamoDB item with atom position information
         /// </summary>
         private UnifiedReviewSession ParseUnifiedReviewSessionFromDynamoItem(Dictionary<string, AttributeValue> item)
         {
@@ -644,8 +644,41 @@ namespace NoteManagementFunction.Services
                 var currentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0;
                 var noteId = item.ContainsKey("NoteId") ? item["NoteId"].S : null;
 
-                // For statistics, we'll create a simplified session object
-                // The AtomProgresses would require complex parsing, so we'll skip it for now
+                // Parse AtomProgresses to extract atom IDs and their positions for statistics
+                var atomProgresses = new List<UnifiedAtomProgress>();
+                if (item.ContainsKey("AtomProgresses") && item["AtomProgresses"].L != null)
+                {
+                    try
+                    {
+                        for (int i = 0; i < item["AtomProgresses"].L.Count; i++)
+                        {
+                            var atomProgressItem = item["AtomProgresses"].L[i];
+                            if (atomProgressItem.M != null && atomProgressItem.M.ContainsKey("AtomId"))
+                            {
+                                var atomId = atomProgressItem.M["AtomId"].S;
+                                var completionStatus = atomProgressItem.M.ContainsKey("CompletionStatus")
+                                    ? atomProgressItem.M["CompletionStatus"].S
+                                    : "not_started";
+
+                                // Create a minimal UnifiedAtomProgress with position information
+                                atomProgresses.Add(new UnifiedAtomProgress
+                                {
+                                    AtomId = atomId,
+                                    CompletionStatus = completionStatus,
+                                    // Store the atom's position in the session for status determination
+                                    Title = i.ToString() // Temporarily store position as title for easy access
+                                });
+                            }
+                        }
+                        Console.WriteLine($"[DEBUG] ParseUnifiedReviewSessionFromDynamoItem: Parsed {atomProgresses.Count} atom progresses for session {sessionId}");
+                    }
+                    catch (Exception parseEx)
+                    {
+                        Console.WriteLine($"[WARNING] ParseUnifiedReviewSessionFromDynamoItem: Failed to parse AtomProgresses for session {sessionId}: {parseEx.Message}");
+                        atomProgresses = new List<UnifiedAtomProgress>(); // Fall back to empty list
+                    }
+                }
+
                 return new UnifiedReviewSession
                 {
                     SessionId = sessionId,
@@ -656,7 +689,7 @@ namespace NoteManagementFunction.Services
                     EndTime = endTime,
                     CurrentAtomIndex = currentAtomIndex,
                     NoteId = noteId,
-                    AtomProgresses = new List<UnifiedAtomProgress>() // Empty for statistics
+                    AtomProgresses = atomProgresses // Now contains position information
                 };
             }
             catch (Exception ex)
@@ -858,9 +891,9 @@ namespace NoteManagementFunction.Services
         /// Determine review status based on unified review data (attempts + sessions)
         /// This provides more accurate status by considering session completion and paused states
         /// </summary>
-        protected virtual string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions)
+        protected virtual string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions, string atomId)
         {
-            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions");
+            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions for atom {atomId}");
 
             if (!attempts.Any() && !sessions.Any())
             {
@@ -886,11 +919,10 @@ namespace NoteManagementFunction.Services
                 return "failed";
             }
 
-            // Check for paused sessions with attempts (indicates in progress)
-            var pausedSessions = sessions.Where(s => s.Status == "paused").ToList();
-            if (pausedSessions.Any() && validAttempts.Any())
+            // Check if this atom is currently active in any session
+            if (IsAtomCurrentlyActiveInSession(atomId, sessions))
             {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found paused session with attempts - in_progress");
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Atom is currently active in session - in_progress");
                 return "in_progress";
             }
 
@@ -901,15 +933,36 @@ namespace NoteManagementFunction.Services
                 return "in_progress";
             }
 
-            // Check if there are any sessions without attempts (started but no questions answered)
-            if (sessions.Any())
-            {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has sessions but no attempts - in_progress");
-                return "in_progress";
-            }
-
             Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Default case - not_started");
             return "not_started";
+        }
+
+        /// <summary>
+        /// Check if an atom is currently active (being reviewed) in any session
+        /// An atom is active if the session's CurrentAtomIndex matches the atom's position in that session
+        /// </summary>
+        private bool IsAtomCurrentlyActiveInSession(string atomId, List<UnifiedReviewSession> sessions)
+        {
+            foreach (var session in sessions)
+            {
+                // Only check active or paused sessions
+                if (session.Status != "active" && session.Status != "paused")
+                    continue;
+
+                // Check if this atom is at the current position in the session
+                if (session.AtomProgresses != null && session.CurrentAtomIndex < session.AtomProgresses.Count)
+                {
+                    var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                    if (currentAtom.AtomId == atomId)
+                    {
+                        Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is active at index {session.CurrentAtomIndex} in session {session.SessionId}");
+                        return true;
+                    }
+                }
+            }
+
+            Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is not currently active in any session");
+            return false;
         }
 
         /// <summary>
