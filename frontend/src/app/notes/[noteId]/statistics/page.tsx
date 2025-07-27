@@ -712,15 +712,15 @@ export default function NoteStatisticsPage() {
       <main className="w-full px-7 py-3">
         <div className="space-y-4">
           {/* Compact Overview Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="bg-[var(--card)] p-4 rounded-lg border border-[var(--border)] hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[var(--foreground-secondary)] mb-1">Total Atoms</p>
                   <p className="text-xl font-semibold text-[var(--foreground)]">{statisticsData.totalAtoms}</p>
                 </div>
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <BookOpen className="w-4 h-4 text-blue-600" />
+                <div className="p-2 bg-purple-100 rounded-lg">
+                  <BookOpen className="w-4 h-4 text-purple-600" />
                 </div>
               </div>
             </div>
@@ -791,7 +791,7 @@ export default function NoteStatisticsPage() {
                 <div className="w-48 h-48 flex items-center justify-center">
                   <ProgressRingChart data={statisticsData} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 mt-3 w-full">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 w-full">
                   <div className="text-center p-2 bg-green-50 rounded-lg">
                     <div className="flex items-center justify-center space-x-1 mb-1">
                       <div className="w-2 h-2 bg-green-500 rounded-full"></div>
