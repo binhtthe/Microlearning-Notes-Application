@@ -985,6 +985,92 @@ class OpenAIQuestionGenerationService:
             logger.error(f"Full traceback: {traceback.format_exc()}")
             raise
 
+    def generate_level1_question(self, atom_id: str, content: str,
+                                 last_question_type: Optional[str] = None,
+                                 preferred_question_types: Optional[List[str]] = None) -> GeneratedQuestion:
+        """
+        Generate a Level 1 (Recognition) question using OpenAI.
+
+        Args:
+            atom_id: Unique identifier for the atom
+            content: The content text to generate questions from
+            last_question_type: Previous question type to avoid repetition
+            preferred_question_types: Preferred question types to use
+
+        Returns:
+            GeneratedQuestion object
+        """
+        try:
+            # Determine question type
+            question_type = self._determine_question_type(
+                preferred_question_types, last_question_type
+            )
+
+            logger.info(f"Generating {question_type} question for atom {atom_id} using OpenAI")
+            logger.info(f"Content length: {len(content)} characters")
+            logger.info(f"Preferred types: {preferred_question_types}")
+            logger.info(f"Last question type: {last_question_type}")
+
+            # Generate question using OpenAI
+            question = self.question_generator.generate_question(
+                atom_id, content, question_type, last_question_type
+            )
+
+            logger.info(f"Successfully generated {question.question_type} question using OpenAI")
+            return question
+
+        except Exception as e:
+            # Log detailed error information
+            logger.error(f"OpenAI question generation failed for atom {atom_id}")
+            logger.error(f"Error type: {type(e).__name__}")
+            logger.error(f"Error message: {str(e)}")
+            logger.error(f"Question type attempted: {question_type if 'question_type' in locals() else 'Unknown'}")
+            logger.error(f"Content preview: {content[:100]}..." if len(content) > 100 else f"Content: {content}")
+            logger.error(f"Full traceback: {traceback.format_exc()}")
+
+            # Re-raise the exception instead of falling back
+            raise
+
+    def _determine_question_type(self, preferred_types: Optional[List[str]],
+                                 last_question_type: Optional[str]) -> str:
+        """Determine the best question type based on preferences."""
+        # Available question types for Level 1
+        available_types = [
+            'multiple_choice',
+            'true_false',
+            'fill_in_blank',
+            'flashcard',
+            'matching'
+        ]
+
+        # If user has specified exactly one preferred type, use it directly (user selection)
+        if preferred_types and len(preferred_types) == 1:
+            user_selected_type = preferred_types[0].lower()
+            if user_selected_type in available_types:
+                logger.info(f"Using user-selected question type: {user_selected_type}")
+                return user_selected_type
+            else:
+                logger.warning(f"Invalid user-selected type '{user_selected_type}', falling back to multiple_choice")
+                return 'multiple_choice'
+
+        # Filter by preferences if provided (multiple preferences)
+        if preferred_types:
+            # Convert to lowercase and filter
+            preferred_lower = [pref.lower() for pref in preferred_types]
+            available_types = [qt for qt in available_types if qt in preferred_lower]
+
+        # Avoid last question type to prevent repetition (only if not user-selected)
+        # Don't apply repetition avoidance if we only have one type left (user's explicit choice)
+        if last_question_type and last_question_type in available_types and len(available_types) > 1:
+            available_types = [qt for qt in available_types if qt != last_question_type]
+
+        # Return random choice or raise error if no types available
+        if available_types:
+            return random.choice(available_types)
+        else:
+            raise ValueError("No valid question types available after filtering preferences and repetition avoidance")
+
+
 def handle_batch_request(requests: List[Dict], context) -> Dict:
     """
     Handle batch request for multiple questions with true multi-threading.
@@ -1084,93 +1170,6 @@ def handle_batch_request(requests: List[Dict], context) -> Dict:
             })
         }
 
-    def generate_level1_question(self, atom_id: str, content: str,
-                                 last_question_type: Optional[str] = None,
-                                 preferred_question_types: Optional[List[str]] = None) -> GeneratedQuestion:
-        """
-        Generate a Level 1 (Recognition) question using OpenAI.
-
-        Args:
-            atom_id: Unique identifier for the atom
-            content: The content text to generate questions from
-            last_question_type: Previous question type to avoid repetition
-            preferred_question_types: Preferred question types to use
-
-        Returns:
-            GeneratedQuestion object
-        """
-        try:
-            # Determine question type
-            question_type = self._determine_question_type(
-                preferred_question_types, last_question_type
-            )
-
-            logger.info(f"Generating {question_type} question for atom {atom_id} using OpenAI")
-            logger.info(f"Content length: {len(content)} characters")
-            logger.info(f"Preferred types: {preferred_question_types}")
-            logger.info(f"Last question type: {last_question_type}")
-
-            # Generate question using OpenAI
-            question = self.question_generator.generate_question(
-                atom_id, content, question_type, last_question_type
-            )
-
-            logger.info(f"Successfully generated {question.question_type} question using OpenAI")
-            return question
-
-        except Exception as e:
-            # Log detailed error information
-            logger.error(f"OpenAI question generation failed for atom {atom_id}")
-            logger.error(f"Error type: {type(e).__name__}")
-            logger.error(f"Error message: {str(e)}")
-            logger.error(f"Question type attempted: {question_type if 'question_type' in locals() else 'Unknown'}")
-            logger.error(f"Content preview: {content[:100]}..." if len(content) > 100 else f"Content: {content}")
-            logger.error(f"Full traceback: {traceback.format_exc()}")
-
-            # Re-raise the exception instead of falling back
-            raise
-
-    def _determine_question_type(self, preferred_types: Optional[List[str]],
-                                 last_question_type: Optional[str]) -> str:
-        """Determine the best question type based on preferences."""
-        # Available question types for Level 1
-        available_types = [
-            'multiple_choice',
-            'true_false',
-            'fill_in_blank',
-            'flashcard',
-            'matching'
-        ]
-
-        # If user has specified exactly one preferred type, use it directly (user selection)
-        if preferred_types and len(preferred_types) == 1:
-            user_selected_type = preferred_types[0].lower()
-            if user_selected_type in available_types:
-                logger.info(f"Using user-selected question type: {user_selected_type}")
-                return user_selected_type
-            else:
-                logger.warning(f"Invalid user-selected type '{user_selected_type}', falling back to multiple_choice")
-                return 'multiple_choice'
-
-        # Filter by preferences if provided (multiple preferences)
-        if preferred_types:
-            # Convert to lowercase and filter
-            preferred_lower = [pref.lower() for pref in preferred_types]
-            available_types = [qt for qt in available_types if qt in preferred_lower]
-
-        # Avoid last question type to prevent repetition (only if not user-selected)
-        # Don't apply repetition avoidance if we only have one type left (user's explicit choice)
-        if last_question_type and last_question_type in available_types and len(available_types) > 1:
-            available_types = [qt for qt in available_types if qt != last_question_type]
-
-        # Return random choice or raise error if no types available
-        if available_types:
-            return random.choice(available_types)
-        else:
-            raise ValueError("No valid question types available after filtering preferences and repetition avoidance")
-    
-
-
 
 def lambda_handler(event, context):
     """AWS Lambda handler function for HTTP API with multi-threading support."""
@@ -1193,16 +1192,14 @@ def lambda_handler(event, context):
         if 'requests' in body and isinstance(body['requests'], list):
             return handle_batch_request(body['requests'], context)
 
-        # Single request handling (existing logic)
-        # Extract required parameters
-        atom_id = body.get('atomId')
+        # Single question request
+        atom_id = body.get('atom_id')
         content = body.get('content')
         level = body.get('level', 1)
-        last_question_type = body.get('lastQuestionType')
-        preferred_question_types = body.get('preferredQuestionTypes', [])
+        last_question_type = body.get('last_question_type')
+        preferred_question_types = body.get('preferred_question_types', ['multiple_choice'])
 
-        # Log key parameters
-        logger.info(f"Generating Level {level} question for atom {atom_id}")
+        logger.info(f"Generating Level 1 question for atom {atom_id}")
         logger.info(f"Preferred question types: {preferred_question_types}")
 
         # Validate required parameters
@@ -1216,7 +1213,8 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
                 },
                 'body': json.dumps({
-                    'error': 'Missing required parameters: atomId and content are required'
+                    'success': False,
+                    'error': 'Missing required parameters: atom_id and content'
                 })
             }
 
@@ -1237,27 +1235,12 @@ def lambda_handler(event, context):
                     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
                 },
                 'body': json.dumps({
-                    'error': f'This function only handles Level 1 questions. Use Level2QuestionGenerationFunction for Level {level} questions.'
+                    'success': False,
+                    'error': f'Level {level} questions not supported by this function'
                 })
             }
 
-        # Convert to dictionary for JSON response
-        result = question.to_dict()
-
-        # Ensure field names match what backend expects
-        if 'questionText' not in result and 'question_text' in result:
-            result['questionText'] = result['question_text']
-        if 'correctAnswer' not in result and 'correct_answer' in result:
-            result['correctAnswer'] = result['correct_answer']
-        if 'questionType' not in result and 'question_type' in result:
-            result['questionType'] = result['question_type']
-
-        # Add text field for backend compatibility
-        if 'text' not in result and 'questionText' in result:
-            result['text'] = result['questionText']
-
-        logger.info(f"Generated Level 1 question: {result}")
-
+        # Return successful response
         return {
             'statusCode': 200,
             'headers': {
@@ -1266,31 +1249,19 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
-            'body': json.dumps(result)
-        }
-# test
-    except ValueError as e:
-        # Handle specific validation errors (invalid question type, parsing errors, etc.)
-        logger.error(f"Validation error in lambda_handler: {str(e)}")
-        logger.error(f"Traceback: {traceback.format_exc()}")
-
-        return {
-            'statusCode': 400,
-            'headers': {
-                'Content-Type': 'application/json',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
-            },
             'body': json.dumps({
-                'error': 'Question generation failed',
-                'message': str(e),
-                'type': 'validation_error'
+                'success': True,
+                'question': question.to_dict(),
+                'metadata': {
+                    'atom_id': atom_id,
+                    'question_type': question.question_type,
+                    'generation_method': 'openai_gpt35_turbo',
+                    'processing_time_ms': 0  # Will be calculated by the service
+                }
             })
         }
 
     except Exception as e:
-        # Handle unexpected errors
         logger.error(f"Unexpected error in lambda_handler: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
 
@@ -1303,9 +1274,7 @@ def lambda_handler(event, context):
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
             },
             'body': json.dumps({
-                'error': 'Question generation failed due to an unexpected error',
-                'message': str(e),
-                'type': 'internal_error'
+                'success': False,
+                'error': f'Internal server error: {str(e)}'
             })
         }
-#test 
