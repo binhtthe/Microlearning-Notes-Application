@@ -467,12 +467,15 @@ Format your response as JSON:
         elif question_type == "fill_in_blank":
             return base_prompt + """Generate a Level 1 fill-in-the-blank question for basic recognition.
 
+CRITICAL REQUIREMENT: Your question MUST contain exactly one blank represented by _____ (five underscores).
+
 LEVEL 1 FILL-IN-THE-BLANK REQUIREMENTS:
 1. Remove a KEY TERM or important word that is explicitly mentioned in the content
 2. The missing word should be easily identifiable from the content
 3. Create a simple sentence that directly relates to the content
 4. The blank should test recognition of important terms, not complex concepts
 5. Make the question easy to answer for someone who read the content
+6. MANDATORY: Replace the removed word with exactly _____ (five underscores)
 
 LEVEL 1 FILL-IN-THE-BLANK PATTERNS:
 - Take a key sentence from the content and remove the main term
@@ -497,13 +500,22 @@ AVOID THESE (Too advanced for Level 1):
 - Questions requiring analysis or reasoning
 
 CRITICAL: Questions must be NATURAL and DIRECT. Never use meta-references.
+MANDATORY: The "question" field MUST contain _____ where the answer should go.
 
 Format your response as JSON:
 {
-  "question": "Your natural fill-in-the-blank question with _____ blank",
+  "question": "Your sentence with _____ replacing the key term",
   "correct_answer": "The key term/word that fills the blank",
   "hint": "A helpful hint",
   "guidance": "Simple explanation of why this word is correct"
+}
+
+EXAMPLE RESPONSE:
+{
+  "question": "Rạn san hô đóng vai trò quan trọng trong việc _____ môi trường biển",
+  "correct_answer": "bảo vệ",
+  "hint": "Hành động giữ gìn và che chở",
+  "guidance": "Rạn san hô có chức năng bảo vệ môi trường biển khỏi các tác động tiêu cực"
 }"""
 
         elif question_type == "flashcard":
