@@ -276,15 +276,14 @@ class AgentOrchestrator:
         try:
             response = ask_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "ask", detected_language)
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
+            
             
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Ask mode error: {e}")
             
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
             error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
         
@@ -374,14 +373,13 @@ class AgentOrchestrator:
         try:
             response = research_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "research", detected_language)
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
+            
             
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Research mode error: {e}")
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
             error_response = self._generate_research_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
 
@@ -931,6 +929,11 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             
             # Generate appropriate error message based on language
             error_message = "Xin lỗi, tôi gặp lỗi khi xử lý yêu cầu. Hãy thử lại nhé!" if detected_language == "vi" else "Sorry, I encountered an error processing your request. Please try again!"
+            try:
+                from app.agent.user_context import clear_current_user
+                clear_current_user()
+            except:
+                pass
             
             return {
                 "user_input": user_input,
