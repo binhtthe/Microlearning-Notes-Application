@@ -120,48 +120,60 @@ async def generate_question_with_openai_async(content, content_source, difficult
         previous_question, variation_seed
     )
 
-    # Prepare OpenAI request data
+    # Prepare OpenAI request data with optimized parameters for speed and reliability
     data = {
         'model': 'gpt-3.5-turbo',
         'messages': [
             {
                 'role': 'system',
-                'content': f'You are an expert educational content creator specializing in {language} language learning materials. Generate creative, challenging Level 3 questions that test deep understanding and application skills. Always respond with valid JSON only. Variation seed: {variation_seed}'
+                'content': f'You are an expert educational content creator specializing in {language} language learning materials. Generate creative, challenging Level 3 questions that test deep understanding and application skills.\n\nCRITICAL: Always respond with VALID JSON only. Escape all quotes and newlines properly. No text outside JSON. Variation seed: {variation_seed}'
             },
             {
                 'role': 'user',
                 'content': prompt
             }
         ],
-        'max_tokens': 800,  # Maintain quality with adequate token limit
+        'max_tokens': 600,  # Reduced for faster response while maintaining quality
         'temperature': temperature,
         'top_p': top_p,
-        'frequency_penalty': 0.3,  # Balanced to avoid repetition while maintaining quality
+        'frequency_penalty': 0.3,
         'presence_penalty': 0.2
     }
 
-    # Parallel retry strategy with connection reuse
-    max_retries = 3
-    base_delay = 0.5
+    # Optimized retry strategy for speed
+    max_retries = 2  # Reduced retries for speed
+    base_delay = 0.3  # Faster retry
 
     try:
         for attempt in range(max_retries):
             try:
-                # Make API call with optimized client
+                # Make API call with aggressive timeout for speed
                 response = await client.post(
                     'https://api.openai.com/v1/chat/completions',
                     headers=headers,
-                    json=data
+                    json=data,
+                    timeout=12.0  # Aggressive timeout
                 )
 
                 if response.status_code == 200:
                     result = response.json()
                     ai_response = result['choices'][0]['message']['content'].strip()
 
-                    # Parallel response processing
+                    # Parallel response processing with robust error handling
                     async def process_response():
                         cleaned_response = extract_json_from_response(ai_response)
-                        return json.loads(cleaned_response)
+
+                        # Try multiple parsing strategies
+                        try:
+                            return json.loads(cleaned_response)
+                        except json.JSONDecodeError:
+                            # Try fixing malformed JSON
+                            try:
+                                fixed_response = fix_malformed_json(cleaned_response)
+                                return json.loads(fixed_response)
+                            except json.JSONDecodeError:
+                                # Extract partial data as last resort
+                                return extract_partial_json_data(cleaned_response)
 
                     async def calculate_metadata():
                         processing_time = time.time() - start_time
@@ -236,7 +248,9 @@ async def generate_question_with_openai_async(content, content_source, difficult
         await client.aclose()
 
 def extract_json_from_response(response_text):
-    """Extract JSON from OpenAI response, handling markdown and extra text"""
+    """Extract and fix JSON from OpenAI response, handling markdown, extra text, and malformed JSON"""
+    import re
+
     # Remove markdown code blocks
     response_text = re.sub(r'```json\s*', '', response_text)
     response_text = re.sub(r'```\s*$', '', response_text)
@@ -246,14 +260,108 @@ def extract_json_from_response(response_text):
     json_end = response_text.rfind('}')
 
     if json_start != -1 and json_end != -1 and json_end > json_start:
-        return response_text[json_start:json_end + 1]
+        json_text = response_text[json_start:json_end + 1]
+
+        # Fix common JSON issues that cause "Unterminated string" errors
+        json_text = fix_malformed_json(json_text)
+
+        return json_text
 
     return response_text.strip()
+
+def fix_malformed_json(json_text):
+    """Fix common JSON formatting issues that cause parsing errors"""
+    import re
+
+    # Strategy 1: Fix simple issues first
+    # Remove trailing commas
+    json_text = re.sub(r',(\s*[}\]])', r'\1', json_text)
+
+    # Strategy 2: Handle unescaped quotes more carefully
+    # Find all string boundaries and fix content within them
+    def fix_string_content(match):
+        content = match.group(1)
+        # Replace unescaped quotes with escaped ones
+        # But preserve already escaped quotes
+        content = content.replace('\\"', '___TEMP_ESCAPED___')
+        content = content.replace('"', '\\"')
+        content = content.replace('___TEMP_ESCAPED___', '\\"')
+        return f'"{content}"'
+
+    # Apply to quoted strings (non-greedy match)
+    json_text = re.sub(r'"((?:[^"\\]|\\.)*)(?:"|\Z)', fix_string_content, json_text)
+
+    # Strategy 3: Fix control characters
+    json_text = json_text.replace('\n', '\\n')
+    json_text = json_text.replace('\r', '\\r')
+    json_text = json_text.replace('\t', '\\t')
+
+    # Strategy 4: Fix unterminated strings
+    # Count unescaped quotes
+    temp_text = json_text.replace('\\"', '')  # Remove escaped quotes for counting
+    if temp_text.count('"') % 2 == 1:
+        json_text += '"'
+
+    # Strategy 5: Fix missing closing braces/brackets
+    open_braces = json_text.count('{') - json_text.count('}')
+    open_brackets = json_text.count('[') - json_text.count(']')
+
+    json_text += '}' * open_braces
+    json_text += ']' * open_brackets
+
+    return json_text
+
+def extract_partial_json_data(response_text):
+    """Extract partial JSON data using regex when JSON parsing completely fails"""
+    import re
+
+    # Extract key fields using regex patterns
+    data = {}
+
+    # Extract main question
+    main_q_patterns = [
+        r'"main_question"\s*:\s*"([^"]*)"',
+        r'"question"\s*:\s*"([^"]*)"',
+        r'"primaryQuestion"\s*:\s*"([^"]*)"'
+    ]
+    for pattern in main_q_patterns:
+        match = re.search(pattern, response_text, re.IGNORECASE)
+        if match:
+            data["main_question"] = match.group(1)
+            break
+
+    # Extract scenario
+    scenario_patterns = [
+        r'"scenario"\s*:\s*"([^"]*)"',
+        r'"situation"\s*:\s*"([^"]*)"'
+    ]
+    for pattern in scenario_patterns:
+        match = re.search(pattern, response_text, re.IGNORECASE)
+        if match:
+            data["scenario"] = match.group(1)
+            break
+
+    # Extract hints (array)
+    hints_match = re.search(r'"hints"\s*:\s*\[(.*?)\]', response_text, re.DOTALL)
+    if hints_match:
+        hints_content = hints_match.group(1)
+        hints = re.findall(r'"([^"]*)"', hints_content)
+        data["hints"] = hints
+
+    # Provide defaults if nothing found
+    if not data.get("main_question"):
+        data["main_question"] = "How would you apply this concept in practice?"
+    if not data.get("scenario"):
+        data["scenario"] = "Consider a practical application scenario."
+    if not data.get("hints"):
+        data["hints"] = ["Think about real-world applications", "Consider the key concepts"]
+
+    return data
 
 def create_fallback_level3_question(content, language, difficulty_level, question_type, variation_seed=None):
     """Create a fallback Level 3 question when OpenAI fails - with uniqueness"""
 
-    if variation_seed is None:
+    if variation_seed is None or variation_seed == "":
         variation_seed = str(int(time.time() * 1000))[-6:]
 
     # Create different fallback questions based on variation seed
@@ -296,8 +404,11 @@ def create_fallback_level3_question(content, language, difficulty_level, questio
             }
         ]
 
-    # Select variant based on variation seed
-    variant_index = int(variation_seed) % len(fallback_variants)
+    # Select variant based on variation seed (handle empty/non-numeric seeds)
+    try:
+        variant_index = int(variation_seed) % len(fallback_variants)
+    except (ValueError, TypeError):
+        variant_index = hash(str(variation_seed)) % len(fallback_variants)
     selected_variant = fallback_variants[variant_index]
 
     return {
@@ -429,89 +540,59 @@ def create_level3_prompt_high_quality(content, content_source, difficulty_level,
             time_estimate = "15-20 minutes"
             depth_requirement = "moderate analysis with practical application"
 
-    # Create comprehensive, high-quality prompt
+    # Create optimized, high-quality prompt (streamlined for speed while maintaining quality)
     if language == "vietnamese":
-        prompt = f"""Bạn là một chuyên gia giáo dục đang tạo câu hỏi ứng dụng Level 3 chất lượng cao. {selected_approach} {selected_context}.
+        prompt = f"""Tạo câu hỏi ứng dụng Level 3 chất lượng cao. {selected_approach} {selected_context}.
 
-Tôi sẽ cung cấp cho bạn nội dung học tập, và tôi muốn bạn tạo một câu hỏi ứng dụng sâu sắc và có giá trị giáo dục.
+Nội dung: {content}
 
-Đây là nội dung:
-{content}
+Độ khó: {difficulty_level.upper()} - {complexity_instruction}
+Thời gian: {time_estimate}{uniqueness_instruction}
 
-Mức độ khó: {difficulty_level.upper()}
-{complexity_instruction}
+Tạo câu hỏi:
+- Ứng dụng thực tế, không chỉ nhớ lại
+- Kết nối với thách thức nghề nghiệp
+- Phù hợp độ phức tạp: {depth_requirement}
 
-Hãy suy nghĩ từng bước:
-
-1. Nội dung này thực sự nói về điều gì? Bản chất và khái niệm cốt lõi là gì?
-2. Các chuyên gia thực sự sử dụng kiến thức này trong đời sống thực như thế nào?
-3. Điều gì sẽ thách thức phù hợp với người ở cấp độ {difficulty_level}?
-4. Làm thế nào bạn có thể tạo ra tình huống thực tế phù hợp với độ phức tạp {difficulty_level}?
-
-Tạo câu hỏi có chất lượng giáo dục cao:
-- Khiến người ta suy nghĩ sâu sắc và áp dụng khái niệm (không chỉ nhớ lại)
-- Kết nối với thách thức nghề nghiệp thực tế và có ý nghĩa
-- Yêu cầu giải quyết vấn đề phù hợp với cấp độ {difficulty_level}
-- Phù hợp với yêu cầu độ phức tạp: {depth_requirement}
-- Thời gian ước tính: {time_estimate}
-- Có giá trị giáo dục lâu dài và thực tiễn{uniqueness_instruction}
-
-Hãy suy nghĩ tự do và sáng tạo, sau đó trả lời bằng định dạng JSON:
+Trả lời JSON (escape quotes properly):
 {{
-  "thought_process": "Suy nghĩ của bạn về điều gì làm cho nội dung này thách thức và có giá trị",
-  "question_approach": "Tại sao bạn chọn góc độ đặc biệt này",
-  "scenario": "Tình huống thực tế bạn đã tạo ra",
-  "main_question": "Câu hỏi chính của bạn",
-  "follow_up_questions": ["Các câu hỏi làm sâu sắc thêm thách thức"],
-  "what_good_answer_shows": "Điều gì thể hiện sự hiểu biết thực sự",
-  "evaluation_criteria": ["Tiêu chí đánh giá câu trả lời"],
-  "hints": ["Gợi ý hữu ích cho người học"],
-  "time_needed": "Phút ước tính",
-  "why_this_is_valuable": "Tại sao câu hỏi này có giá trị giáo dục"
-}}
-
-Hãy sáng tạo và tạo ra câu hỏi có chất lượng giáo dục cao."""
+  "thought_process": "Phân tích nội dung và thách thức",
+  "question_approach": "Lý do chọn góc độ này",
+  "scenario": "Tình huống thực tế cụ thể",
+  "main_question": "Câu hỏi chính ứng dụng",
+  "follow_up_questions": ["Câu hỏi sâu hơn"],
+  "what_good_answer_shows": "Tiêu chí câu trả lời tốt",
+  "evaluation_criteria": ["Tiêu chí đánh giá"],
+  "hints": ["Gợi ý hữu ích"],
+  "time_needed": "{time_estimate}",
+  "why_this_is_valuable": "Giá trị giáo dục"
+}}"""
     else:
-        prompt = f"""You're an expert educator creating a high-quality Level 3 application question. {selected_approach} {selected_context}.
+        prompt = f"""Create high-quality Level 3 application question. {selected_approach} {selected_context}.
 
-I'm going to give you some learning content, and I want you to create a thoughtful, educationally valuable application question.
+Content: {content}
 
-Here's the content:
-{content}
+Difficulty: {difficulty_level.upper()} - {complexity_instruction}
+Time: {time_estimate}{uniqueness_instruction}
 
-Difficulty Level: {difficulty_level.upper()}
-{complexity_instruction}
+Create question that:
+- Applies concepts practically, not just recall
+- Connects to real professional challenges
+- Matches complexity: {depth_requirement}
 
-Now, think step by step:
-
-1. What is this really about? What are the core concepts and essence?
-2. How do professionals actually use this knowledge in real life?
-3. What would appropriately challenge someone at the {difficulty_level} level?
-4. How can you create a realistic scenario that matches the {difficulty_level} complexity?
-
-Create a high educational quality question that:
-- Makes people think deeply and apply concepts (not just recall)
-- Connects to meaningful real professional challenges
-- Requires problem-solving appropriate for {difficulty_level} level
-- Matches the complexity requirement: {depth_requirement}
-- Estimated time: {time_estimate}
-- Has lasting educational value and practical relevance{uniqueness_instruction}
-
-Think freely and creatively, then respond in JSON format:
+Respond in JSON (escape quotes properly):
 {{
-  "thought_process": "Your thinking about what makes this content challenging and valuable",
-  "question_approach": "Why you chose this particular angle",
-  "scenario": "The realistic situation you created",
-  "main_question": "Your main question",
-  "follow_up_questions": ["Questions that deepen the challenge"],
-  "what_good_answer_shows": "What demonstrates real understanding",
-  "evaluation_criteria": ["Criteria for evaluating answers"],
-  "hints": ["Helpful hints for learners"],
-  "time_needed": "Estimated minutes",
-  "why_this_is_valuable": "Why this question has educational value"
-}}
-
-Be creative and create a high educational quality question."""
+  "thought_process": "Analysis of content and challenge",
+  "question_approach": "Why this angle was chosen",
+  "scenario": "Specific realistic situation",
+  "main_question": "Main application question",
+  "follow_up_questions": ["Deeper questions"],
+  "what_good_answer_shows": "Good answer criteria",
+  "evaluation_criteria": ["Evaluation criteria"],
+  "hints": ["Helpful hints"],
+  "time_needed": "{time_estimate}",
+  "why_this_is_valuable": "Educational value"
+}}"""
 
     return prompt
 
@@ -620,10 +701,21 @@ async def generate_question_with_openai_async_with_client(content, content_sourc
                 result = response.json()
                 ai_response = result['choices'][0]['message']['content'].strip()
 
-                # Parallel response processing
+                # Parallel response processing with robust error handling
                 async def process_response():
                     cleaned_response = extract_json_from_response(ai_response)
-                    return json.loads(cleaned_response)
+
+                    # Try multiple parsing strategies
+                    try:
+                        return json.loads(cleaned_response)
+                    except json.JSONDecodeError:
+                        # Try fixing malformed JSON
+                        try:
+                            fixed_response = fix_malformed_json(cleaned_response)
+                            return json.loads(fixed_response)
+                        except json.JSONDecodeError:
+                            # Extract partial data as last resort
+                            return extract_partial_json_data(cleaned_response)
 
                 async def calculate_metadata():
                     processing_time = time.time() - start_time
@@ -717,11 +809,11 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
     optimal_concurrency = min(len(requests), 6)  # Conservative but efficient
     semaphore = asyncio.Semaphore(optimal_concurrency)
 
-    # Shared HTTP client pool for connection reuse
+    # Optimized HTTP client pool for maximum speed
     import httpx
     shared_client = httpx.AsyncClient(
-        timeout=httpx.Timeout(20.0),
-        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        timeout=httpx.Timeout(12.0),  # Aggressive timeout for speed
+        limits=httpx.Limits(max_connections=15, max_keepalive_connections=8),
         http2=True  # Enable HTTP/2 for better performance
     )
 
