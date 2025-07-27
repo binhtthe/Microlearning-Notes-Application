@@ -39,12 +39,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
     setImagePreview(initialProfile.avatar || null);
   }, [initialProfile.avatar]);
 
-  // Luôn đồng bộ context avatar khi imagePreview thay đổi (kể cả lần đầu)
-  useEffect(() => {
-    if (imagePreview) {
-      setAvatar(imagePreview);
-    }
-  }, [imagePreview, setAvatar]);
+
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -87,7 +82,7 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
       const dataToSend = { ...formData, avatar: imagePreview || '' };
       const response = await userProfileService.updateUserProfile(userId, dataToSend);
       if (response.success && response.data) {
-        setAvatar(response.data.avatar || null); // Đảm bảo đúng kiểu string | null
+        setAvatar(response.data.avatar || null);
         onUpdate(response.data);
       }
     } catch {

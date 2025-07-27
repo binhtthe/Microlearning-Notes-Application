@@ -44,6 +44,13 @@ const SettingsPage: React.FC = () => {
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileData, setProfileData] = useState<UserProfile | null>(null);
   const { avatar } = useUserContext();
+  
+  // Reset avatar error when avatar changes
+  useEffect(() => {
+    if (avatar) {
+      setAvatarLoadError(false);
+    }
+  }, [avatar]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -173,7 +180,16 @@ const SettingsPage: React.FC = () => {
                 <div className="flex items-center space-x-3 cursor-pointer" onClick={handleAvatarClick}>
                   <div className="relative">
                     {avatar && !avatarLoadError ? (
-                      <Image src={avatar} alt="Avatar" width={48} height={48} className="rounded-full object-cover w-12 h-12" onError={handleAvatarError} unoptimized={true} />
+                      <Image 
+                        src={avatar} 
+                        alt="Avatar" 
+                        width={48} 
+                        height={48} 
+                        className="rounded-full object-cover w-12 h-12" 
+                        onError={handleAvatarError} 
+                        unoptimized={true}
+                        key={avatar} // Force re-render when avatar changes
+                      />
                     ) : (
                       <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-lg font-bold">
                         {getInitials()}

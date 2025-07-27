@@ -50,6 +50,8 @@ export default function Sidebar({
   const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
   const { avatar, setAvatar } = useUserContext();
+  
+
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [userId, setUserId] = useState("");
 
@@ -97,8 +99,8 @@ export default function Sidebar({
         setUserEmail(email);
         setUserName(fullName);
         setUserId(decoded.sub || decoded.userId || "");
-        // Lấy avatar nếu có userId
-        if (decoded.sub || decoded.userId) {
+        // Chỉ fetch avatar từ server nếu UserContext chưa có avatar
+        if (!avatar && (decoded.sub || decoded.userId)) {
           userProfileService.getUserProfile(String((decoded.sub || decoded.userId) ?? '')).then((res) => {
             if (res.success && res.data && res.data.avatar) {
               setAvatar(res.data.avatar);
@@ -110,7 +112,7 @@ export default function Sidebar({
       console.error("Failed to decode token:", error);
     }
     setAvatarLoadError(false); // Reset error on mount
-  }, [setAvatar]);
+  }, [setAvatar, avatar]);
 
   // Google login
   useEffect(() => {
