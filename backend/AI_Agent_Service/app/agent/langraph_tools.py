@@ -22,13 +22,19 @@ def get_all_notes_tool(user_input: str, user_id: str = "default") -> dict:
     📚 Get ALL notes from user's database
     Use when user asks for "all notes", "tất cả ghi chú", "show all my notes", "list all notes"
     """
-    print(f"📚 Getting ALL notes for user: {user_id}")
+    
+    from app.agent.user_context import get_current_user_id
+    actual_user_id = get_current_user_id()
+    
+    print(f"📚 Getting ALL notes for user: {actual_user_id}")
+    print(f"🔍 [DEBUG] Tool param user_id: {user_id}")
+    print(f"🔍 [DEBUG] Global context user_id: {actual_user_id}")
     
     try:
         from app.service_initializer import repo
         
         # Get ALL notes without filtering
-        all_notes = repo.get_all_notes_by_user(user_id)
+        all_notes = repo.get_all_notes_by_user(actual_user_id)
         print(f"📅 [DEBUG] Retrieved {len(all_notes)} notes from repo")
         
         if not all_notes:

@@ -252,12 +252,15 @@ class AgentOrchestrator:
         """
         print("🔍 ASK MODE: Searching internal database only")
         
+        from app.agent.user_context import set_current_user
+        set_current_user(user_id, "ask")
+        
         # Build context from frontend messages
         context_str = self._get_frontend_context_only(conversation_messages)
         message_history = self._build_message_history(context_str, user_input)
         
         # Create ASK-specific system prompt
-        system_prompt = self._create_ask_mode_prompt_with_userid(user_id, context_str, detected_language)
+        system_prompt = self._create_ask_mode_prompt(user_id, context_str, detected_language)
         final_messages = [SystemMessage(content=system_prompt)] + message_history
         
         # Use model with ASK-only tools
@@ -271,9 +274,15 @@ class AgentOrchestrator:
         try:
             response = ask_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "ask", detected_language)
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
+            
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Ask mode error: {e}")
+            
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
             error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
         
@@ -341,6 +350,9 @@ class AgentOrchestrator:
         """
         print("🔬 RESEARCH MODE: Using external knowledge only")
         
+        from app.agent.user_context import set_current_user
+        set_current_user(user_id, "research")
+        
         # Build context (minimal for research)
         context_str = self._get_frontend_context_only(conversation_messages)
         message_history = self._build_message_history(context_str, user_input)
@@ -360,9 +372,14 @@ class AgentOrchestrator:
         try:
             response = research_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "research", detected_language)
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
+            
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Research mode error: {e}")
+            from app.agent.user_context import clear_current_user
+            clear_current_user()
             error_response = self._generate_research_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
 
