@@ -48,7 +48,7 @@ namespace ReviewSystemFunction.Services.Unified
         // GenerateLevel1QuestionWithTypeAsync removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
-        /// Generate and store a question for any level in the session
+        /// Generate and store a question for any level in the session with uniqueness support
         /// Used by the GenerateQuestionHandler to ensure questions are persisted
         /// </summary>
         Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
@@ -57,7 +57,10 @@ namespace ReviewSystemFunction.Services.Unified
             int level,
             string questionType,
             string difficulty,
-            ILambdaContext context);
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null);
 
         /// <summary>
         /// Submit an answer for the current question and handle progression logic
