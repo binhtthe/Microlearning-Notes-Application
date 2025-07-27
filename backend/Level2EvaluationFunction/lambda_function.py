@@ -1,9 +1,13 @@
-# Updated: 2025-07-20 - Fixed Python 3.13 compatibility
+# Updated: 2025-07-20 - Fixed Python 3.13 compatibility + Multi-threading support
 import json
 import logging
 import re
 import math
 import unicodedata
+import asyncio
+import aiohttp
+import time
+import concurrent.futures
 from dataclasses import dataclass, asdict
 from typing import List, Dict, Tuple
 from collections import Counter

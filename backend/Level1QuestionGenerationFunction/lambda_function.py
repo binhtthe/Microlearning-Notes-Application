@@ -25,6 +25,10 @@ import random
 import sys
 import unicodedata
 import re
+import asyncio
+import aiohttp
+import time
+import concurrent.futures
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from enum import Enum
@@ -126,36 +130,23 @@ class GeneratedQuestion:
 
 
 class OpenAIQuestionGenerator:
-    """OpenAI-powered question generator."""
+    """OpenAI-powered question generator with multi-threading support."""
 
     def __init__(self):
         """Initialize the OpenAI client."""
-        api_key = os.getenv('OPENAI_API_KEY')
-        if not api_key:
+        self.api_key = os.getenv('OPENAI_API_KEY')
+        if not self.api_key:
             raise ValueError("OPENAI_API_KEY environment variable is required")
-
-        # Initialize OpenAI client with custom HTTP client to avoid version conflicts
-        try:
-            import httpx
-            # Create a custom HTTP client without problematic parameters
-            http_client = httpx.Client(timeout=30.0)
-            self.client = OpenAI(api_key=api_key, http_client=http_client)
-            self.use_legacy_api = False
-        except Exception as e:
-            logger.error(f"Failed to initialize OpenAI client with custom HTTP client: {str(e)}")
-            # Try without custom HTTP client as fallback
-            try:
-                self.client = OpenAI(api_key=api_key)
-                self.use_legacy_api = False
-            except Exception as e2:
-                logger.error(f"Failed to initialize OpenAI client: {str(e2)}")
-                raise
 
         self.model = "gpt-3.5-turbo"
 
-    def generate_question(self, atom_id: str, content: str, question_type: str,
-                         last_question_type: Optional[str] = None) -> GeneratedQuestion:
-        """Generate a question using OpenAI."""
+        # Performance tracking
+        self.start_time = None
+        self.performance_metrics = {}
+
+    async def generate_question_async(self, atom_id: str, content: str, question_type: str,
+                                    last_question_type: Optional[str] = None) -> GeneratedQuestion:
+        """Generate a question using OpenAI with async support for multi-threading."""
         try:
             prompt = self._create_prompt(content, question_type)
 
@@ -163,23 +154,98 @@ class OpenAIQuestionGenerator:
             language = detect_language(content)
             system_message = self._get_system_message(language)
 
-            # Use the new OpenAI API (v1.0+)
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_message},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=500,
-                temperature=0.7
-            )
+            # Use async HTTP client for true multi-threading
+            async with aiohttp.ClientSession() as session:
+                headers = {
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json"
+                }
 
-            response_text = response.choices[0].message.content.strip()
-            return self._parse_response(atom_id, question_type, response_text, content)
+                payload = {
+                    "model": self.model,
+                    "messages": [
+                        {"role": "system", "content": system_message},
+                        {"role": "user", "content": prompt}
+                    ],
+                    "max_tokens": 500,
+                    "temperature": 0.7
+                }
+
+                async with session.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=aiohttp.ClientTimeout(total=15)  # Reduced timeout for faster processing
+                ) as response:
+                    if response.status == 200:
+                        response_data = await response.json()
+                        response_text = response_data['choices'][0]['message']['content'].strip()
+                        return self._parse_response(atom_id, question_type, response_text, content)
+                    else:
+                        error_text = await response.text()
+                        raise Exception(f"OpenAI API error {response.status}: {error_text}")
+
+        except Exception as e:
+            logger.error(f"Async OpenAI API error: {str(e)}")
+            raise
+
+    def generate_question(self, atom_id: str, content: str, question_type: str,
+                         last_question_type: Optional[str] = None) -> GeneratedQuestion:
+        """Generate a question using OpenAI (synchronous fallback)."""
+        try:
+            # Run async function in sync context
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                return loop.run_until_complete(
+                    self.generate_question_async(atom_id, content, question_type, last_question_type)
+                )
+            finally:
+                loop.close()
 
         except Exception as e:
             logger.error(f"OpenAI API error: {str(e)}")
             raise
+
+    async def generate_multiple_questions_async(self, requests: List[Dict]) -> List[GeneratedQuestion]:
+        """Generate multiple questions simultaneously using true multi-threading."""
+        self.start_time = time.time()
+
+        logger.info(f"🚀 MULTI-THREADING: Processing {len(requests)} questions simultaneously")
+
+        # Create tasks for all questions simultaneously
+        tasks = []
+        for req in requests:
+            task = self.generate_question_async(
+                req['atom_id'],
+                req['content'],
+                req['question_type'],
+                req.get('last_question_type')
+            )
+            tasks.append(task)
+
+        # Process ALL questions simultaneously - true parallelism
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        processing_time = time.time() - self.start_time
+        successful_results = [r for r in results if isinstance(r, GeneratedQuestion)]
+        failed_results = [r for r in results if isinstance(r, Exception)]
+
+        # Performance metrics
+        self.performance_metrics = {
+            'processing_time': processing_time,
+            'total_requests': len(requests),
+            'successful_requests': len(successful_results),
+            'failed_requests': len(failed_results),
+            'requests_per_second': len(requests) / processing_time if processing_time > 0 else 0,
+            'parallelism_efficiency': len(requests) * 3.0 / processing_time if processing_time > 0 else 0,  # 3s baseline per request
+            'multi_threading_achieved': processing_time <= 15.0  # Target: all requests in 15s
+        }
+
+        logger.info(f"⚡ MULTI-THREADING COMPLETE: {len(successful_results)}/{len(requests)} successful in {processing_time:.2f}s")
+        logger.info(f"🚀 Parallelism Efficiency: {self.performance_metrics['parallelism_efficiency']:.1f}x speedup")
+
+        return successful_results
 
     def _get_system_message(self, language: str) -> str:
         """Get language-appropriate system message for OpenAI."""
@@ -874,10 +940,10 @@ ENGLISH LANGUAGE REQUIREMENTS:
 
 class OpenAIQuestionGenerationService:
     """
-    OpenAI-powered question generation service.
+    OpenAI-powered question generation service with multi-threading support.
 
-    This class provides a simple interface for generating high-quality questions
-    using OpenAI's API.
+    This class provides a high-performance interface for generating questions
+    using OpenAI's API with true parallel processing capabilities.
     """
 
     def __init__(self):
@@ -885,11 +951,139 @@ class OpenAIQuestionGenerationService:
         try:
             # Initialize OpenAI question generator
             self.question_generator = OpenAIQuestionGenerator()
-            logger.info("OpenAI question generation service initialized successfully")
+            logger.info("OpenAI question generation service initialized successfully with multi-threading support")
 
         except Exception as e:
             logger.error(f"Failed to initialize OpenAI question generation service: {str(e)}")
             raise
+
+    async def generate_multiple_questions_async(self, requests: List[Dict]) -> List[GeneratedQuestion]:
+        """
+        Generate multiple questions simultaneously using true multi-threading.
+
+        Args:
+            requests: List of question generation requests, each containing:
+                - atom_id: Unique identifier for the atom
+                - content: The content text to generate questions from
+                - question_type: Type of question to generate
+                - last_question_type: Previous question type (optional)
+
+        Returns:
+            List of GeneratedQuestion objects
+        """
+        try:
+            logger.info(f"🚀 MULTI-THREADING: Starting parallel generation of {len(requests)} questions")
+
+            # Use the generator's multi-threading capability
+            results = await self.question_generator.generate_multiple_questions_async(requests)
+
+            logger.info(f"✅ MULTI-THREADING SUCCESS: Generated {len(results)} questions")
+            return results
+
+        except Exception as e:
+            logger.error(f"Multi-threaded question generation failed: {str(e)}")
+            logger.error(f"Full traceback: {traceback.format_exc()}")
+            raise
+
+def handle_batch_request(requests: List[Dict], context) -> Dict:
+    """
+    Handle batch request for multiple questions with true multi-threading.
+
+    Args:
+        requests: List of question generation requests
+        context: Lambda context
+
+    Returns:
+        HTTP response with all generated questions
+    """
+    try:
+        start_time = time.time()
+        logger.info(f"🚀 BATCH PROCESSING: {len(requests)} questions with multi-threading")
+
+        # Initialize service
+        service = OpenAIQuestionGenerationService()
+
+        # Process all requests simultaneously using async
+        try:
+            # Try to get existing event loop
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # If loop is already running, use thread pool
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(asyncio.run, service.generate_multiple_questions_async(requests))
+                    results = future.result()
+            else:
+                # If no loop is running, use run_until_complete
+                results = loop.run_until_complete(service.generate_multiple_questions_async(requests))
+        except RuntimeError:
+            # If no event loop exists, create a new one
+            results = asyncio.run(service.generate_multiple_questions_async(requests))
+
+        processing_time = time.time() - start_time
+
+        # Convert results to response format
+        questions = []
+        for result in results:
+            questions.append({
+                'atomId': result.atom_id,
+                'questionType': result.question_type,
+                'questionText': result.question_text,
+                'correctAnswer': result.correct_answer,
+                'options': result.options,
+                'explanation': result.explanation,
+                'difficulty': result.difficulty,
+                'keywords': result.keywords
+            })
+
+        # Get performance metrics
+        performance_metrics = service.question_generator.performance_metrics
+
+        response_body = {
+            'success': True,
+            'questions': questions,
+            'totalQuestions': len(questions),
+            'processingTimeSeconds': processing_time,
+            'performance': {
+                'multiThreadingEnabled': True,
+                'parallelismEfficiency': performance_metrics.get('parallelism_efficiency', 0),
+                'requestsPerSecond': performance_metrics.get('requests_per_second', 0),
+                'multiThreadingAchieved': performance_metrics.get('multi_threading_achieved', False),
+                'successRate': len(questions) / len(requests) * 100 if requests else 0
+            },
+            'message': f'Generated {len(questions)} questions in {processing_time:.2f}s using multi-threading'
+        }
+
+        logger.info(f"✅ BATCH SUCCESS: {len(questions)}/{len(requests)} questions in {processing_time:.2f}s")
+
+        return {
+            'statusCode': 200,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps(response_body)
+        }
+
+    except Exception as e:
+        logger.error(f"Batch processing failed: {str(e)}")
+        logger.error(f"Full traceback: {traceback.format_exc()}")
+
+        return {
+            'statusCode': 500,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps({
+                'success': False,
+                'error': f'Batch processing failed: {str(e)}'
+            })
+        }
 
     def generate_level1_question(self, atom_id: str, content: str,
                                  last_question_type: Optional[str] = None,
@@ -980,9 +1174,9 @@ class OpenAIQuestionGenerationService:
 
 
 def lambda_handler(event, context):
-    """AWS Lambda handler function for HTTP API."""
+    """AWS Lambda handler function for HTTP API with multi-threading support."""
     try:
-        logger.info(f"Received event: {json.dumps(event)}")
+        logger.info(f"🚀 Level1 Question Generation - Processing request")
 
         # Parse the request - HTTP API format
         if 'body' in event:
@@ -996,6 +1190,11 @@ def lambda_handler(event, context):
             # Direct invocation format
             body = event
 
+        # Check if this is a batch request (multiple questions)
+        if 'requests' in body and isinstance(body['requests'], list):
+            return handle_batch_request(body['requests'], context)
+
+        # Single request handling (existing logic)
         # Extract required parameters
         atom_id = body.get('atomId')
         content = body.get('content')

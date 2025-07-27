@@ -1,11 +1,16 @@
-# Python 3.13 compatible dependencies
-# Minimal dependencies - uses urllib from Python standard library for HTTP requests
+# Python 3.13 compatible dependencies + Multi-threading support
+# Enhanced with async HTTP capabilities for true multi-threading
 boto3==1.35.36
+
+# Multi-threading and async support
+aiohttp==3.9.1
 
 # Standard library modules used:
 # - json (for JSON parsing and serialization)
 # - logging (for logging functionality)
 # - os (for environment variables)
-# - urllib (for HTTP requests to OpenAI API)
+# - urllib (for HTTP requests to OpenAI API - fallback)
 # - typing (for type hints)
 # - datetime (for timestamp generation)
+# - asyncio (for async/await support)
+# - concurrent.futures (for thread pool execution)

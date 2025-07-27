@@ -15,20 +15,7 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Unified
 {
-    /// <summary>
-    /// OpenAI analysis result for RAG context extraction across any field/domain
-    /// </summary>
-    public class OpenAIRAGAnalysis
-    {
-        public string DetectedField { get; set; }
-        public List<string> KeyConcepts { get; set; }
-        public List<string> RelevantSections { get; set; }
-        public List<ContextChunk> RelevantChunks { get; set; }
-        public double RelevanceScore { get; set; }
-        public double QualityScore { get; set; }
-        public string Summary { get; set; }
-        public Dictionary<string, object> FieldSpecificData { get; set; }
-    }
+
 
     /// <summary>
     /// Unified question generation service that embeds all level-specific logic
@@ -1438,18 +1425,18 @@ Focus on finding content that would help create better educational questions abo
                     RelevantSections = analysisData["relevantSections"]?.ToObject<List<string>>() ?? new List<string>(),
                     RelevanceScore = analysisData["relevanceScore"]?.ToObject<double>() ?? 0.5,
                     QualityScore = analysisData["qualityScore"]?.ToObject<double>() ?? 0.5,
-                    Summary = analysisData["summary"]?.ToString() ?? "",
-                    FieldSpecificData = new Dictionary<string, object>()
+                    ContextSummary = analysisData["summary"]?.ToString() ?? "",
+                    ApplicationHints = new List<string>()
                 };
 
                 // Convert relevant sections to context chunks
                 analysis.RelevantChunks = CreateContextChunksFromSections(analysis.RelevantSections, noteContent);
 
-                // Add field-specific terms if available
+                // Add application hints if available
                 var fieldTerms = analysisData["fieldSpecificTerms"]?.ToObject<List<string>>();
                 if (fieldTerms != null)
                 {
-                    analysis.FieldSpecificData["fieldSpecificTerms"] = fieldTerms;
+                    analysis.ApplicationHints = fieldTerms;
                 }
 
                 context.Logger.LogInformation($"[RAG] Parsed OpenAI analysis: {analysis.DetectedField} field, {analysis.KeyConcepts.Count} concepts");
@@ -1528,9 +1515,9 @@ Focus on finding content that would help create better educational questions abo
             }
 
             // Add summary if available
-            if (!string.IsNullOrEmpty(analysis.Summary))
+            if (!string.IsNullOrEmpty(analysis.ContextSummary))
             {
-                contextBuilder.Add($"\nContext Summary: {analysis.Summary}");
+                contextBuilder.Add($"\nContext Summary: {analysis.ContextSummary}");
             }
 
             var combinedContext = string.Join("\n", contextBuilder);

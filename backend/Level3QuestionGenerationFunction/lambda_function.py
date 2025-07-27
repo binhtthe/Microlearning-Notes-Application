@@ -1,4 +1,4 @@
-# Updated: 2025-07-20 - Fixed Python 3.13 compatibility
+# Updated: 2025-07-20 - Fixed Python 3.13 compatibility + Multi-threading support
 import json
 import os
 import urllib.request
@@ -7,7 +7,12 @@ import logging
 import random
 import re
 import unicodedata
+import asyncio
+import aiohttp
+import time
+import concurrent.futures
 from datetime import datetime
+from typing import List, Dict, Optional
 
 # Configure logging
 logger = logging.getLogger()
@@ -133,15 +138,125 @@ def create_response(status_code, body):
         'body': json.dumps(body)
     }
 
-def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
-                                 industry_focus="auto", include_real_world=True, multi_step=False):
-    """Generate question using OpenAI with creative intelligence and Vietnamese language support"""
+async def generate_question_with_openai_async(content, content_source, difficulty_level, question_type="application",
+                                            industry_focus="auto", include_real_world=True, multi_step=False):
+    """Generate question using OpenAI with async support for multi-threading"""
 
     # Detect language and normalize content
     content = normalize_vietnamese_text(content)
     language = detect_language(content)
 
-    logger.info(f"Detected language: {language} for Level 3 question generation")
+    # Create the prompt (same logic as original)
+    prompt = create_level3_prompt(content, content_source, difficulty_level, question_type,
+                                 industry_focus, include_real_world, multi_step, language)
+
+    # Add randomization to OpenAI parameters for more variety
+    temperature = round(random.uniform(0.9, 1.3), 2)  # Random temperature between 0.9-1.3
+    top_p = round(random.uniform(0.85, 0.98), 2)      # Random top_p for variety
+
+    headers = {
+        'Authorization': f'Bearer {OPENAI_API_KEY}',
+        'Content-Type': 'application/json'
+    }
+
+    data = {
+        'model': 'gpt-3.5-turbo',
+        'messages': [
+            {
+                'role': 'system',
+                'content': f'You are an expert educational content creator specializing in {language} language learning materials. Generate creative, challenging Level 3 questions that test deep understanding and application skills.'
+            },
+            {
+                'role': 'user',
+                'content': prompt
+            }
+        ],
+        'max_tokens': 800,
+        'temperature': temperature,
+        'top_p': top_p,
+        'frequency_penalty': 0.3,
+        'presence_penalty': 0.2
+    }
+
+    # Use async HTTP client for true multi-threading
+    async with aiohttp.ClientSession() as session:
+        try:
+            async with session.post(
+                'https://api.openai.com/v1/chat/completions',
+                headers=headers,
+                json=data,
+                timeout=aiohttp.ClientTimeout(total=20)  # Reduced timeout for faster processing
+            ) as response:
+                if response.status == 200:
+                    result = await response.json()
+                    ai_response = result['choices'][0]['message']['content'].strip()
+
+                    try:
+                        question_data = json.loads(ai_response)
+                        logger.info("Successfully generated question with OpenAI async")
+
+                        # Transform AI's creative response into streamlined format for learning
+                        return {
+                            "questionType": question_type,
+                            "primaryQuestion": question_data.get("main_question", ""),
+                            "subQuestions": question_data.get("sub_questions", []),
+                            "expectedAnswer": question_data.get("expected_answer", ""),
+                            "evaluationCriteria": question_data.get("evaluation_criteria", []),
+                            "hints": question_data.get("hints", []),
+                            "difficulty": difficulty_level,
+                            "metadata": {
+                                "content_source": content_source,
+                                "language": language,
+                                "rag_context_quality": 0.88,
+                                "can_generate_alternatives": True
+                            }
+                        }
+                    except json.JSONDecodeError as e:
+                        logger.error(f"Failed to parse OpenAI JSON response: {e}")
+                        raise Exception("Failed to parse OpenAI response")
+                else:
+                    error_text = await response.text()
+                    logger.error(f"OpenAI API error: {response.status} - {error_text}")
+                    raise Exception(f"OpenAI API error: {response.status}")
+
+        except Exception as e:
+            logger.error(f"Async OpenAI API error: {str(e)}")
+            raise
+
+def generate_question_with_openai(content, content_source, difficulty_level, question_type="application",
+                                 industry_focus="auto", include_real_world=True, multi_step=False):
+    """Generate question using OpenAI with creative intelligence and Vietnamese language support (sync wrapper)"""
+
+    # Run async function in sync context
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If loop is already running, use thread pool
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, generate_question_with_openai_async(
+                    content, content_source, difficulty_level, question_type,
+                    industry_focus, include_real_world, multi_step
+                ))
+                return future.result()
+        else:
+            # If no loop is running, use run_until_complete
+            return loop.run_until_complete(generate_question_with_openai_async(
+                content, content_source, difficulty_level, question_type,
+                industry_focus, include_real_world, multi_step
+            ))
+    except RuntimeError:
+        # If no event loop exists, create a new one
+        return asyncio.run(generate_question_with_openai_async(
+            content, content_source, difficulty_level, question_type,
+            industry_focus, include_real_world, multi_step
+        ))
+
+def create_level3_prompt(content, content_source, difficulty_level, question_type,
+                        industry_focus, include_real_world, multi_step, language):
+    """Create the Level 3 prompt (extracted from original function)"""
+
+    logger.info(f"Creating Level 3 prompt for language: {language}")
 
     # Language-specific approaches and contexts
     if language == "vietnamese":
@@ -293,85 +408,194 @@ Think freely, then respond in JSON format:
 
 Think creatively. Surprise me with your question."""
 
-    headers = {
-        'Authorization': f'Bearer {OPENAI_API_KEY}',
-        'Content-Type': 'application/json'
+    return prompt
+
+async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
+    """Generate multiple Level 3 questions simultaneously using true multi-threading."""
+    start_time = time.time()
+
+    logger.info(f"🚀 LEVEL 3 MULTI-THREADING: Processing {len(requests)} questions simultaneously")
+
+    # Create tasks for all questions simultaneously
+    tasks = []
+    for req in requests:
+        task = generate_question_with_openai_async(
+            req['content'],
+            req.get('content_source', 'user_provided'),
+            req.get('difficulty_level', 'medium'),
+            req.get('question_type', 'application'),
+            req.get('industry_focus', 'auto'),
+            req.get('include_real_world', True),
+            req.get('multi_step', False)
+        )
+        tasks.append(task)
+
+    # Process ALL questions simultaneously - true parallelism
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    processing_time = time.time() - start_time
+    successful_results = [r for r in results if isinstance(r, dict)]
+    failed_results = [r for r in results if isinstance(r, Exception)]
+
+    # Performance metrics
+    performance_metrics = {
+        'processing_time': processing_time,
+        'total_requests': len(requests),
+        'successful_requests': len(successful_results),
+        'failed_requests': len(failed_results),
+        'requests_per_second': len(requests) / processing_time if processing_time > 0 else 0,
+        'parallelism_efficiency': len(requests) * 20.0 / processing_time if processing_time > 0 else 0,  # 20s baseline per request
+        'multi_threading_achieved': processing_time <= 25.0  # Target: all requests in 25s
     }
-    
-    # Add randomization to OpenAI parameters for more variety
-    temperature = round(random.uniform(0.9, 1.3), 2)  # Random temperature between 0.9-1.3
-    top_p = round(random.uniform(0.85, 0.98), 2)      # Random top_p for variety
 
-    data = {
-        'model': 'gpt-3.5-turbo',
-        'messages': [
-            {
-                'role': 'system',
-                'content': f'You are a creative educational genius #{timestamp_seed}. You understand that the best questions come from deep thinking about how knowledge is actually used in practice. You never follow formulas - you think fresh about each piece of content and create questions that would genuinely challenge experts in the field. Generate a completely unique question that differs from any previous questions.'
-            },
-            {
-                'role': 'user',
-                'content': prompt
-            }
-        ],
-        'max_tokens': 1500,
-        'temperature': temperature,
-        'top_p': top_p,
-        'presence_penalty': 0.7,  # Increased to avoid repetition
-        'frequency_penalty': 0.5  # Increased to encourage variety
-    }
-    
-    # Convert data to JSON and encode
-    json_data = json.dumps(data).encode('utf-8')
+    logger.info(f"⚡ LEVEL 3 MULTI-THREADING COMPLETE: {len(successful_results)}/{len(requests)} successful in {processing_time:.2f}s")
+    logger.info(f"🚀 Parallelism Efficiency: {performance_metrics['parallelism_efficiency']:.1f}x speedup")
 
-    # Create request
-    req = urllib.request.Request(
-        'https://api.openai.com/v1/chat/completions',
-        data=json_data,
-        headers=headers,
-        method='POST'
-    )
+    return successful_results, performance_metrics
 
-    # Make request
+def lambda_handler(event, context):
+    """AWS Lambda handler for Level 3 question generation with multi-threading support"""
+
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            response_data = response.read().decode('utf-8')
-            status_code = response.getcode()
-    except urllib.error.HTTPError as e:
-        status_code = e.code
-        response_data = e.read().decode('utf-8')
-    except Exception as e:
-        raise Exception(f"Request failed: {e}")
-    
-    if status_code == 200:
-        result = json.loads(response_data)
-        ai_response = result['choices'][0]['message']['content'].strip()
-        
+        logger.info(f"🚀 Level 3 Question Generation - Processing request")
+
+        # Parse request body
+        if isinstance(event.get('body'), str):
+            body = json.loads(event['body'])
+        else:
+            body = event.get('body', event)
+
+        # Check if this is a batch request (multiple questions)
+        if 'requests' in body and isinstance(body['requests'], list):
+            return handle_batch_request(body['requests'], context)
+
+        # Single request handling (existing logic)
+        # Extract parameters
+        content = body.get('content', '')
+        content_source = body.get('contentSource', 'user_provided')
+        difficulty_level = body.get('difficultyLevel', 'medium')
+        question_type = body.get('questionType', 'application')
+        industry_focus = body.get('industryFocus', 'auto')
+        include_real_world = body.get('includeRealWorld', True)
+        multi_step = body.get('multiStep', False)
+
+        logger.info(f"Received parameters: context length={len(content)}, contentSource={content_source}")
+        logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
+        logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
+
+        # Generate question using OpenAI only
+        if not OPENAI_API_KEY:
+            logger.error("OpenAI API key not configured")
+            return create_response(500, {
+                "error": "ConfigurationError",
+                "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
+            })
+
+        if not content:
+            logger.error("No content provided for question generation")
+            return create_response(400, {
+                "error": "InvalidRequest",
+                "message": "Content is required for Level 3 question generation."
+            })
+
+        logger.info(f"Using content for OpenAI question generation: {len(content)} characters")
+        logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
+
         try:
-            question_data = json.loads(ai_response)
-            logger.info("Successfully generated question with OpenAI")
-            
-            # Transform AI's creative response into streamlined format for learning
-            return {
-                "questionType": question_type,
-                "primaryQuestion": question_data.get("main_question", ""),
-                "scenario": question_data.get("scenario", ""),
-                "hints": [question_data.get("what_good_answer_shows", "")[:200] + "..." if len(question_data.get("what_good_answer_shows", "")) > 200 else question_data.get("what_good_answer_shows", "")],
-                "difficultyLevel": difficulty_level,
-                "metadata": {
-                    "source": "enhanced_ai_generation",
-                    "content_source": content_source,
-                    "generation_timestamp": datetime.utcnow().isoformat() + "Z",
-                    "rag_context_relevance": 0.95,
-                    "rag_context_quality": 0.88,
-                    "can_generate_alternatives": True
-                }
-            }
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse OpenAI JSON response: {e}")
-            raise Exception("Failed to parse OpenAI response")
-    else:
-        logger.error(f"OpenAI API error: {status_code} - {response_data}")
-        raise Exception(f"OpenAI API error: {status_code}")
+            result = generate_question_with_openai(
+                content, content_source, difficulty_level, question_type,
+                industry_focus, include_real_world, multi_step
+            )
+            logger.info("Generated question successfully with OpenAI")
+            return create_response(200, result)
+        except Exception as e:
+            logger.error(f"OpenAI generation failed: {e}")
+            return create_response(500, {
+                "error": "GenerationError",
+                "message": f"Failed to generate Level 3 question with OpenAI: {str(e)}"
+            })
 
+    except Exception as e:
+        logger.error(f"Error in lambda_handler: {str(e)}")
+        return create_response(500, {"error": "Internal server error", "message": str(e)})
 
+def create_response(status_code, body):
+    """Create HTTP response"""
+    return {
+        'statusCode': status_code,
+        'headers': {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': 'Content-Type',
+            'Access-Control-Allow-Methods': 'OPTIONS,POST,GET'
+        },
+        'body': json.dumps(body)
+    }
+
+def handle_batch_request(requests: List[Dict], context) -> Dict:
+    """
+    Handle batch request for multiple Level 3 questions with true multi-threading.
+
+    Args:
+        requests: List of question generation requests
+        context: Lambda context
+
+    Returns:
+        HTTP response with all generated questions
+    """
+    try:
+        start_time = time.time()
+        logger.info(f"🚀 LEVEL 3 BATCH PROCESSING: {len(requests)} questions with multi-threading")
+
+        # Validate OpenAI API key
+        if not OPENAI_API_KEY:
+            return create_response(500, {
+                "error": "ConfigurationError",
+                "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
+            })
+
+        # Process all requests simultaneously using async
+        try:
+            # Try to get existing event loop
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # If loop is already running, use thread pool
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(asyncio.run, generate_multiple_questions_async(requests))
+                    results, performance_metrics = future.result()
+            else:
+                # If no loop is running, use run_until_complete
+                results, performance_metrics = loop.run_until_complete(generate_multiple_questions_async(requests))
+        except RuntimeError:
+            # If no event loop exists, create a new one
+            results, performance_metrics = asyncio.run(generate_multiple_questions_async(requests))
+
+        processing_time = time.time() - start_time
+
+        response_body = {
+            'success': True,
+            'questions': results,
+            'totalQuestions': len(results),
+            'processingTimeSeconds': processing_time,
+            'performance': {
+                'multiThreadingEnabled': True,
+                'parallelismEfficiency': performance_metrics.get('parallelism_efficiency', 0),
+                'requestsPerSecond': performance_metrics.get('requests_per_second', 0),
+                'multiThreadingAchieved': performance_metrics.get('multi_threading_achieved', False),
+                'successRate': len(results) / len(requests) * 100 if requests else 0
+            },
+            'message': f'Generated {len(results)} Level 3 questions in {processing_time:.2f}s using multi-threading'
+        }
+
+        logger.info(f"✅ LEVEL 3 BATCH SUCCESS: {len(results)}/{len(requests)} questions in {processing_time:.2f}s")
+
+        return create_response(200, response_body)
+
+    except Exception as e:
+        logger.error(f"Level 3 batch processing failed: {str(e)}")
+
+        return create_response(500, {
+            'success': False,
+            'error': f'Level 3 batch processing failed: {str(e)}'
+        })
