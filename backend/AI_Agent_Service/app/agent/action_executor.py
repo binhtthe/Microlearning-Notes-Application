@@ -47,19 +47,30 @@ class ActionExecutor:
     
     def create_note(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ Create note action - Direct API call with proper follow-up suggestions
+        ✅ Create note action with smart follow-up suggestions based on source
         """
         try:
             content = data.get("content", "")
             title = data.get("title", "Research Note")
+            source = data.get("source", "research")
+            original_query = data.get("original_query", "")
             
             print(f"📝 Creating note: {title[:50]}...")
+            print(f"📝 Source type: {source}")
+            print(f"📝 Content length: {len(content)} characters")
             
             if len(content) < 20:
                 return {
                     "note_creation_result": "❌ **Content too short** to create a meaningful note (minimum 20 characters required)",
                     "action_completed": False
                 }
+                
+            if source == "detailed_analysis":
+                if not title.startswith("Analysis:"):
+                    title = f"Analysis: {original_query}" if original_query else f"Analysis: {title}"
+            elif source == "research":
+                if not title.startswith("Research:"):
+                    title = f"Research: {original_query}" if original_query else f"Research: {title}"
             
             # Prepare note payload
             note_payload = {
@@ -67,6 +78,7 @@ class ActionExecutor:
                 "title": title[:100] if len(title) > 100 else title,
                 "content": content,
                 "format": "plain",
+                "tags": ["AI-generated", source],
                 "tags": ["AI-generated", "research"],
                 "sourceType": "smart-suggestion",
                 "sourceUrl": "ai-research-generated",
@@ -91,6 +103,27 @@ class ActionExecutor:
                     note_id = response_data.get("noteId", str(uuid.uuid4()))
                 except:
                     note_id = str(uuid.uuid4())
+                    
+                follow_up_suggestions = []
+                
+                if source == "detailed_analysis":
+                    follow_up_suggestions = [
+                        {
+                            "text": "🧩 Extract Atoms from this Note",
+                            "action": "extract_atoms",
+                            "icon": "🧩",
+                            "data": {
+                                "note_id": note_id,
+                                "content": content,
+                                "source": "created_note_from_analysis",
+                                "title": title,
+                                "original_query": original_query
+                            }
+                        }
+                    ]
+                    print(f"✅ Created follow-up for analysis note: Extract Atoms only")
+                    
+                else:
                 
                 # ✅ FIXED: Create follow-up suggestions that extract from the created note
                 follow_up_suggestions = [
@@ -101,13 +134,18 @@ class ActionExecutor:
                         "data": {
                             "note_id": note_id,           # ✅ Use note_id to fetch from DB
                             "content": content,           # ✅ Also include content as fallback
-                            "source": "created_note",     # ✅ Mark as from created note
-                            "title": title
+                            "source": "created_note_from_research",     # ✅ Mark as from created note
+                            "title": title,
+                            "original_query": original_query
                         }
                     },
                     
                 ]
-                
+            source_info = ""
+            if source == "detailed_analysis":
+                source_info = f"\n\n📊 **Source:** Created from detailed analysis of '{original_query}'"
+            elif source == "research":
+                source_info = f"\n\n🔬 **Source:** Created from research about '{original_query}'"
                 return {
                     "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n📅 **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n✨ Your research has been saved for future reference!",
                     "action_completed": True,
@@ -355,7 +393,7 @@ class ActionExecutor:
     
     def show_details(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
-        ✅ Show details action - Generate detailed analysis
+        ✅ UPDATED: Show details action with follow-up suggestions for Create Note & Extract Atoms
         """
         try:
             from openai import OpenAI
@@ -428,11 +466,38 @@ Make it educational, comprehensive, and well-structured. Use specific examples w
             
             print(f"✅ Generated detailed analysis ({len(detailed_analysis)} characters)")
             
+            follow_up_suggestions = [
+                {
+                    "text": "📝 Create Note from Analysis",
+                    "action": "create_note",
+                    "icon": "📝",
+                    "data": {
+                        "content": detailed_analysis,
+                        "title": f"Analysis: {original_query}",
+                        "source": "detailed_analysis",
+                        "original_query": original_query
+                    }
+                },
+                {
+                    "text": "🧩 Extract Atoms from Analysis",
+                    "action": "extract_atoms",
+                    "icon": "🧩",
+                    "data": {
+                        "content": detailed_analysis,
+                        "title": f"Analysis: {original_query}",
+                        "source": "detailed_analysis",
+                        "original_query": original_query
+                    }
+                }
+            ]
+            print(f"✅ Added {len(follow_up_suggestions)} follow-up suggestions for detailed analysis")
+            
             return {
                 "show_details_result": detailed_analysis,
                 "action_completed": True,
                 "analysis_length": len(detailed_analysis),
-                "original_query": original_query
+                "original_query": original_query,
+                "follow_up_suggestions": follow_up_suggestions
             }
             
         except Exception as e:
