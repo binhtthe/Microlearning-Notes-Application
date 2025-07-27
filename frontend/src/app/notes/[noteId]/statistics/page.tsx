@@ -638,7 +638,7 @@ export default function NoteStatisticsPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <Link
-                href={`/notes/${noteId}`}
+                href="/notes/by-user"
                 className="p-1.5 hover:bg-[var(--accent)] rounded-lg transition-colors"
               >
                 <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
