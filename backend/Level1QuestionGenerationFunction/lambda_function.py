@@ -1131,7 +1131,7 @@ def handle_batch_request(requests: List[Dict], context) -> Dict:
             raise
 
     def _determine_question_type(self, preferred_types: Optional[List[str]],
-                                last_question_type: Optional[str]) -> str:
+                                 last_question_type: Optional[str]) -> str:
         """Determine the best question type based on preferences."""
         # Available question types for Level 1
         available_types = [
