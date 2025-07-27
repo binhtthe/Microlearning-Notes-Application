@@ -176,13 +176,16 @@ namespace ReviewSystemFunction.Services.Unified
                         rc.Metadata.ContainsKey("atom_id") &&
                         rc.Metadata["atom_id"].ToString() == request.AtomId);
 
-                    // Use RAG context if available, otherwise use original content
-                    var contentToSend = ragContext?.CombinedContext ?? request.Content;
+                    // Send both atom content and RAG context separately
+                    var ragContextContent = ragContext?.CombinedContext ?? "";
+                    var contentSource = !string.IsNullOrEmpty(ragContextContent) ? "rag_context" : "atom_only";
 
                     batchRequests.Add(new
                     {
-                        content = contentToSend,
-                        content_source = "unified_review_system_with_rag",
+                        content = request.Content, // Always send atom content
+                        context = ragContextContent, // Send RAG context if available
+                        contentSource = contentSource,
+                        content_source = contentSource, // Backward compatibility
                         difficulty_level = request.Difficulty ?? "medium",
                         question_type = request.QuestionType ?? "application",
                         industry_focus = "auto",
@@ -305,8 +308,9 @@ namespace ReviewSystemFunction.Services.Unified
                     // Individual API call logic here (simplified)
                     var requestData = new
                     {
-                        context = request.Content,
-                        contentSource = "unified_review_system",
+                        content = request.Content, // Atom content
+                        context = "", // No RAG context for individual calls
+                        contentSource = "atom_only",
                         questionType = request.QuestionType ?? "application",
                         difficultyLevel = request.Difficulty ?? "medium",
                         industryFocus = "auto",

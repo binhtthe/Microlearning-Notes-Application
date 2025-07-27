@@ -59,86 +59,9 @@ def normalize_vietnamese_text(text: str) -> str:
 
     return text.strip()
 
-def lambda_handler(event, context):
-    """
-    AWS Lambda handler for Level 3 question generation
-    """
-    try:
-        logger.info("Level 3 Question Generation - Processing request")
-        logger.info(f"Event keys: {list(event.keys())}")
-        
-        # Parse the request body
-        if 'body' in event:
-            logger.info(f"API Gateway event detected, body type: {type(event['body'])}")
-            if isinstance(event['body'], str):
-                logger.info(f"Parsing JSON body of length: {len(event['body'])}")
-                body = json.loads(event['body'])
-            else:
-                body = event['body']
-        else:
-            body = event
-        
-        # Extract parameters
-        content = body.get('context', '')
-        content_source = body.get('contentSource', 'unknown')
-        question_type = body.get('questionType', 'application')
-        difficulty_level = body.get('difficultyLevel', 'intermediate')
-        industry_focus = body.get('industryFocus', 'auto')
-        include_real_world = body.get('includeRealWorld', True)
-        multi_step = body.get('multiStep', False)
-        
-        logger.info(f"Received parameters: context length={len(content)}, contentSource={content_source}")
-        logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
-        logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
-        
-        # Generate question using OpenAI only
-        if not OPENAI_API_KEY:
-            logger.error("OpenAI API key not configured")
-            return create_response(500, {
-                "error": "ConfigurationError",
-                "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
-            })
 
-        if not content:
-            logger.error("No content provided for question generation")
-            return create_response(400, {
-                "error": "InvalidRequest",
-                "message": "Content is required for Level 3 question generation."
-            })
 
-        logger.info(f"Using content for OpenAI question generation: {len(content)} characters")
-        logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
 
-        try:
-            result = generate_question_with_openai(
-                content, content_source, difficulty_level, question_type,
-                industry_focus, include_real_world, multi_step
-            )
-            logger.info("Generated question successfully with OpenAI")
-            return create_response(200, result)
-        except Exception as e:
-            logger.error(f"OpenAI generation failed: {e}")
-            return create_response(500, {
-                "error": "GenerationError",
-                "message": f"Failed to generate Level 3 question with OpenAI: {str(e)}"
-            })
-            
-    except Exception as e:
-        logger.error(f"Error in lambda_handler: {str(e)}")
-        return create_response(500, {"error": "Internal server error", "message": str(e)})
-
-def create_response(status_code, body):
-    """Create HTTP response"""
-    return {
-        'statusCode': status_code,
-        'headers': {
-            'Content-Type': 'application/json',
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Headers': 'Content-Type',
-            'Access-Control-Allow-Methods': 'OPTIONS,POST,GET'
-        },
-        'body': json.dumps(body)
-    }
 
 async def generate_question_with_openai_async(content, content_source, difficulty_level, question_type="application",
                                             industry_focus="auto", include_real_world=True, multi_step=False):
@@ -421,9 +344,20 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
     # Create tasks for all questions simultaneously
     tasks = []
     for req in requests:
+        # Handle both atom content and RAG context for batch requests
+        atom_content = req.get('content', '')
+        rag_context = req.get('context', '')
+        content_source = req.get('content_source', 'user_provided')
+
+        # Combine content for question generation
+        if rag_context and content_source == 'rag_context':
+            combined_content = f"Atom Content:\n{atom_content}\n\nNote Context:\n{rag_context}"
+        else:
+            combined_content = atom_content
+
         task = generate_question_with_openai_async(
-            req['content'],
-            req.get('content_source', 'user_provided'),
+            combined_content,
+            content_source,
             req.get('difficulty_level', 'medium'),
             req.get('question_type', 'application'),
             req.get('industry_focus', 'auto'),
@@ -472,8 +406,9 @@ def lambda_handler(event, context):
             return handle_batch_request(body['requests'], context)
 
         # Single request handling (existing logic)
-        # Extract parameters
-        content = body.get('content', '')
+        # Extract parameters - separate atom content and RAG context
+        atom_content = body.get('content', '')  # The atom content itself
+        rag_context = body.get('context', '')   # RAG-retrieved context from the note
         content_source = body.get('contentSource', 'user_provided')
         difficulty_level = body.get('difficultyLevel', 'medium')
         question_type = body.get('questionType', 'application')
@@ -481,9 +416,27 @@ def lambda_handler(event, context):
         include_real_world = body.get('includeRealWorld', True)
         multi_step = body.get('multiStep', False)
 
-        logger.info(f"Received parameters: context length={len(content)}, contentSource={content_source}")
+        # Combine content for question generation
+        if rag_context and content_source == 'rag_context':
+            # Use both atom content and RAG context
+            combined_content = f"Atom Content:\n{atom_content}\n\nNote Context:\n{rag_context}"
+            logger.info(f"Using both atom content ({len(atom_content)} chars) and RAG context ({len(rag_context)} chars)")
+        else:
+            # Use only atom content
+            combined_content = atom_content
+            logger.info(f"Using atom content only ({len(atom_content)} chars)")
+
+        logger.info(f"Received parameters: atom content length={len(atom_content)}, RAG context length={len(rag_context)}, contentSource={content_source}")
         logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
         logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
+
+        # Validate content first
+        if not combined_content:
+            logger.error("No content provided for question generation")
+            return create_response(400, {
+                "error": "InvalidRequest",
+                "message": "Content is required for Level 3 question generation."
+            })
 
         # Generate question using OpenAI only
         if not OPENAI_API_KEY:
@@ -493,19 +446,12 @@ def lambda_handler(event, context):
                 "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
             })
 
-        if not content:
-            logger.error("No content provided for question generation")
-            return create_response(400, {
-                "error": "InvalidRequest",
-                "message": "Content is required for Level 3 question generation."
-            })
-
-        logger.info(f"Using content for OpenAI question generation: {len(content)} characters")
+        logger.info(f"Using combined content for OpenAI question generation: {len(combined_content)} characters")
         logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
 
         try:
             result = generate_question_with_openai(
-                content, content_source, difficulty_level, question_type,
+                combined_content, content_source, difficulty_level, question_type,
                 industry_focus, include_real_world, multi_step
             )
             logger.info("Generated question successfully with OpenAI")

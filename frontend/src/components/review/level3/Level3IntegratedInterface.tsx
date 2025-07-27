@@ -444,7 +444,7 @@ export function Level3IntegratedInterface({
             {/* Show initial full difficulty selection if no difficulty selected AND no current question */}
             {(!selectedDifficulty && !currentQuestion) ? (
               <div className="bg-white rounded-3xl h-full overflow-hidden flex flex-col">
-                <div className="flex-1 p-4">
+                <div className="flex-1 p-4 overflow-y-auto">
                   {renderDifficultySelection(false)}
                   
                   {/* Bottom Info - moved inside main content */}
@@ -472,7 +472,9 @@ export function Level3IntegratedInterface({
                 {/* Left: Compact Difficulty Selection - Hide when loading */}
                 {(!isLoading || isSubmitting) && (!isSwappingQuestion || isSubmitting) && (
                   <div className="lg:col-span-1 h-full">
-                    {renderDifficultySelection(true)}
+                    <div className="h-full overflow-y-auto">
+                      {renderDifficultySelection(true)}
+                    </div>
                   </div>
                 )}
 
@@ -497,18 +499,20 @@ export function Level3IntegratedInterface({
                         </div>
                       </div>
                     ) : currentQuestion ? (
-                      <div className="flex-1 p-4">
-                        <SimplifiedLevel3Display
-                          question={currentQuestion}
-                          userAnswer={userAnswer}
-                          onAnswerChange={onAnswerChange}
-                          onSubmit={onSubmitAnswer}
-                          onSwapQuestion={onSwapQuestion}
-                          isSubmitting={isSubmitting}
-                          hasAnswered={hasAnswered}
-                          isSwappingQuestion={isSwappingQuestion}
-                          questionSwapCount={questionSwapCount}
-                        />
+                      <div className="flex-1 overflow-y-auto">
+                        <div className="p-4">
+                          <SimplifiedLevel3Display
+                            question={currentQuestion}
+                            userAnswer={userAnswer}
+                            onAnswerChange={onAnswerChange}
+                            onSubmit={onSubmitAnswer}
+                            onSwapQuestion={onSwapQuestion}
+                            isSubmitting={isSubmitting}
+                            hasAnswered={hasAnswered}
+                            isSwappingQuestion={isSwappingQuestion}
+                            questionSwapCount={questionSwapCount}
+                          />
+                        </div>
                       </div>
                     ) : (
                       <div className="flex-1 flex items-center justify-center">

@@ -176,30 +176,31 @@ namespace ReviewSystemFunction.Services.Unified
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Attempting to retrieve RAG context for atom: {atomId} from note: {noteId}");
                 var ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
 
-                // Step 2: Determine what content to send to Level3QuestionGenerationFunction
-                string contentToSend;
+                // Step 2: Determine content source and prepare both atom content and RAG context
                 string contentSource;
+                string ragContextToSend = "";
 
                 if (!string.IsNullOrEmpty(ragContext.CombinedContext) &&
                     ragContext.RelevanceScore > 0.3 &&
                     !ragContext.Metadata.ContainsKey("fallback"))
                 {
-                    // RAG worked - send the enhanced context to Python Lambda
-                    contentToSend = ragContext.CombinedContext;
+                    // RAG worked - send both atom content and RAG context to Python Lambda
+                    ragContextToSend = ragContext.CombinedContext;
                     contentSource = "rag_context";
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using RAG context: {contentToSend.Length} chars, relevance: {ragContext.RelevanceScore:F2}");
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using both atom content ({atomContent.Length} chars) and RAG context ({ragContextToSend.Length} chars), relevance: {ragContext.RelevanceScore:F2}");
                 }
                 else
                 {
                     // RAG failed or note has no content - send atom content only to Python Lambda
-                    contentToSend = atomContent;
+                    ragContextToSend = "";
                     contentSource = "atom_only";
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] RAG unavailable, using atom content only: {contentToSend.Length} chars");
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] RAG unavailable, using atom content only: {atomContent.Length} chars");
                 }
 
-                // Step 3: Send the determined content to Level3QuestionGenerationFunction
+                // Step 3: Send both atom content and RAG context to Level3QuestionGenerationFunction
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
-                    contentToSend, // Either RAG context or atom content
+                    atomContent, // Always send atom content
+                    ragContextToSend, // Send RAG context if available
                     contentSource,
                     questionType,
                     difficultyLevel,
@@ -225,7 +226,8 @@ namespace ReviewSystemFunction.Services.Unified
         /// Call Level 3 question generation Python Lambda function
         /// </summary>
         private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
-            string content,
+            string atomContent,
+            string ragContext,
             string contentSource,
             string questionType,
             string difficultyLevel,
@@ -237,15 +239,16 @@ namespace ReviewSystemFunction.Services.Unified
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
-            // Send content to Level3QuestionGenerationFunction (either RAG context or atom content)
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: {content.Length} chars");
+            // Send both atom content and RAG context to Level3QuestionGenerationFunction
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: atom content {atomContent.Length} chars, RAG context {ragContext.Length} chars");
 
             // Prepare request data for Python Lambda function (using camelCase for consistency)
             var requestData = new
             {
-                // Primary content (either RAG context or atom content)
-                context = content,
-                contentSource = contentSource, // Indicates whether this is RAG context or atom content
+                // Separate atom content and RAG context
+                content = atomContent, // The atom content itself
+                context = ragContext, // RAG-retrieved context from the note
+                contentSource = contentSource, // Indicates whether RAG context is available
 
                 // Question generation parameters
                 questionType = questionType,
@@ -255,8 +258,10 @@ namespace ReviewSystemFunction.Services.Unified
                 multiStep = false,
 
                 // Backward compatibility - send content as multiple parameter names
-                atomContent = content,
-                atom_content = content,
+                atomContent = atomContent,
+                atom_content = atomContent,
+                ragContext = ragContext,
+                rag_context = ragContext,
                 difficulty_level = difficultyLevel,
                 question_type = questionType,
                 industry_focus = "auto",
