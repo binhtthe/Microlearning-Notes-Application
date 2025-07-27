@@ -39,6 +39,13 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
     setImagePreview(initialProfile.avatar || null);
   }, [initialProfile.avatar]);
 
+  // Luôn đồng bộ context avatar khi imagePreview thay đổi (kể cả lần đầu)
+  useEffect(() => {
+    if (imagePreview) {
+      setAvatar(imagePreview);
+    }
+  }, [imagePreview, setAvatar]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
