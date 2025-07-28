@@ -252,8 +252,10 @@ class AgentOrchestrator:
         """
         print("🔍 ASK MODE: Searching internal database only")
         
-        from app.agent.user_context import set_current_user
+        from app.agent.user_context import set_current_user, get_current_user_id
         set_current_user(user_id, "ask")
+        debug_user_id = get_current_user_id()
+        print(f"🔍 IMMEDIATE CHECK: Set user_id={user_id}, Got user_id={debug_user_id}")
         
         # Build context from frontend messages
         context_str = self._get_frontend_context_only(conversation_messages)
@@ -274,15 +276,14 @@ class AgentOrchestrator:
         try:
             response = ask_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "ask", detected_language)
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
+            
             
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Ask mode error: {e}")
             
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
             error_response = self._generate_ask_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
         
@@ -372,14 +373,13 @@ class AgentOrchestrator:
         try:
             response = research_model.invoke(final_messages)
             self._store_simple_memory(user_id, user_input, response.content, "research", detected_language)
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
+            
             
             return {"messages": [response]}
         except Exception as e:
             print(f"❌ Research mode error: {e}")
-            from app.agent.user_context import clear_current_user
-            clear_current_user()
+            
             error_response = self._generate_research_error_response(user_input, detected_language)
             return {"messages": [AIMessage(content=error_response)]}
 
@@ -390,15 +390,20 @@ class AgentOrchestrator:
             get_all_notes_tool, 
             notes_by_date_tool, 
             conversation_history_tool,
-            chitchat_tool
+            chitchat_tool,
+            get_all_atoms_tool,        # ✅ NEW: Add this
+            atoms_by_date_tool,
         )
         
         return [
             search_tool,           # Search in user's notes
             get_all_notes_tool,    # Get all user notes
             notes_by_date_tool,    # Get notes by date
+            get_all_atoms_tool,        # ✅ NEW: Get all user atoms
+            atoms_by_date_tool,    # ✅ NEW: Get atoms by date
             conversation_history_tool,  # Previous conversations
-            chitchat_tool          # Basic chat
+            chitchat_tool         # Basic chat
+            
         ]
 
     def _get_research_tools(self):
@@ -929,6 +934,11 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             
             # Generate appropriate error message based on language
             error_message = "Xin lỗi, tôi gặp lỗi khi xử lý yêu cầu. Hãy thử lại nhé!" if detected_language == "vi" else "Sorry, I encountered an error processing your request. Please try again!"
+            try:
+                from app.agent.user_context import clear_current_user
+                clear_current_user()
+            except:
+                pass
             
             return {
                 "user_input": user_input,

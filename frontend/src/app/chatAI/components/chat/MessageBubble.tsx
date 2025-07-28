@@ -1,11 +1,9 @@
-// components/chat/MessageBubble.tsx - REDESIGNED VERSION
+// components/chat/MessageBubble.tsx - FINAL FIXED VERSION
 
 import React from "react";
 import { Bot, User, Brain, Sparkles } from "lucide-react";
 import { ChatMessage, SmartSuggestion } from "../../types/chat.types";
-import { SmartSuggestions } from "./SmartSuggestions"; // ✅ NEW: Import component vừa tạo
-
-//import { formatTime } from "../../utils/helpers";
+import { SmartSuggestions } from "./SmartSuggestions";
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -13,6 +11,19 @@ interface MessageBubbleProps {
   isLoadingAction?: boolean;
   loadingAction?: string;
   loadingProgress?: string;
+}
+
+// Define a type for the parsed object structure
+interface ParsedMessageContent {
+  all_atoms_result?: string;
+  atoms_by_date_result?: string;
+  notes_by_date_result?: string;
+  research_result?: string;
+  response?: string;
+  formatted_notes?: string;
+  summary_result?: string;
+  examples_result?: string;
+  chitchat_result?: string;
 }
 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
@@ -24,17 +35,184 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 }) => {
   const isUser = message.role === "user";
 
-  // ✅ NEW: Extract smart suggestions from message
-  // Smart suggestions có thể đến từ memory_context hoặc trực tiếp từ message
+  // ✅ DEBUG: Check content type and log it
+  console.log("🔍 Message content type:", typeof message.content);
+  console.log("🔍 Message content:", message.content);
+
+  // ✅ ENHANCED: Handle both string and object content
+  const getDisplayContent = (): string => {
+    let content = message.content;
+    
+    // If content is an object, convert to string first
+    if (typeof content === 'object' && content !== null) {
+      content = JSON.stringify(content);
+    }
+    
+    // If content is not a string at this point, convert it
+    if (typeof content !== 'string') {
+      content = String(content);
+    }
+    
+    return formatMessageContent(content);
+  };
+
+  // ✅ ENHANCED: Format message content properly - handle both JSON and JS object
+  const formatMessageContent = (content: string): string => {
+    // Check if content contains object-like data
+    if (content.includes("'all_atoms_result'") || content.includes('"all_atoms_result"') || 
+        content.includes("'atoms_count'") || content.includes('"atoms_count"') ||
+        content.includes("'notes_by_date_result'") || content.includes('"notes_by_date_result"') ||
+        content.includes("'research_result'") || content.includes('"research_result"')) {
+      
+      try {
+        // Try parsing as JSON first
+        const parsed = JSON.parse(content) as ParsedMessageContent;
+        return extractFormattedResult(parsed);
+      } catch {
+        // If JSON parsing fails, try to handle JavaScript object notation
+        try {
+          // Replace single quotes with double quotes for JSON parsing
+          const jsonContent = content.replace(/'/g, '"');
+          const parsed = JSON.parse(jsonContent) as ParsedMessageContent;
+          return extractFormattedResult(parsed);
+        } catch {
+          // Manual extraction for JavaScript object notation
+          const patterns = [
+            /'all_atoms_result':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"all_atoms_result":\s*"([^"]*(?:\\.[^"]*)*)"/,
+            /'atoms_by_date_result':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"atoms_by_date_result":\s*"([^"]*(?:\\.[^']*)*)"/,
+            /'notes_by_date_result':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"notes_by_date_result":\s*"([^"]*(?:\\.[^']*)*)"/,
+            /'research_result':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"research_result":\s*"([^"]*(?:\\.[^']*)*)"/,
+            /'response':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"response":\s*"([^"]*(?:\\.[^']*)*)"/,
+            /'formatted_notes':\s*'([^']*(?:\\.[^']*)*)'/,
+            /"formatted_notes":\s*"([^"]*(?:\\.[^"]*)*)"/,
+          ];
+          
+          for (const pattern of patterns) {
+            const match = content.match(pattern);
+            if (match) {
+              return match[1]
+                .replace(/\\n/g, '\n')
+                .replace(/\\"/g, '"')
+                .replace(/\\'/g, "'");
+            }
+          }
+        }
+      }
+    }
+    
+    return content;
+  };
+
+  // Helper function to extract formatted result from parsed object
+  const extractFormattedResult = (parsed: ParsedMessageContent): string => {
+    return parsed.all_atoms_result || 
+           parsed.atoms_by_date_result || 
+           parsed.notes_by_date_result || 
+           parsed.research_result || 
+           parsed.response || 
+           parsed.formatted_notes ||
+           parsed.summary_result ||
+           parsed.examples_result ||
+           parsed.chitchat_result ||
+           JSON.stringify(parsed);
+  };
+
+  // ✅ ENHANCED: Apply markdown-like formatting
+  const renderFormattedContent = (): React.ReactElement => {
+    const formattedContent = getDisplayContent(); // ✅ Use new function
+    
+    // Split by lines and process each line
+    const lines = formattedContent.split('\n');
+    const elements: React.ReactElement[] = [];
+    
+    lines.forEach((line, index) => {
+      if (line.trim() === '') {
+        elements.push(<br key={index} />);
+        return;
+      }
+      
+      // Process different formatting patterns
+      if (line.includes('**') && line.includes('**')) {
+        // Bold text: **text**
+        const parts = line.split(/(\*\*.*?\*\*)/g);
+        const processedLine = parts.map((part, partIndex) => {
+          if (part.startsWith('**') && part.endsWith('**')) {
+            return (
+              <strong key={partIndex} className="font-semibold text-slate-800">
+                {part.slice(2, -2)}
+              </strong>
+            );
+          }
+          return <span key={partIndex}>{part}</span>;
+        });
+        elements.push(<div key={index} className="mb-1">{processedLine}</div>);
+      } else if (line.match(/^\d+\.\s\*\*/)) {
+        // Numbered list with bold: "1. **Title**"
+        const match = line.match(/^(\d+\.)\s\*\*(.*?)\*\*(.*)/);
+        if (match) {
+          elements.push(
+            <div key={index} className="mb-2 ml-4">
+              <span className="font-medium text-blue-600">{match[1]}</span>
+              <strong className="font-semibold text-slate-800 ml-2">{match[2]}</strong>
+              <span className="text-slate-600">{match[3]}</span>
+            </div>
+          );
+        } else {
+          elements.push(<div key={index} className="mb-1">{line}</div>);
+        }
+      } else if (line.trim().startsWith('📅') || line.trim().startsWith('📝') || line.trim().startsWith('🧩')) {
+        // Lines with emojis (metadata)
+        elements.push(
+          <div key={index} className="text-sm text-slate-500 ml-6 mb-1">
+            {line.trim()}
+          </div>
+        );
+      } else if (line.trim().startsWith('-')) {
+        // Bullet points
+        elements.push(
+          <div key={index} className="ml-4 text-slate-700 mb-1">
+            <span className="text-blue-500 mr-2">•</span>
+            {line.substring(line.indexOf('-') + 1).trim()}
+          </div>
+        );
+      } else if (line.includes('📊 Summary:') || line.includes('**Summary:**')) {
+        // Summary section
+        elements.push(
+          <div key={index} className="mt-4 p-3 bg-blue-50 rounded-lg border-l-4 border-blue-400">
+            <div className="font-semibold text-blue-800 mb-2">
+              {line.replace(/\*\*/g, '').replace('📊 ', '')}
+            </div>
+          </div>
+        );
+      } else if (line.match(/^\d+\./)) {
+        // Regular numbered list
+        elements.push(
+          <div key={index} className="ml-4 mb-1 text-slate-700">
+            {line}
+          </div>
+        );
+      } else {
+        // Regular text
+        elements.push(<div key={index} className="mb-1">{line}</div>);
+      }
+    });
+    
+    return <div className="space-y-1">{elements}</div>;
+  };
+
+  // ✅ Extract smart suggestions from message
   const smartSuggestions =
     message.smart_suggestions ||
     message.memory_context?.smart_suggestions ||
     [];
 
-  // ✅ NEW: Extract follow-up suggestions from action results
   const followUpSuggestions = [];
   if (message.content && typeof message.content === "string") {
-    // Check if this is an action result message that might have hidden follow-ups
     const actionKeywords = [
       "Note Created Successfully",
       "Atoms Extracted",
@@ -49,11 +227,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     }
   }
 
-  // ✅ ENHANCED: Combine all suggestions
   const allSuggestions = [...smartSuggestions, ...followUpSuggestions];
-
-  const hasSmartSuggestions =
-    !isUser && allSuggestions.length > 0 && onSmartSuggestionClick;
+  const hasSmartSuggestions = !isUser && allSuggestions.length > 0 && onSmartSuggestionClick;
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-6`}>
@@ -81,7 +256,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               </div>
             )}
 
-          {/* ✅ NEW: Smart suggestions indicator */}
+          {/* Smart suggestions indicator */}
           {hasSmartSuggestions && (
             <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white shadow-sm flex items-center justify-center">
               <span className="text-white text-xs">💡</span>
@@ -111,11 +286,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             {/* Main content */}
             <div className="px-6 py-4">
               <div
-                className={`whitespace-pre-wrap text-base leading-relaxed ${
+                className={`text-base leading-relaxed ${
                   isUser ? "text-gray-900" : "text-slate-800"
                 }`}
               >
-                {message.content}
+                {/* ✅ FIXED: Use formatted content rendering */}
+                {isUser ? (
+                  <div className="whitespace-pre-wrap">{message.content}</div>
+                ) : (
+                  renderFormattedContent()
+                )}
               </div>
 
               {/* Memory Context Indicator */}
@@ -148,7 +328,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             </div>
           </div>
 
-          {/* ✅ ENHANCED: Smart Suggestions Component with follow-ups */}
+          {/* Smart Suggestions Component */}
           {hasSmartSuggestions && (
             <SmartSuggestions
               suggestions={allSuggestions}

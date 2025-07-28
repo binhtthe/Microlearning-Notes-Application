@@ -1165,6 +1165,256 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
     return messages.get(key, {}).get(language, messages.get(key, {}).get("en", f"Missing translation: {key}"))
 
 
+@tool
+def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
+    """
+    🧩 Get ALL atoms from user's database
+    Use when user asks for "all atoms", "tất cả atoms", "show all my atoms", "list all atoms"
+    """
+    
+    from app.agent.user_context import get_current_user_id
+    actual_user_id = get_current_user_id()
+    
+    print(f"🧩 Getting ALL atoms for user: {actual_user_id}")
+    print(f"🔍 [DEBUG] Tool param user_id: {user_id}")
+    print(f"🔍 [DEBUG] Global context user_id: {actual_user_id}")
+    
+    try:
+        from app.service_initializer import atom_service
+        
+        # Get ALL atoms without filtering
+        all_atoms = atom_service.get_user_atoms(actual_user_id)
+        print(f"🧩 [DEBUG] Retrieved {len(all_atoms)} atoms from service")
+        
+        if not all_atoms:
+            return {
+                "all_atoms_result": "🧩 You don't have any atoms yet. Create your first atoms by extracting knowledge from notes!",
+                "atoms_count": 0,
+                "found_atoms": False
+            }
+        
+        print(f"✅ Found {len(all_atoms)} total atoms")
+        
+        # Format all atoms
+        response_parts = [f"🧩 **All Your Atoms ({len(all_atoms)} total):**\n"]
+        
+        # Group by type if available
+        atoms_by_type = {}
+        for atom in all_atoms:
+            atom_type = atom.get("Type", atom.get("type", "concept"))
+            if atom_type not in atoms_by_type:
+                atoms_by_type[atom_type] = []
+            atoms_by_type[atom_type].append(atom)
+        
+        for atom_type, atoms in atoms_by_type.items():
+            response_parts.append(f"**{atom_type.title()} ({len(atoms)}):**")
+            
+            for i, atom in enumerate(atoms[:5], 1):  # Show first 5 per type
+                title = atom.get("Title", atom.get("title", f"Atom {i}"))
+                content = atom.get("Content", atom.get("content", ""))
+                created_at = atom.get("CreatedAt", atom.get("createdAt", "Unknown date"))
+                
+                # Content preview
+                content_preview = content[:100] + "..." if len(content) > 100 else content
+                
+                atom_info = f"   {i}. **{title}**\n"
+                atom_info += f"      📝 {content_preview}\n"
+                atom_info += f"      📅 {created_at[:10] if created_at != 'Unknown date' else created_at}\n"
+                
+                response_parts.append(atom_info)
+            
+            if len(atoms) > 5:
+                response_parts.append(f"   ... and {len(atoms) - 5} more {atom_type} atoms\n")
+        
+        # Add summary
+        response_parts.append(f"\n**📊 Summary:**")
+        response_parts.append(f"- Total Atoms: {len(all_atoms)}")
+        response_parts.append(f"- Types: {', '.join(atoms_by_type.keys())}")
+        response_parts.append(f"- Ready for knowledge connections!")
+        
+        final_response = "\n".join(response_parts)
+        
+        return {
+            "all_atoms_result": final_response,
+            "atoms_count": len(all_atoms),
+            "found_atoms": True,
+            "atoms_by_type": {k: len(v) for k, v in atoms_by_type.items()},
+            "total_atoms": len(all_atoms)
+        }
+        
+    except Exception as e:
+        print(f"❌ Error getting all atoms: {e}")
+        return {
+            "all_atoms_result": f"Sorry, I couldn't retrieve your atoms. Error: {str(e)}",
+            "atoms_count": 0,
+            "found_atoms": False
+        }
+
+@tool
+def atoms_by_date_tool(user_input: str, user_id: str = "default") -> dict:
+    """
+    🧩 Find atoms created on specific dates
+    Use when user asks about atoms by date/time: "atoms yesterday", "hôm qua tôi tạo atoms gì", "atoms from last week"
+    """
+    print(f"🧩 [DEBUG] atoms_by_date_tool called with: '{user_input}'")
+    
+    try:
+        from app.service_initializer import atom_service
+        from app.agent.user_context import get_current_user_id
+        from datetime import datetime, timedelta
+        
+        actual_user_id = get_current_user_id()
+        
+        # ✅ Timeframe detection (same logic as notes_by_date_tool)
+        user_input_lower = user_input.lower().strip()
+        now = datetime.now()
+        
+        print(f"🔍 [DEBUG] Analyzing atoms query: '{user_input_lower}'")
+        
+        # Simple timeframe detection
+        if "yesterday" in user_input_lower or "hôm qua" in user_input_lower:
+            yesterday = now - timedelta(days=1)
+            start_date = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999)
+            timeframe = "yesterday"
+            print(f"🧩 [DEBUG] Detected: YESTERDAY for atoms")
+            
+        elif "today" in user_input_lower or "hôm nay" in user_input_lower:
+            start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            end_date = now
+            timeframe = "today"
+            print(f"🧩 [DEBUG] Detected: TODAY for atoms")
+            
+        elif any(word in user_input_lower for word in ["last week", "tuần trước", "week"]):
+            start_date = now - timedelta(days=7)
+            end_date = now
+            timeframe = "last_week"
+            print(f"🧩 [DEBUG] Detected: LAST WEEK for atoms")
+            
+        else:
+            # Default to recent
+            start_date = now - timedelta(days=7)
+            end_date = now
+            timeframe = "recent"
+            print(f"🧩 [DEBUG] Default: RECENT for atoms")
+        
+        print(f"🗓️ [DEBUG] Atoms date range: {start_date.date()} to {end_date.date()}")
+        
+        # Get all user atoms
+        all_atoms = atom_service.get_user_atoms(actual_user_id)
+        print(f"🧩 [DEBUG] Retrieved {len(all_atoms)} total atoms")
+        
+        if not all_atoms:
+            return {
+                "atoms_by_date_result": "You don't have any atoms yet.",
+                "timeframe": timeframe,
+                "found_atoms": False,
+                "atoms_count": 0
+            }
+        
+        # Filter atoms by date
+        filtered_atoms = []
+        for atom in all_atoms:
+            try:
+                # Try to get creation date
+                atom_date = None
+                for field in ["CreatedAt", "createdAt"]:
+                    if field in atom and atom[field]:
+                        try:
+                            date_str = str(atom[field])
+                            if date_str.endswith('Z'):
+                                date_str = date_str[:-1] + '+00:00'
+                            atom_date = datetime.fromisoformat(date_str)
+                            if atom_date.tzinfo:
+                                atom_date = atom_date.replace(tzinfo=None)
+                            break
+                        except:
+                            continue
+                
+                if atom_date and start_date <= atom_date <= end_date:
+                    filtered_atoms.append({
+                        "title": atom.get("Title", atom.get("title", "Untitled Atom")),
+                        "content": atom.get("Content", atom.get("content", "")),
+                        "created_date": atom_date,
+                        "atom_id": atom.get("AtomId", atom.get("atomId", "")),
+                        "type": atom.get("Type", atom.get("type", "concept"))
+                    })
+                    print(f"✅ [DEBUG] Added atom: {atom.get('Title', 'No title')[:30]}...")
+                        
+            except Exception as e:
+                print(f"❌ [DEBUG] Error processing atom: {e}")
+                continue
+        
+        # Sort by date (newest first)
+        filtered_atoms.sort(key=lambda x: x["created_date"], reverse=True)
+        print(f"📊 [DEBUG] Filtered atoms: {len(filtered_atoms)}")
+        
+        if not filtered_atoms:
+            timeframe_msg = {
+                "today": "No atoms created today.",
+                "yesterday": "No atoms created yesterday.", 
+                "last_week": "No atoms from last week.",
+                "recent": "No recent atoms found."
+            }
+            return {
+                "atoms_by_date_result": timeframe_msg.get(timeframe, "No atoms found for this timeframe."),
+                "timeframe": timeframe,
+                "found_atoms": False,
+                "atoms_count": 0
+            }
+        
+        # Format response
+        timeframe_display = {
+            "today": "Today",
+            "yesterday": "Yesterday", 
+            "last_week": "Last Week",
+            "recent": "Recent"
+        }
+        
+        display_name = timeframe_display.get(timeframe, timeframe.title())
+        
+        # Simple format
+        response_parts = [f"🧩 **Atoms Created {display_name}:**\n"]
+        
+        for i, atom_info in enumerate(filtered_atoms[:10], 1):  # Limit to 10
+            title = atom_info["title"]
+            content = atom_info["content"]
+            created_date = atom_info["created_date"].strftime("%Y-%m-%d %H:%M")
+            atom_type = atom_info["type"]
+            
+            # Content preview
+            content_preview = content[:150] + "..." if len(content) > 150 else content
+            
+            response_parts.append(f"**{i}. {title}** ({atom_type})")
+            response_parts.append(f"   📅 {created_date}")
+            response_parts.append(f"   📝 {content_preview}")
+            response_parts.append("")  # Empty line
+        
+        if len(filtered_atoms) > 10:
+            response_parts.append(f"... and {len(filtered_atoms) - 10} more atoms")
+        
+        # Simple summary
+        response_parts.append(f"\n**Total:** {len(filtered_atoms)} atoms found")
+        
+        final_response = "\n".join(response_parts)
+        
+        return {
+            "atoms_by_date_result": final_response,
+            "timeframe": timeframe,
+            "found_atoms": True,
+            "atoms_count": len(filtered_atoms)
+        }
+        
+    except Exception as e:
+        print(f"❌ [DEBUG] Atoms by date error: {e}")
+        return {
+            "atoms_by_date_result": f"Sorry, couldn't search for atoms. Error: {str(e)}",
+            "timeframe": timeframe if 'timeframe' in locals() else "unknown",
+            "found_atoms": False,
+            "error": str(e)
+        }
+
+
 # ✅ UPDATED: Include ALL tools including Atom Learning Tools
 ALL_TOOLS = [
     research_tool,
@@ -1180,4 +1430,6 @@ ALL_TOOLS = [
     create_note_action_tool,      # ✅ NEW
     extract_atoms_action_tool,    # ✅ NEW
     show_details_action_tool,
+    get_all_atoms_tool,        # ✅ NEW: Add this
+    atoms_by_date_tool,
 ]
