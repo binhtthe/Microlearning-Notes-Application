@@ -5,22 +5,29 @@ using System.Text.Json.Serialization;
 namespace Common.Models
 {
     /// <summary>
-    /// Model for storing generated questions in DynamoDB
-    /// Links questions to sessions and atoms for proper tracking and validation
+    /// Enhanced model for storing multiple generated questions per atom/level in DynamoDB
+    /// Supports Level 1 multiple attempts and Level 3 difficulty swaps
     /// </summary>
     public class UnifiedSessionQuestion
     {
         /// <summary>
-        /// Primary key: SessionId#AtomId#Level (e.g., "session123#atom456#1")
+        /// Sort key: SessionId#AtomId#Level#QuestionId (e.g., "session123#atom456#1#q789")
+        /// Allows multiple questions per atom per level
         /// </summary>
         [JsonPropertyName("questionKey")]
         public string QuestionKey { get; set; }
 
         /// <summary>
-        /// Session ID this question belongs to
+        /// Session ID this question belongs to (Hash Key)
         /// </summary>
         [JsonPropertyName("sessionId")]
         public string SessionId { get; set; }
+
+        /// <summary>
+        /// Unique identifier for this specific question
+        /// </summary>
+        [JsonPropertyName("questionId")]
+        public string QuestionId { get; set; }
 
         /// <summary>
         /// Atom ID this question is for
@@ -35,16 +42,28 @@ namespace Common.Models
         public int Level { get; set; }
 
         /// <summary>
-        /// Unique question identifier
+        /// Composite key for backward compatibility: AtomId#Level
         /// </summary>
-        [JsonPropertyName("questionId")]
-        public string QuestionId { get; set; }
+        [JsonPropertyName("atomId_Level")]
+        public string AtomId_Level { get; set; }
 
         /// <summary>
-        /// Type of question (multiple_choice, true_false, etc.)
+        /// Type of question (multiple_choice, fill_in_blank, flashcard, expression, application)
         /// </summary>
         [JsonPropertyName("questionType")]
         public string QuestionType { get; set; }
+
+        /// <summary>
+        /// Order of generation for this atom/level (1st, 2nd, 3rd question)
+        /// </summary>
+        [JsonPropertyName("questionSequence")]
+        public int QuestionSequence { get; set; }
+
+        /// <summary>
+        /// Reason for question generation (initial, retry, difficulty_swap, question_type_change)
+        /// </summary>
+        [JsonPropertyName("generationReason")]
+        public string GenerationReason { get; set; }
 
         /// <summary>
         /// The actual question text/content
@@ -99,6 +118,18 @@ namespace Common.Models
         /// </summary>
         [JsonPropertyName("answeredAt")]
         public DateTime? AnsweredAt { get; set; }
+
+        /// <summary>
+        /// Whether this is the currently active question for this atom/level
+        /// </summary>
+        [JsonPropertyName("isActive")]
+        public bool IsActive { get; set; }
+
+        /// <summary>
+        /// List of AttemptIds that used this question
+        /// </summary>
+        [JsonPropertyName("usedInAttempts")]
+        public List<string> UsedInAttempts { get; set; } = new List<string>();
 
         /// <summary>
         /// User's submitted answer (if answered)

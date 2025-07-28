@@ -3,6 +3,7 @@ using Amazon.DynamoDBv2.Model;
 using Common.Models;
 using Common.Repositories;
 using NoteManagementFunction.Handlers;
+using Common.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +20,7 @@ namespace NoteManagementFunction.Services
         private readonly string _unifiedReviewSessionsTableName;
         private readonly string _unifiedSessionQuestionsTableName;
         private readonly string _notesTableName;
+        private readonly EnhancedQuestionStorageService _enhancedQuestionStorage;
 
         public NoteStatisticsService(IAmazonDynamoDB dynamoDbClient, IAtomRepository atomRepository = null)
         {
@@ -28,6 +30,9 @@ namespace NoteManagementFunction.Services
             _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE_NAME") ?? "UnifiedSessionQuestions";
             _notesTableName = Environment.GetEnvironmentVariable("NOTES_TABLE_NAME") ?? "Notes";
+
+            // Initialize enhanced question storage service
+            _enhancedQuestionStorage = new EnhancedQuestionStorageService(_dynamoDbClient, _unifiedSessionQuestionsTableName);
         }
 
         public async Task<NoteStatisticsResponse> GetNoteStatisticsAsync(string noteId)
@@ -1159,9 +1164,10 @@ namespace NoteManagementFunction.Services
             try
             {
                 // Method 1: If we have a specific QuestionId, try to find by QuestionId first (most accurate)
+                // This is the primary method for the enhanced multiple questions system
                 if (!string.IsNullOrEmpty(questionId))
                 {
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Trying to find by QuestionId: {questionId}");
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Using enhanced storage - finding by QuestionId: {questionId}");
 
                     var scanRequest = new ScanRequest
                     {
@@ -1175,11 +1181,17 @@ namespace NoteManagementFunction.Services
                     };
 
                     var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 1 (QuestionId) returned {response.Items.Count} questions");
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Enhanced Method 1 (QuestionId) returned {response.Items.Count} questions");
 
                     if (response.Items.Count > 0)
                     {
-                        return ExtractQuestionData(response.Items[0], atomId, level);
+                        var questionData = ExtractQuestionData(response.Items[0], atomId, level);
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Successfully found question using QuestionId - Type: {response.Items[0].GetValueOrDefault("QuestionType")?.S}, Sequence: {response.Items[0].GetValueOrDefault("QuestionSequence")?.N}");
+                        return questionData;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found with QuestionId {questionId}, falling back to legacy methods");
                     }
                 }
 
