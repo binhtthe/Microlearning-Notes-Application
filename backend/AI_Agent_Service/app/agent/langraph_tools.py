@@ -1165,10 +1165,12 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
     return messages.get(key, {}).get(language, messages.get(key, {}).get("en", f"Missing translation: {key}"))
 
 
+# app/agent/langraph_tools.py - FIXED: get_all_atoms_tool formatting
+
 @tool
 def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    🧩 Get ALL atoms from user's database
+    🧩 Get ALL atoms from user's database - FIXED FORMATTING
     Use when user asks for "all atoms", "tất cả atoms", "show all my atoms", "list all atoms"
     """
     
@@ -1195,50 +1197,13 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
         
         print(f"✅ Found {len(all_atoms)} total atoms")
         
-        # Format all atoms
-        response_parts = [f"🧩 **All Your Atoms ({len(all_atoms)} total):**\n"]
-        
-        # Group by type if available
-        atoms_by_type = {}
-        for atom in all_atoms:
-            atom_type = atom.get("Type", atom.get("type", "concept"))
-            if atom_type not in atoms_by_type:
-                atoms_by_type[atom_type] = []
-            atoms_by_type[atom_type].append(atom)
-        
-        for atom_type, atoms in atoms_by_type.items():
-            response_parts.append(f"**{atom_type.title()} ({len(atoms)}):**")
-            
-            for i, atom in enumerate(atoms[:5], 1):  # Show first 5 per type
-                title = atom.get("Title", atom.get("title", f"Atom {i}"))
-                content = atom.get("Content", atom.get("content", ""))
-                created_at = atom.get("CreatedAt", atom.get("createdAt", "Unknown date"))
-                
-                # Content preview
-                content_preview = content[:100] + "..." if len(content) > 100 else content
-                
-                atom_info = f"   {i}. **{title}**\n"
-                atom_info += f"      📝 {content_preview}\n"
-                atom_info += f"      📅 {created_at[:10] if created_at != 'Unknown date' else created_at}\n"
-                
-                response_parts.append(atom_info)
-            
-            if len(atoms) > 5:
-                response_parts.append(f"   ... and {len(atoms) - 5} more {atom_type} atoms\n")
-        
-        # Add summary
-        response_parts.append(f"\n**📊 Summary:**")
-        response_parts.append(f"- Total Atoms: {len(all_atoms)}")
-        response_parts.append(f"- Types: {', '.join(atoms_by_type.keys())}")
-        response_parts.append(f"- Ready for knowledge connections!")
-        
-        final_response = "\n".join(response_parts)
+        # ✅ FIXED: Proper formatting instead of raw JSON
+        formatted_response = _format_atoms_display(all_atoms)
         
         return {
-            "all_atoms_result": final_response,
+            "all_atoms_result": formatted_response,
             "atoms_count": len(all_atoms),
             "found_atoms": True,
-            "atoms_by_type": {k: len(v) for k, v in atoms_by_type.items()},
             "total_atoms": len(all_atoms)
         }
         
@@ -1249,6 +1214,75 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
             "atoms_count": 0,
             "found_atoms": False
         }
+
+def _format_atoms_display(atoms_list) -> str:
+    """
+    ✅ NEW: Properly format atoms for display
+    """
+    try:
+        if not atoms_list:
+            return "🧩 No atoms found."
+        
+        # Header
+        response_parts = [f"🧩 **All Your Atoms ({len(atoms_list)} total):**\n"]
+        
+        # Group atoms by type if available
+        atoms_by_type = {}
+        for atom in atoms_list:
+            atom_type = atom.get("Type", atom.get("type", "concept"))
+            if atom_type not in atoms_by_type:
+                atoms_by_type[atom_type] = []
+            atoms_by_type[atom_type].append(atom)
+        
+        # Display atoms by type with proper formatting
+        type_icons = {
+            "concept": "💡",
+            "definition": "📚", 
+            "example": "📝",
+            "relationship": "🔗",
+            "fact": "⚡",
+            "process": "🔄",
+            "principle": "🎯"
+        }
+        
+        for atom_type, atoms in atoms_by_type.items():
+            icon = type_icons.get(atom_type, "🧩")
+            response_parts.append(f"**{icon} {atom_type.title()} ({len(atoms)}):**")
+            response_parts.append("")
+            
+            for i, atom in enumerate(atoms[:5], 1):  # Show first 5 per type
+                title = atom.get("Title", atom.get("title", f"Atom {i}"))
+                content = atom.get("Content", atom.get("content", ""))
+                created_at = atom.get("CreatedAt", atom.get("createdAt", "Unknown date"))
+                atom_id = atom.get("AtomId", atom.get("atomId", ""))[:8]
+                
+                # Content preview (first 150 chars)
+                content_preview = content[:150] + "..." if len(content) > 150 else content
+                
+                # Format creation date
+                date_str = created_at[:10] if created_at != "Unknown date" else created_at
+                
+                response_parts.append(f"**{i}. {title}**")
+                response_parts.append(f"   📝 {content_preview}")
+                response_parts.append(f"   📅 {date_str} • ID: {atom_id}")
+                response_parts.append("")
+            
+            if len(atoms) > 5:
+                response_parts.append(f"   ... and {len(atoms) - 5} more {atom_type} atoms")
+                response_parts.append("")
+        
+        # Add summary
+        response_parts.append("---")
+        response_parts.append(f"**📊 Summary:**")
+        response_parts.append(f"- Total Atoms: {len(atoms_list)}")
+        response_parts.append(f"- Types: {', '.join(atoms_by_type.keys())}")
+        response_parts.append(f"- Ready for knowledge connections!")
+        
+        return "\n".join(response_parts)
+        
+    except Exception as e:
+        print(f"❌ Error formatting atoms: {e}")
+        return f"🧩 **Atoms Found:** {len(atoms_list)}\n\nAtoms were found but could not be formatted properly. Raw count: {len(atoms_list)} atoms."
 
 @tool
 def atoms_by_date_tool(user_input: str, user_id: str = "default") -> dict:
