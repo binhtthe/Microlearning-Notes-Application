@@ -215,17 +215,23 @@ export default function MindmapModal({
       } else if (selectedNode.parentAtomId) {
         parentAtomId = selectedNode.parentAtomId;
       }
-      // Tính vị trí node con dựa trên số lượng node con hiện có
+      // Tính vị trí node con theo logic FeynmanAI: tầng hình tròn riêng biệt
       if (typeof selectedNode.positionX === 'number' && typeof selectedNode.positionY === 'number' && parentAtomId) {
         const siblings = atoms.filter(a => a.parentAtomId === parentAtomId);
         const siblingCount = siblings.length;
-        // Phân bố node con theo hình quạt (arc)
-        const angleStep = Math.PI / 6; // 30 độ
-        const baseAngle = Math.PI / 2 - (siblingCount / 2) * angleStep; // căn giữa
-        const angle = baseAngle + siblingCount * angleStep;
-        const offset = 120;
-        positionX = selectedNode.positionX + Math.cos(angle) * offset;
-        positionY = selectedNode.positionY + Math.sin(angle) * offset;
+        
+        // Logic FeynmanAI: mỗi tầng có vòng tròn riêng với khoảng cách 200px
+        const baseRadius = 200; // Khoảng cách giữa các tầng
+        const level = 1; // Node con luôn ở tầng 1 so với node cha
+        
+        // Tính góc cho node con trong sector của node cha
+        const angleStep = (2 * Math.PI) / Math.max(siblingCount + 1, 6); // Chia đều 360 độ
+        const angle = angleStep * siblingCount; // Góc của node mới
+        
+        // Tính vị trí dựa trên vị trí node cha
+        const radius = baseRadius * level;
+        positionX = selectedNode.positionX + Math.cos(angle) * radius;
+        positionY = selectedNode.positionY + Math.sin(angle) * radius;
       }
     }
 

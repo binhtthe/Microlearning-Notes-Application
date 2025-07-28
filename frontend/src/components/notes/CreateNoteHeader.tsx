@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, FileText } from "lucide-react";
+import { Menu, FileText, Map } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
 
@@ -159,7 +159,7 @@ export function CreateNoteHeader({
               }}
               disabled={!hasContent}
             >
-              <FileText className="w-4 h-4" />
+              <Map className="w-4 h-4" />
               <span>Generate Mindmap</span>
             </button>
 

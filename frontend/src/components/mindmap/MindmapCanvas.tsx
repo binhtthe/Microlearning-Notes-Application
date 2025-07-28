@@ -113,22 +113,27 @@ function MindmapCanvas({
     return root;
   }, [atoms]);
 
-  const radialLayoutRecursive = useCallback(
+  // Logic FeynmanAI: Tầng hình tròn riêng biệt với khoảng cách đều (chỉ cho non-root nodes)
+  const feynmanStyleLayout = useCallback(
     (
       node: Atom & { children?: Atom[] },
       centerX: number,
       centerY: number,
-      radius: number,
       level: number,
       angleStart: number,
       angleEnd: number,
       nodes: Node.Metadata[],
       edges: Edge.Metadata[]
     ) => {
+      // Cấu hình khoảng cách giữa các tầng như FeynmanAI
+      const baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
+      const radius = level * baseRadius; // Tầng 1 cách tâm 200px, tầng 2 cách 400px...
+      
       const angleMid = (angleStart + angleEnd) / 2;
       const x = centerX + radius * Math.cos(angleMid);
       const y = centerY + radius * Math.sin(angleMid);
 
+      // Ưu tiên vị trí từ backend nếu có, nếu không thì dùng vị trí tính toán
       const saved = savedPositionsRef.current[node.atomId];
       const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
       const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
@@ -199,12 +204,15 @@ function MindmapCanvas({
       });
 
       const children = node.children ?? [];
-      const anglePadding = 0.1;
+      
+      // Logic FeynmanAI: Chia đều góc cho node con trong sector của node cha
+      const anglePadding = 0.05; // Giảm padding để tạo khoảng cách nhỏ hơn
       const totalAngle = angleEnd - angleStart;
       const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
       const angleStep = adjustedAngle / Math.max(children.length, 1);
 
       children.forEach((child, index) => {
+        // Tính sector cho node con: chia đều góc của node cha
         const childAngleStart = angleStart + index * angleStep;
         const childAngleEnd = childAngleStart + angleStep;
 
@@ -223,11 +231,10 @@ function MindmapCanvas({
           },
         });
 
-        radialLayoutRecursive(
+        feynmanStyleLayout(
           child,
           centerX,
           centerY,
-          radius + 160,
           level + 1,
           childAngleStart,
           childAngleEnd,
@@ -244,10 +251,119 @@ function MindmapCanvas({
     (root: Atom & { children?: Atom[] }) => {
       const nodes: Node.Metadata[] = [];
       const edges: Edge.Metadata[] = [];
-      radialLayoutRecursive(root, 400, 300, 0, 0, 0, 2 * Math.PI, nodes, edges);
+      
+      // Logic FeynmanAI: Root node ở tâm, các tầng khác tỏa ra xung quanh
+      const centerX = 400;
+      const centerY = 300;
+      
+      // Xử lý root node đặc biệt: đặt ở tâm
+      if (root) {
+        const saved = savedPositionsRef.current[root.atomId];
+        const finalX = typeof saved?.x === 'number' ? saved.x : (typeof root.positionX === 'number' ? root.positionX : centerX);
+        const finalY = typeof saved?.y === 'number' ? saved.y : (typeof root.positionY === 'number' ? root.positionY : centerY);
+        
+        const fill = levelColors[0];
+        const minWidth = 100;
+        const maxWidth = 240;
+        const paddingX = 16;
+        const paddingY = 20;
+        
+        const approxWidth = root.title.length * 7.5 + paddingX;
+        const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
+        
+        const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
+        const wrapText = (text: string, maxChars: number): string => {
+          const words = text.split(' ');
+          const lines: string[] = [];
+          let currentLine = '';
+          for (const word of words) {
+            if ((currentLine + ' ' + word).trim().length <= maxChars) {
+              currentLine += (currentLine ? ' ' : '') + word;
+            } else {
+              lines.push(currentLine);
+              currentLine = word;
+            }
+          }
+          if (currentLine) lines.push(currentLine);
+          return lines.join('\n');
+        };
+        
+        const wrappedText = wrapText(root.title, charsPerLine);
+        const lineCount = wrappedText.split('\n').length;
+        const finalHeight = paddingY + lineCount * 18;
+        
+        nodes.push({
+          id: root.atomId,
+          x: finalX,
+          y: finalY,
+          shape: "rect",
+          label: wrappedText,
+          data: root,
+          size: { width: finalWidth, height: finalHeight },
+          attrs: {
+            body: {
+              fill,
+              stroke: root.atomId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
+              strokeWidth: 2,
+              rx: 12,
+              ry: 12,
+              filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
+            },
+            label: {
+              text: wrappedText,
+              fontSize: 13,
+              fontWeight: "bold",
+              fill: "#000",
+              textVerticalAnchor: "middle",
+              refX: "50%",
+              refY: "50%",
+              textAnchor: "middle",
+              lineHeight: 18,
+            },
+          },
+          interactable: true,
+        });
+        
+        // Xử lý children của root với logic FeynmanAI
+        const children = root.children ?? [];
+        if (children.length > 0) {
+          const angleStep = (2 * Math.PI) / children.length;
+          children.forEach((child, index) => {
+            const childAngleStart = index * angleStep;
+            const childAngleEnd = (index + 1) * angleStep;
+            
+            const edgeColor = levelColors[0];
+            edges.push({
+              source: root.atomId,
+              target: child.atomId,
+              connector: { name: "smooth" },
+              zIndex: 0,
+              attrs: {
+                line: {
+                  stroke: edgeColor,
+                  strokeWidth: 2,
+                  targetMarker: null,
+                },
+              },
+            });
+            
+            feynmanStyleLayout(
+              child,
+              centerX,
+              centerY,
+              1, // Level 1 cho children của root
+              childAngleStart,
+              childAngleEnd,
+              nodes,
+              edges
+            );
+          });
+        }
+      }
+      
       return { nodes, edges };
     },
-    [radialLayoutRecursive]
+    [feynmanStyleLayout, levelColors, selectedNodeId]
   );
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
@@ -333,7 +449,7 @@ function MindmapCanvas({
       container: containerRef.current,
       autoResize: true,
       panning: true,
-      mousewheel: { enabled: true, modifiers: ["ctrl", "meta"] },
+      mousewheel: { enabled: true },
       background: { color: theme === "dark" ? "#0e0e11" : "#f9f9f9" },
       connecting: { allowBlank: false },
       interacting: { nodeMovable: !readOnly },

@@ -125,48 +125,58 @@ namespace MindmapOrchestrationFunction.Handlers
 
                     ReplaceClusterTitles(root);
 
-                    // Hàm mới: bố trí node tỏa tròn, không đè lên nhau bằng chia sector góc
-                    void AssignRadialLayoutPositions(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY, double startAngle, double sweepAngle)
+                    // Logic mới: Bố trí theo tầng hình tròn riêng biệt như FeynmanAI
+                    void AssignFeynmanStyleLayout(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY, double startAngle, double sweepAngle)
                     {
                         if (node == null || node.AtomIds == null || node.AtomIds.Count == 0)
                             return;
 
-                        double baseRadius = 250;
-                        double radius = (level + 1) * baseRadius; // level=0 là root, đặt ở tâm
+                        // Cấu hình khoảng cách giữa các tầng
+                        double baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
+                        double radius = level * baseRadius; // Tầng 0 (root) ở tâm, tầng 1 cách tâm 200px, tầng 2 cách 400px...
+                        
                         int count = node.AtomIds.Count;
                         if (count == 0) return;
 
+                        // Tính góc cho mỗi node trong tầng này
                         double angleStep = count > 1 ? sweepAngle / count : 0;
-                        double angle = startAngle;
+                        double currentAngle = startAngle;
 
                         for (int i = 0; i < count; i++)
                         {
                             string atomId = node.AtomIds[i];
                             if (!atomMap.TryGetValue(atomId, out var atom)) continue;
 
-                            double angleRad = angle * Math.PI / 180;
+                            // Tính vị trí của node trong tầng hiện tại
+                            double angleRad = currentAngle * Math.PI / 180;
                             double nodeX = centerX + radius * Math.Cos(angleRad);
                             double nodeY = centerY + radius * Math.Sin(angleRad);
 
                             atom.PositionX = (int)Math.Round(nodeX);
                             atom.PositionY = (int)Math.Round(nodeY);
 
-                            // Đệ quy cho node con tương ứng (nếu có)
+                            // Xử lý node con: tạo sector riêng cho mỗi node con
                             if (node.Children != null && i < node.Children.Count)
                             {
-                                // Mỗi node con nhận 1 sector riêng biệt
-                                double childStartAngle = angle;
-                                double childSweepAngle = angleStep;
-                                AssignRadialLayoutPositions(node.Children[i], level + 1, nodeX, nodeY, childStartAngle - childSweepAngle/2, childSweepAngle);
+                                var childNode = node.Children[i];
+                                if (childNode?.AtomIds != null && childNode.AtomIds.Count > 0)
+                                {
+                                    // Tính sector cho node con: chia đều góc của node cha
+                                    double childSweepAngle = angleStep * 0.8; // Giữ lại 20% khoảng trống
+                                    double childStartAngle = currentAngle - (angleStep / 2) + (childSweepAngle / 2);
+                                    
+                                    // Đệ quy với tầng tiếp theo, sử dụng vị trí của node cha làm tâm
+                                    AssignFeynmanStyleLayout(childNode, level + 1, nodeX, nodeY, childStartAngle, childSweepAngle);
+                                }
                             }
 
-                            angle += angleStep;
+                            currentAngle += angleStep;
                         }
                     }
 
-                    // Gọi hàm với root ở tâm (0,0), full 360 độ
-                    AssignRadialLayoutPositions(root, 0, 0, 0, 0, 360.0);
-                    _logger.LogInformation("✅ Assigned radial positions to atoms.");
+                    // Đặt root node ở trung tâm canvas (ví dụ 400, 300)
+                    AssignFeynmanStyleLayout(root, 0, 400, 300, 0, 360.0);
+                    _logger.LogInformation("✅ Assigned Feynman-style radial positions to atoms.");
 
                     var createdAtomIds = new HashSet<string>();
                     await _mindmapService.SaveAtomsFromMindmapAsync(root, payload.NoteId, payload.UserId, atomMap, createdAtomIds);

@@ -297,14 +297,17 @@ namespace AtomManagementFunction.Services
             // Calculate initial NextReviewDate using SuperMemo algorithm for new atoms
             var initialReviewDate = await CalculateInitialReviewDateAsync(atomId, request.DifficultyScore ?? 3.0m);
 
+            // Tính toán vị trí thông minh nếu không được cung cấp
+            var (finalPositionX, finalPositionY) = await CalculateSmartPositionAsync(request);
+
             var atom = new Atom
             {
                 AtomId = atomId,
                 UserId = request.UserId,
                 NoteId = request.NoteId,
                 ParentAtomId = request.ParentAtomId,
-                PositionX = request.PositionX,
-                PositionY = request.PositionY,
+                PositionX = finalPositionX,
+                PositionY = finalPositionY,
                 Title = request.Title ?? string.Empty,
                 Content = request.Content,
                 Type = request.Type ?? "concept",
@@ -1323,6 +1326,56 @@ namespace AtomManagementFunction.Services
             }
 
             return errors.Count == 0;
+        }
+
+        /// <summary>
+        /// Tính toán vị trí thông minh cho atom mới theo logic FeynmanAI
+        /// </summary>
+        private async Task<(float positionX, float positionY)> CalculateSmartPositionAsync(CreateAtomRequest request)
+        {
+            // Nếu đã có vị trí được cung cấp, sử dụng luôn
+            if (request.PositionX.HasValue && request.PositionY.HasValue)
+            {
+                return (request.PositionX.Value, request.PositionY.Value);
+            }
+
+            // Nếu là root node (không có parent), đặt ở tâm
+            if (string.IsNullOrEmpty(request.ParentAtomId))
+            {
+                return (0, 0);
+            }
+
+            // Lấy thông tin node cha
+            var parentAtom = await _atomRepository.GetByIdAsync(request.ParentAtomId);
+            if (parentAtom == null)
+            {
+                // Fallback: đặt cách node cha 200px
+                return (200, 200);
+            }
+
+            // Lấy tất cả atoms của note để tìm siblings
+            var allAtoms = await _atomRepository.GetByNoteIdAsync(request.NoteId);
+            var siblings = allAtoms?.Where(a => a.ParentAtomId == request.ParentAtomId).ToList() ?? new List<Atom>();
+            var siblingCount = siblings.Count;
+
+            // Logic FeynmanAI: mỗi tầng có vòng tròn riêng với khoảng cách 200px
+            const double baseRadius = 200.0;
+            const int level = 1; // Node con luôn ở tầng 1 so với node cha
+
+            // Tính góc cho node con trong sector của node cha
+            double angleStep = (2 * Math.PI) / Math.Max(siblingCount + 1, 6); // Chia đều 360 độ
+            double angle = angleStep * siblingCount; // Góc của node mới
+
+            // Tính vị trí dựa trên vị trí node cha
+            double radius = baseRadius * level;
+            double parentX = parentAtom.PositionX ?? 0.0; // Handle nullable double
+            double parentY = parentAtom.PositionY ?? 0.0; // Handle nullable double
+            double positionX = parentX + Math.Cos(angle) * radius;
+            double positionY = parentY + Math.Sin(angle) * radius;
+
+            Console.WriteLine($"Smart position calculation: Parent({parentAtom.PositionX}, {parentAtom.PositionY}) -> Child({positionX}, {positionY}) with {siblingCount} siblings");
+
+            return ((float)positionX, (float)positionY);
         }
     }
 }
