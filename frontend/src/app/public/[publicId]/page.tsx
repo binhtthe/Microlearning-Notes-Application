@@ -240,12 +240,12 @@ function renderReplies(
             {/* 3-dot menu for reply */}
             {isAuthenticated && currentUserEmail === reply.authorEmail && (
               <div className="relative" ref={menuOpen === reply.commentId ? popupRef : null}>
-                            <button
-              className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
-              onClick={() => setMenuOpen(menuOpen === reply.commentId ? null : reply.commentId)}
-            >
-              <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
-            </button>
+                <button
+                  className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100 transition z-20"
+                  onClick={() => setMenuOpen(menuOpen === reply.commentId ? null : reply.commentId)}
+                >
+                  <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
+                </button>
 
                 {/* Dropdown menu for reply */}
                 {isAuthenticated && menuOpen === reply.commentId && currentUserEmail === reply.authorEmail && (
@@ -310,19 +310,24 @@ function renderReplies(
                 {activeReply === reply.commentId ? (
                   <div
                     ref={el => { replyInputRefs.current[reply.commentId] = el; }}
-                    className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
+                    className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-purple-400 px-2 py-1 focus-within:ring-2 focus-within:ring-purple-500 focus-within:border-purple-500 transition-all"
                   >
                     <input
                       data-editing="true"
                       className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
-                      style={{ minHeight: 0 }}
+                      style={{
+                        minHeight: 0,
+                        boxShadow: 'none',
+                        outline: 'none',
+                        border: 'none'
+                      }}
                       placeholder="Reply..."
                       value={replyText}
                       onChange={e => setReplyText(e.target.value)}
                       onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(reply.commentId))}
                     />
                     <button
-                      className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
+                      className={`bg-purple-500 text-white rounded-full p-2 transition ${replyText ? 'hover:bg-purple-600 hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                       onClick={() => replyText && handleSendReply(reply.commentId)}
                       disabled={!replyText}
                     >
@@ -439,12 +444,12 @@ function renderRepliesSidebar(
                 {/* Các action khác giữ nguyên */}
                 {props.isAuthenticated && props.currentUserEmail === r.authorEmail && (
                   <div className="relative" ref={props.menuOpen === r.commentId ? props.popupRef : null}>
-                                      <button
-                    className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
-                    onClick={() => props.setMenuOpen(props.menuOpen === r.commentId ? null : r.commentId)}
-                  >
-                    <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
-                  </button>
+                    <button
+                      className="p-1 hover:bg-gray-100 rounded-full transition opacity-100"
+                      onClick={() => props.setMenuOpen(props.menuOpen === r.commentId ? null : r.commentId)}
+                    >
+                      <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
+                    </button>
                     {/* Dropdown menu for main comment */}
                     {props.menuOpen === r.commentId && (
                       <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-30 text-xs">
@@ -806,10 +811,15 @@ export default function PublicNotePage() {
       return;
     }
     try {
+      const deletedComment = comments.find(c => c.commentId === commentId);
       await axiosInstance.delete(`/notes/public/comments/${commentId}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
-      fetchComments();
+      if (deletedComment?.atomId === hoveredCommentAtomId) {
+        setHoveredCommentAtomId(null);
+      }
+      // Only fetch comments from backend for perfect sync
+      await fetchComments();
     } catch {
       setNotification({ title: "Error", message: "Failed to delete comment", type: "error" });
     }
@@ -877,10 +887,15 @@ export default function PublicNotePage() {
   // Handler for marking as resolved
   const handleResolveComment = async (commentId: string) => {
     try {
+      const resolvedComment = comments.find(c => c.commentId === commentId);
       await axiosInstance.patch(`/notes/public/comments/${commentId}/resolve`, {}, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
-      fetchComments();
+      // Reset highlight if it's the same atom
+      if (resolvedComment?.atomId === hoveredCommentAtomId) {
+        setHoveredCommentAtomId(null);
+      }
+      await fetchComments();
     } catch {
       setNotification({ title: "Error", message: "Failed to resolve comment", type: "error" });
     }
@@ -1116,7 +1131,7 @@ export default function PublicNotePage() {
             {/* Note Content */}
             <div className={hasAnyComment ? "w-full lg:w-8/12" : "w-full lg:w-9/12"}>
               <div className="bg-[var(--card)]">
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent mb-6">
+                <h1 className="text-4xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent mb-6 text-center">
                   {note.title}
                 </h1>
                 <div className="bg-[var(--card)] border-2 border-[var(--border)] rounded-xl shadow-md p-4 mt-4">
@@ -1132,23 +1147,33 @@ export default function PublicNotePage() {
                   >
                     {splitHtmlIntoBlocks(note.content).map((block, idx) => {
                       const blockId = block.id;
-                      const selectionComments = comments.filter(c => c.atomId && c.atomId.startsWith('selection:') && isRootParent(c.parentCommentId) && block.html.includes(c.atomId.slice('selection:'.length)));
+                      // Selection comments: highlight logic (already correct)
+                      const selectionComments = comments.filter(
+                        c => c.atomId && c.atomId.startsWith('selection:') && isRootParent(c.parentCommentId) && block.html.includes(c.atomId.slice('selection:'.length)) && !c.isResolved
+                      );
                       const highlightedContent = injectSelectionSpans(block.html, selectionComments, hoveredSelectionAtomId, hoveredCommentAtomId);
 
-                      // Check if this block should be highlighted based on hoveredCommentAtomId
+                      // Block comments: highlight logic (make consistent with selection)
+                      const unresolvedBlockComments = comments.filter(
+                        c => c.atomId === blockId && isRootParent(c.parentCommentId) && !c.isResolved
+                      );
+                      const hasUnresolvedBlock = unresolvedBlockComments.length > 0;
+
+                      // Highlight if: (1) block is hovered, or (2) has unresolved block comment
                       const isBlockHighlighted = hoveredCommentAtomId === blockId;
 
                       return (
                         <div
                           key={block.id || idx}
                           data-block-id={block.id}
-                          className={`my-6 transition-all duration-200 relative group ${isBlockHighlighted ? 'bg-yellow-100 dark:bg-yellow-900/20 rounded-lg p-2 -m-2' : ''}`}
+                          className={`my-6 transition-all duration-200 relative group ${isBlockHighlighted ? 'bg-yellow-100 dark:bg-yellow-900/20 rounded-lg p-2 -m-2' : hasUnresolvedBlock ? 'bg-orange-50 dark:bg-orange-900/10 rounded-lg p-2 -m-2 border-l-4 border-orange-400' : ''}`}
                           style={{
                             userSelect: 'text',
                             WebkitUserSelect: 'text',
                             MozUserSelect: 'text',
                             msUserSelect: 'text'
                           }}
+                          title={hasUnresolvedBlock ? `${unresolvedBlockComments.length} unresolved comment${unresolvedBlockComments.length > 1 ? 's' : ''} on this block` : ''}
                         >
                           <div
                             className="select-text"
@@ -1354,7 +1379,7 @@ export default function PublicNotePage() {
                                     >
                                       <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
                                     </button>
-                                    
+
                                     {/* Dropdown menu */}
                                     {isAuthenticated && menuOpen === comment.commentId && currentUserEmail === comment.authorEmail && (
                                       <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
@@ -1414,23 +1439,28 @@ export default function PublicNotePage() {
                           )}
                           {/* Reply bar logic */}
                           {isAuthenticated && (
-                            <div className="mt-2">
+                            <div className="mt-2 ">
                               {activeReply === comment.commentId ? (
                                 <div
                                   ref={el => { replyInputRefs.current[comment.commentId] = el; }}
-                                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
+                                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-purple-400 px-2 py-1 focus-within:ring-2 focus-within:ring-purple-500 focus-within:border-purple-500 transition-all"
                                 >
                                   <input
                                     data-editing="true"
                                     className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
-                                    style={{ minHeight: 0 }}
+                                    style={{
+                                      minHeight: 0,
+                                      boxShadow: 'none',
+                                      outline: 'none',
+                                      border: 'none'
+                                    }}
                                     placeholder="Reply..."
                                     value={replyText}
                                     onChange={e => setReplyText(e.target.value)}
                                     onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
                                   <button
-                                    className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
+                                    className={`bg-purple-500 text-white rounded-full p-2 transition ${replyText ? 'hover:bg-purple-600 hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                                     onClick={() => replyText && handleSendReply(comment.commentId)}
                                     disabled={!replyText}
                                   >
@@ -1524,7 +1554,7 @@ export default function PublicNotePage() {
                                     >
                                       <MoreHorizontal className="w-5 h-5 text-gray-400 hover:text-gray-700" />
                                     </button>
-                                    
+
                                     {/* Dropdown menu */}
                                     {isAuthenticated && menuOpen === comment.commentId && currentUserEmail === comment.authorEmail && (
                                       <div className="absolute top-8 right-2 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-56 text-xs text-left">
@@ -1582,23 +1612,28 @@ export default function PublicNotePage() {
                           )}
                           {/* Reply bar logic */}
                           {isAuthenticated && (
-                            <div className="mt-2">
+                            <div className="mt-2 ">
                               {activeReply === comment.commentId ? (
                                 <div
                                   ref={el => { replyInputRefs.current[comment.commentId] = el; }}
-                                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-blue-300 px-2 py-1"
+                                  className="flex items-center gap-1 mt-1 bg-gray-50 rounded-lg border border-purple-400 px-2 py-1 focus-within:ring-2 focus-within:ring-purple-500 focus-within:border-purple-500 transition-all"
                                 >
                                   <input
                                     data-editing="true"
                                     className="flex-1 border-none outline-none bg-transparent text-sm px-1 py-0.5"
-                                    style={{ minHeight: 0 }}
+                                    style={{
+                                      minHeight: 0,
+                                      boxShadow: 'none',
+                                      outline: 'none',
+                                      border: 'none'
+                                    }}
                                     placeholder="Reply..."
                                     value={replyText}
                                     onChange={e => setReplyText(e.target.value)}
                                     onKeyPress={e => handleKeyPress(e, () => replyText && handleSendReply(comment.commentId))}
                                   />
                                   <button
-                                    className={`bg-[var(--primary)] text-white rounded-full p-2 transition ${replyText ? 'hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
+                                    className={`bg-purple-500 text-white rounded-full p-2 transition ${replyText ? 'hover:bg-purple-600 hover:scale-110' : 'opacity-50 cursor-not-allowed'}`}
                                     onClick={() => replyText && handleSendReply(comment.commentId)}
                                     disabled={!replyText}
                                   >

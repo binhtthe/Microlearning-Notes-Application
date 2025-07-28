@@ -15,7 +15,7 @@ import { Transform } from "@antv/x6-plugin-transform";
 import axiosInstance from "@/API/axiosInstance";
 import type { Atom } from "@/types/atom";
 import { Export } from "@antv/x6-plugin-export";
-import { Edit3, Plus, Trash2, Share, CornerDownRight, X } from 'lucide-react';
+import { Edit3, Plus, Trash2, CornerDownRight, X } from 'lucide-react';
 import ChangeParentDialog from './ChangeParentDialog';
 import { createPortal } from 'react-dom';
 import { debounce } from "lodash";
@@ -45,7 +45,6 @@ function MindmapCanvas({
   onNodeUpdated,
   autoZoomToFit = true,
   onNodePositionUpdate,
-  title,
 }: MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
@@ -53,7 +52,6 @@ function MindmapCanvas({
     {}
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [exportCrop, setExportCrop] = useState(true);
   const [showChangeParent, setShowChangeParent] = useState(false);
   const [changeParentAtom, setChangeParentAtom] = useState<Atom | null>(null);
   const [contextMenu, setContextMenu] = useState<{
@@ -252,35 +250,6 @@ function MindmapCanvas({
     [radialLayoutRecursive]
   );
 
-  // Helper để tạo tên file an toàn
-  const safeTitle = (t: string) => (t || '').replace(/[^a-zA-Z0-9-_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
-  const getExportFileName = () => {
-    // Ưu tiên title prop, nếu không lấy root node title
-    let exportTitle = title;
-    if (!exportTitle && atoms.length > 0) {
-      const root = atoms.find(a => !a.parentAtomId);
-      exportTitle = root?.title || 'mindmap';
-    }
-    return `${safeTitle(exportTitle || 'mindmap')}-mindmap.png`;
-  };
-
-  const handleExportImage = () => {
-    const graph = graphRef.current;
-    if (!graph) {
-      setNotification({ title: 'Error', message: 'Mindmap not found.', type: 'error' });
-      setTimeout(() => setNotification(null), 2000);
-      return;
-    }
-
-    try {
-      graph.exportPNG(getExportFileName().replace('.png', ''));
-    } catch (err) {
-      setNotification({ title: 'Error', message: 'Export failed.', type: 'error' });
-      setTimeout(() => setNotification(null), 2000);
-      console.error(err);
-    }
-  };
-
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
     if (!containerRef.current || atoms.length === 0) return;
@@ -476,6 +445,28 @@ function MindmapCanvas({
     }
   }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
 
+  // Thêm effect để update background khi theme thay đổi
+  useEffect(() => {
+    console.log('🎨 Theme changed to:', theme);
+    if (containerRef.current) {
+      const newBackgroundColor = theme === "dark" ? "#10141d" : "#f9f9f9";
+      console.log('🎨 Setting background to:', newBackgroundColor);
+      
+      // Thêm delay để đảm bảo SVG đã được render
+      setTimeout(() => {
+        // Tìm SVG element của graph và update background
+        const svgElement = containerRef.current?.querySelector('svg');
+        if (svgElement) {
+          svgElement.style.backgroundColor = newBackgroundColor;
+          console.log('✅ Background updated successfully');
+        } else {
+          console.log('❌ SVG element not found after delay');
+        }
+      }, 100);
+    } else {
+      console.log('❌ Container ref not found');
+    }
+  }, [theme]);
 
   // Remove context menu on click outside or Escape
   const handleClick = (e?: MouseEvent) => {
@@ -579,34 +570,6 @@ function MindmapCanvas({
           document.body
         );
       })()}
-      {/* Export Controls */}
-      {!readOnly && (
-        <div className="absolute top-16 right-4 z-50 bg-white border border-black rounded-xl shadow-md px-6 py-4 space-y-3 text-sm flex flex-col min-w-[220px]">
-          <div className="flex gap-2 items-center">
-            <Share size={18} className="text-[var(--primary)]" />
-            <label className="text-[var(--foreground)] font-medium">Export format: <b>PNG</b></label>
-          </div>
-          <div className="flex gap-2 items-center">
-            <input
-              type="checkbox"
-              id="crop"
-              checked={exportCrop}
-              onChange={() => setExportCrop((prev) => !prev)}
-              className="accent-[var(--primary)]"
-            />
-            <label className="text-[var(--foreground)]" htmlFor="crop">
-              Mindmap only
-            </label>
-          </div>
-          <button
-            onClick={handleExportImage}
-            className="bg-[#FFA500] text-white px-4 py-2 rounded-lg hover:bg-[#FF8800] active:scale-95 transition-all w-full flex items-center justify-center gap-2 font-semibold shadow-md"
-            type="button"
-          >
-            Export
-          </button>
-        </div>
-      )}
       {/* Change Parent Modal */}
       {showChangeParent && changeParentAtom && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
