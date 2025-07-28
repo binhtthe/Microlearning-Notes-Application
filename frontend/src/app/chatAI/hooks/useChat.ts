@@ -105,6 +105,13 @@ export const useChat = (userId: string | null) => {
   };
 
   const parseResponse = (toolResults: LangGraphToolResults): string => {
+    if (toolResults.all_atoms_result) {
+      return toolResults.all_atoms_result;
+    }
+
+    if (toolResults.atoms_by_date_result) {
+      return `🧩 **Atoms by Date**\n\n${toolResults.atoms_by_date_result}`;
+    }
     if (toolResults.note_creation_result)
       return toolResults.note_creation_result;
     if (toolResults.atoms_extraction_result)
