@@ -390,15 +390,20 @@ class AgentOrchestrator:
             get_all_notes_tool, 
             notes_by_date_tool, 
             conversation_history_tool,
-            chitchat_tool
+            chitchat_tool,
+            get_all_atoms_tool,        # ✅ NEW: Add this
+            atoms_by_date_tool,
         )
         
         return [
             search_tool,           # Search in user's notes
             get_all_notes_tool,    # Get all user notes
             notes_by_date_tool,    # Get notes by date
+            get_all_atoms_tool,        # ✅ NEW: Get all user atoms
+            atoms_by_date_tool,    # ✅ NEW: Get atoms by date
             conversation_history_tool,  # Previous conversations
-            chitchat_tool          # Basic chat
+            chitchat_tool         # Basic chat
+            
         ]
 
     def _get_research_tools(self):
