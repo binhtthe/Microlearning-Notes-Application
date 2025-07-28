@@ -1176,6 +1176,8 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
     actual_user_id = get_current_user_id()
     
     print(f"🧩 Getting ALL atoms for user: {actual_user_id}")
+    print(f"🔍 [DEBUG] Tool param user_id: {user_id}")
+    print(f"🔍 [DEBUG] Global context user_id: {actual_user_id}")
     
     try:
         from app.service_initializer import atom_service
@@ -1193,7 +1195,7 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
         
         print(f"✅ Found {len(all_atoms)} total atoms")
         
-        # ✅ IMPROVED FORMATTING
+        # Format all atoms
         response_parts = [f"🧩 **All Your Atoms ({len(all_atoms)} total):**\n"]
         
         # Group by type if available
@@ -1204,45 +1206,31 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
                 atoms_by_type[atom_type] = []
             atoms_by_type[atom_type].append(atom)
         
-        # ✅ BETTER FORMATTING FOR EACH TYPE
         for atom_type, atoms in atoms_by_type.items():
-            response_parts.append(f"\n📂 **{atom_type.title()} ({len(atoms)} atoms):**")
+            response_parts.append(f"**{atom_type.title()} ({len(atoms)}):**")
             
             for i, atom in enumerate(atoms[:5], 1):  # Show first 5 per type
                 title = atom.get("Title", atom.get("title", f"Atom {i}"))
                 content = atom.get("Content", atom.get("content", ""))
                 created_at = atom.get("CreatedAt", atom.get("createdAt", "Unknown date"))
                 
-                # Clean content preview
-                content_preview = content.strip()[:100] + "..." if len(content) > 100 else content.strip()
+                # Content preview
+                content_preview = content[:100] + "..." if len(content) > 100 else content
                 
-                # Format date nicely
-                if created_at != "Unknown date":
-                    try:
-                        from datetime import datetime
-                        date_obj = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                        formatted_date = date_obj.strftime("%Y-%m-%d")
-                    except:
-                        formatted_date = created_at[:10]
-                else:
-                    formatted_date = "Unknown"
+                atom_info = f"   {i}. **{title}**\n"
+                atom_info += f"      📝 {content_preview}\n"
+                atom_info += f"      📅 {created_at[:10] if created_at != 'Unknown date' else created_at}\n"
                 
-                # ✅ CLEAN FORMAT
-                response_parts.append(f"  **{i}. {title}**")
-                response_parts.append(f"     📝 {content_preview}")
-                response_parts.append(f"     📅 {formatted_date}")
-                response_parts.append("")  # Empty line
+                response_parts.append(atom_info)
             
             if len(atoms) > 5:
-                response_parts.append(f"     ... and {len(atoms) - 5} more {atom_type} atoms")
-                response_parts.append("")
+                response_parts.append(f"   ... and {len(atoms) - 5} more {atom_type} atoms\n")
         
-        # ✅ CLEAN SUMMARY
-        response_parts.append("\n" + "="*50)
-        response_parts.append(f"📊 **Summary:**")
-        response_parts.append(f"• Total Atoms: **{len(all_atoms)}**")
-        response_parts.append(f"• Types: **{', '.join(atoms_by_type.keys())}**")
-        response_parts.append("• Ready for knowledge connections! 🚀")
+        # Add summary
+        response_parts.append(f"\n**📊 Summary:**")
+        response_parts.append(f"- Total Atoms: {len(all_atoms)}")
+        response_parts.append(f"- Types: {', '.join(atoms_by_type.keys())}")
+        response_parts.append(f"- Ready for knowledge connections!")
         
         final_response = "\n".join(response_parts)
         
@@ -1257,7 +1245,7 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
     except Exception as e:
         print(f"❌ Error getting all atoms: {e}")
         return {
-            "all_atoms_result": f"❌ Sorry, I couldn't retrieve your atoms. Error: {str(e)}",
+            "all_atoms_result": f"Sorry, I couldn't retrieve your atoms. Error: {str(e)}",
             "atoms_count": 0,
             "found_atoms": False
         }
