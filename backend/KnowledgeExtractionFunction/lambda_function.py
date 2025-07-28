@@ -18,6 +18,7 @@ def normalize_vietnamese_text(text):
         return text
 
     # Normalize Unicode (NFC form for Vietnamese)
+    #test
     text = unicodedata.normalize('NFC', text)
 
     # Remove excessive whitespace while preserving structure
