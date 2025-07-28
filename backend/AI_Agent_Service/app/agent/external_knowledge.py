@@ -1,4 +1,4 @@
-# app/agent/external_knowledge.py - SIMPLE VERSION
+# app/agent/external_knowledge.py - FIXED VERSION
 from openai import OpenAI
 from app.config import OPENAI_API_KEY, OPENAI_TIMEOUT
 
@@ -8,16 +8,16 @@ client = OpenAI(
 )
 
 def external_knowledge(query):
-    """Simple timeout version"""
+    """Fixed version - neutral system prompt"""
     try:
         response = client.chat.completions.create(
             model="gpt-3.5-turbo",
             messages=[
-                {"role": "system", "content": "Trả lời ngắn gọn trong 2-3 câu."},
-                {"role": "user", "content": query[:100]}  # Very short input
+                {"role": "system", "content": "You are a helpful assistant. Provide clear, informative responses in the same language as the user's question. Be direct and avoid starting with confirmatory words like 'Yes', 'Correct', or 'Đúng'."},  # ✅ FIXED
+                {"role": "user", "content": query[:1000]}  # ✅ INCREASED LENGTH
             ],
-            max_tokens=200,  # Shorter response
-            temperature=0
+            max_tokens=300,  # ✅ INCREASED
+            temperature=0.3  # ✅ SLIGHT CREATIVITY
         )
         return response.choices[0].message.content
     except Exception as e:

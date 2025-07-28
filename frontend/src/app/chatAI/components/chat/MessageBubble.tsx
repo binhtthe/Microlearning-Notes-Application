@@ -13,19 +13,6 @@ interface MessageBubbleProps {
   loadingProgress?: string;
 }
 
-// Define a type for the parsed object structure
-interface ParsedMessageContent {
-  all_atoms_result?: string;
-  atoms_by_date_result?: string;
-  notes_by_date_result?: string;
-  research_result?: string;
-  response?: string;
-  formatted_notes?: string;
-  summary_result?: string;
-  examples_result?: string;
-  chitchat_result?: string;
-}
-
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   onSmartSuggestionClick,
@@ -66,14 +53,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       
       try {
         // Try parsing as JSON first
-        const parsed = JSON.parse(content) as ParsedMessageContent;
+        const parsed = JSON.parse(content);
         return extractFormattedResult(parsed);
       } catch {
         // If JSON parsing fails, try to handle JavaScript object notation
         try {
           // Replace single quotes with double quotes for JSON parsing
           const jsonContent = content.replace(/'/g, '"');
-          const parsed = JSON.parse(jsonContent) as ParsedMessageContent;
+          const parsed = JSON.parse(jsonContent);
           return extractFormattedResult(parsed);
         } catch {
           // Manual extraction for JavaScript object notation
@@ -85,11 +72,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             /'notes_by_date_result':\s*'([^']*(?:\\.[^']*)*)'/,
             /"notes_by_date_result":\s*"([^"]*(?:\\.[^']*)*)"/,
             /'research_result':\s*'([^']*(?:\\.[^']*)*)'/,
-            /"research_result":\s*"([^"]*(?:\\.[^']*)*)"/,
+            /"research_result":\s*"([^"]*(?:\\.[^"]*)*)"/,
             /'response':\s*'([^']*(?:\\.[^']*)*)'/,
             /"response":\s*"([^"]*(?:\\.[^']*)*)"/,
             /'formatted_notes':\s*'([^']*(?:\\.[^']*)*)'/,
-            /"formatted_notes":\s*"([^"]*(?:\\.[^"]*)*)"/,
+            /"formatted_notes":\s*"([^"]*(?:\\.[^']*)*)"/,
           ];
           
           for (const pattern of patterns) {
@@ -109,16 +96,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   };
 
   // Helper function to extract formatted result from parsed object
-  const extractFormattedResult = (parsed: ParsedMessageContent): string => {
-    return parsed.all_atoms_result || 
-           parsed.atoms_by_date_result || 
-           parsed.notes_by_date_result || 
-           parsed.research_result || 
-           parsed.response || 
-           parsed.formatted_notes ||
-           parsed.summary_result ||
-           parsed.examples_result ||
-           parsed.chitchat_result ||
+  const extractFormattedResult = (parsed: Record<string, unknown>): string => {
+    return (parsed.all_atoms_result as string) || 
+           (parsed.atoms_by_date_result as string) || 
+           (parsed.notes_by_date_result as string) || 
+           (parsed.research_result as string) || 
+           (parsed.response as string) || 
+           (parsed.formatted_notes as string) ||
+           (parsed.summary_result as string) ||
+           (parsed.examples_result as string) ||
+           (parsed.chitchat_result as string) ||
            JSON.stringify(parsed);
   };
 
