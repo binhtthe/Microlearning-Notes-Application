@@ -1,3 +1,5 @@
+# app/agent/semantic_search.py - FIXED VIETNAMESE PROMPTS
+
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from app.agent.embedding_store import EmbeddingStore
@@ -16,22 +18,24 @@ class SemanticSearchService:
 
     def analyze_search_intent(self, user_input: str) -> dict:
         """
-        Phân tích ý định search của user
+        ✅ FIXED: English system prompt instead of Vietnamese
         """
         system_prompt = """
-Analyze the query and return JSON (respond in the same language as the query):
+Analyze the user query and determine search intent. Respond with JSON format:
 {
     "search_type": "internal|external|hybrid|clarify",
     "confidence": 0.0-1.0,
-    "reasoning": "reason in original language",
+    "reasoning": "explanation in original language",
     "suggested_query": "optimized query in original language"
 }
 
 RULES:
-- "internal": search in personal notes (keywords: "tôi có", "my notes", "ghi chú của tôi", "đã note", "hôm qua tôi", "trong notes")
-- "external": research new info (keywords: "nghiên cứu", "research", "tìm hiểu", "learn about", "học thêm", "giải thích")
-- "hybrid": both (keywords: "so sánh với", "compare with", "bổ sung")
+- "internal": search in personal notes (keywords: "my notes", "tôi có", "ghi chú của tôi", "đã note", "hôm qua tôi", "trong notes")
+- "external": research new info (keywords: "research", "nghiên cứu", "tìm hiểu", "learn about", "học thêm", "giải thích")
+- "hybrid": both (keywords: "compare with", "so sánh với", "bổ sung")
 - "clarify": unclear intent
+
+Respond in the same language as the query.
 """
         
         try:
@@ -163,8 +167,8 @@ RULES:
         """
         Enhanced search với semantic + keyword - FIXED CONTENT TRUNCATION
         """
-        # Prompt engineering cho embedding
-        query_text = f"Câu hỏi: {query}. Nội dung cần tìm kiếm liên quan trong ghi chú học tập."
+        # ✅ FIXED: English prompt engineering cho embedding
+        query_text = f"Search query: {query}. Find related content in learning notes."
         query_vector = np.array(self.embedding_store.embed_text(query_text))
 
         user_embeddings = self.embedding_store.get_embeddings_by_user(user_id)

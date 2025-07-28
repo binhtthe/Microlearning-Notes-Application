@@ -437,12 +437,14 @@ class AgentOrchestrator:
 🌍 LANGUAGE: VIETNAMESE
 - You MUST respond in Vietnamese (Tiếng Việt) ONLY
 - Use natural Vietnamese expressions and vocabulary
+- Do NOT start responses with confirmatory words like "Đúng", "Vâng", "Chính xác"
 """
         else:
             language_instruction = """
 🌍 LANGUAGE: ENGLISH
 - You MUST respond in English ONLY
 - Use natural English expressions and vocabulary
+- Be direct and informative in your responses
 """
 
         context_note = ""
@@ -474,6 +476,7 @@ Use this context to understand what the user is referring to.
 - Explain and connect information from their knowledge base
 - Suggest related notes or topics they might be interested in
 - Be conversational and helpful with their stored information
+- Provide direct, clear responses without unnecessary confirmations
 
 🛠️ Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool, chitchat_tool
 
@@ -488,12 +491,14 @@ IMPORTANT: You cannot research new topics or access external information. Only w
 🌍 LANGUAGE: VIETNAMESE
 - You MUST respond in Vietnamese (Tiếng Việt) ONLY
 - Use natural Vietnamese expressions and vocabulary
+- Provide informative responses without confirmatory openings
 """
         else:
             language_instruction = """
 🌍 LANGUAGE: ENGLISH
 - You MUST respond in English ONLY
 - Use natural English expressions and vocabulary
+- Be direct and informative
 """
 
         context_note = ""
@@ -523,6 +528,7 @@ Use this context to understand what the user wants to research.
 - Research new topics and provide comprehensive information
 - Explain complex concepts with examples
 - Always use research_tool for knowledge queries
+- Provide direct, clear responses without unnecessary confirmations
 
 🛠️ Available tools: research_tool, examples_tool, summarize_tool, chitchat_tool
 

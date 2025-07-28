@@ -5,10 +5,10 @@ client = OpenAI(api_key=OPENAI_API_KEY)
 
 def classify_data_source(user_input: str) -> str:
     system_prompt = """
-Bạn là Data Source Classifier cho AI Agent. Nhiệm vụ của bạn:
-- Trả về "internal" nếu người dùng hỏi về các ghi chú cũ, đã từng note, đã học, đã ghi, đã lưu.
-- Trả về "external" nếu người dùng muốn tìm hiểu kiến thức mới, nghiên cứu, tra cứu, học thêm.
-Chỉ trả về internal hoặc external.
+You are a Data Source Classifier for AI Agent. Your task:
+- Return "internal" if user asks about old notes, previously saved content, past learning, or existing knowledge
+- Return "external" if user wants to learn new information, research, lookup, or study new topics
+Only return "internal" or "external".
 """
 
     response = client.chat.completions.create(

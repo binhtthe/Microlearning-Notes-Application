@@ -1,4 +1,4 @@
-# app/agent/research_agent.py - SIMPLIFIED VERSION WITHOUT APPROVAL
+# app/agent/research_agent.py - FIXED VIETNAMESE PROMPTS
 
 from openai import OpenAI
 from app.config import OPENAI_API_KEY
@@ -174,12 +174,6 @@ def _create_error_response(user_input: str, error_msg: str):
             "🔍 Search in your existing notes"
         ]
     }
-
-# Remove all approval-related functions
-# handle_research_approval_response - DELETED
-# process_conversational_request - DELETED  
-# analyze_user_conversational_intent - DELETED
-# All approval handlers - DELETED
 
 def create_note_and_extract_atoms(content: str, title: str, user_id: str) -> dict:
     """
