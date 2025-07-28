@@ -43,8 +43,21 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     return formatMessageContent(content);
   };
 
+  // ✅ NEW: Clean unwanted prefixes first
+  const cleanMessageContent = (content: string): string => {
+    return content
+      .replace(/^(Đúng,?\s*)/i, '') // Remove "Đúng" at start
+      .replace(/^(Yes,?\s*)/i, '')  // Remove "Yes" at start
+      .replace(/^(Correct,?\s*)/i, '') // Remove "Correct" at start
+      .replace(/^(Vâng,?\s*)/i, '') // Remove "Vâng" at start
+      .replace(/^(Chính xác,?\s*)/i, '') // Remove "Chính xác" at start
+      .trim();
+  };
+
   // ✅ ENHANCED: Format message content properly - handle both JSON and JS object
   const formatMessageContent = (content: string): string => {
+    // ✅ FIRST: Clean unwanted prefixes
+    content = cleanMessageContent(content);
     // Check if content contains object-like data
     if (content.includes("'all_atoms_result'") || content.includes('"all_atoms_result"') || 
         content.includes("'atoms_count'") || content.includes('"atoms_count"') ||
@@ -72,7 +85,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             /'notes_by_date_result':\s*'([^']*(?:\\.[^']*)*)'/,
             /"notes_by_date_result":\s*"([^"]*(?:\\.[^']*)*)"/,
             /'research_result':\s*'([^']*(?:\\.[^']*)*)'/,
-            /"research_result":\s*"([^"]*(?:\\.[^"]*)*)"/,
+            /"research_result":\s*"([^"]*(?:\\.[^']*)*)"/,
             /'response':\s*'([^']*(?:\\.[^']*)*)'/,
             /"response":\s*"([^"]*(?:\\.[^']*)*)"/,
             /'formatted_notes':\s*'([^']*(?:\\.[^']*)*)'/,
