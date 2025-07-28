@@ -458,45 +458,45 @@ def generate_question_with_openai(content, content_source, difficulty_level, que
         else:
             raise
 
-def create_level3_prompt_high_quality(content, content_source, difficulty_level, question_type,
-                                     industry_focus, include_real_world, multi_step, language,
-                                     previous_question=None, variation_seed=None):
-    """Create high-quality Level 3 prompt with uniqueness guarantee - optimized for concurrent processing"""
+def create_level3_prompt_enhanced_quality(content, content_source, difficulty_level, question_type,
+                                        industry_focus, include_real_world, multi_step, language,
+                                        previous_question=None, variation_seed=None):
+    """Create ENHANCED high-quality Level 3 prompt that generates specific, actionable questions with measurable outcomes"""
 
-    logger.info(f"Creating high-quality Level 3 prompt for language: {language}, seed: {variation_seed}")
+    logger.info(f"Creating ENHANCED Level 3 prompt for language: {language}, seed: {variation_seed}")
 
-    # Language-specific approaches and contexts for variety
+    # Enhanced approaches with specific methodologies
     if language == "vietnamese":
         approaches = [
-            "Hãy suy nghĩ như một chuyên gia tư vấn cần giải quyết vấn đề phức tạp",
-            "Tiếp cận vấn đề như một nhà nghiên cứu đang khám phá hiện tượng mới",
-            "Xem xét từ góc độ của người triển khai giải pháp thực tế",
-            "Suy nghĩ như người cần giải thích cho các bên liên quan",
-            "Tiếp cận như người thiết kế hệ thống hoặc quy trình"
+            "Hành động như một chuyên gia tư vấn kỹ thuật cấp cao phải cung cấp giải pháp cụ thể, có thể đo lường được",
+            "Suy nghĩ như một quản lý dự án cần các sản phẩm cụ thể với tiêu chí thành công rõ ràng",
+            "Tiếp cận như một kiến trúc sư hệ thống phải tạo ra thông số kỹ thuật chi tiết",
+            "Làm việc như một nhà phân tích kinh doanh yêu cầu kết quả có thể định lượng và phân tích ROI",
+            "Hoạt động như một trưởng nhóm kỹ thuật phải cung cấp kế hoạch triển khai có thể thực hiện"
         ]
 
         contexts = [
-            "trong môi trường startup với nguồn lực hạn chế",
-            "trong tổ chức lớn với nhiều ràng buộc phức tạp",
-            "trong môi trường nghiên cứu học thuật",
-            "trong dự án tư vấn với thời hạn gấp",
-            "trong môi trường nhóm đa chức năng"
+            "cho một startup Series A với 50 tỷ VNĐ vốn và 18 tháng hoạt động",
+            "trong phòng thí nghiệm đổi mới của công ty Fortune 500 với ngân sách 12 tỷ VNĐ/quý",
+            "cho cơ quan chính phủ với tuân thủ nghiêm ngặt và thời hạn 6 tháng",
+            "trong dự án tư vấn với thời hạn 8 tuần và ngân sách 2.5 tỷ VNĐ",
+            "cho viện nghiên cứu với tính nghiêm ngặt học thuật và đánh giá đồng nghiệp"
         ]
     else:
         approaches = [
-            "Think like a consultant who needs to solve a complex problem",
-            "Approach this as a researcher investigating a new phenomenon",
-            "Consider this from the perspective of someone implementing a solution",
-            "Think about this as someone who needs to explain it to stakeholders",
-            "Approach this as someone designing a system or process"
+            "Act as a senior technical consultant who must deliver specific, measurable solutions",
+            "Think as a project manager who needs concrete deliverables with clear success metrics",
+            "Approach as a systems architect who must create detailed technical specifications",
+            "Work as a business analyst who requires quantifiable outcomes and ROI analysis",
+            "Function as a technical lead who must provide actionable implementation plans"
         ]
 
         contexts = [
-            "in a startup environment with limited resources",
-            "in a large organization with complex constraints",
-            "in an academic research setting",
-            "in a consulting project with tight deadlines",
-            "in a cross-functional team environment"
+            "for a Series A startup with $2M funding and 18-month runway",
+            "within a Fortune 500 company's innovation lab with $500K quarterly budget",
+            "for a government agency with strict compliance and 6-month delivery timeline",
+            "in a consulting engagement with 8-week deadline and $100K budget",
+            "for a research institution with academic rigor and peer review requirements"
         ]
 
     # Use variation seed to select consistent approach for uniqueness
@@ -513,32 +513,68 @@ def create_level3_prompt_high_quality(content, content_source, difficulty_level,
         else:
             uniqueness_instruction = f"\n\nIMPORTANT - AVOID REPETITION: Previous question asked: '{prev_preview}'\nCreate a COMPLETELY DIFFERENT question with different angle, scenario, and approach. Use this approach: {selected_approach} {selected_context}."
 
-    # Adjust complexity based on difficulty level with full educational context
+    # Enhanced complexity instructions with specific requirements
     if language == "vietnamese":
         if difficulty_level == "easy":
-            complexity_instruction = "Tạo tình huống ứng dụng đơn giản với hướng dẫn rõ ràng và độ phức tạp có thể quản lý được. Tập trung vào ứng dụng cơ bản của các khái niệm với một số hỗ trợ."
+            complexity_instruction = """Tạo tình huống tập trung, một mục tiêu với:
+            - MỘT sản phẩm chính (ví dụ: thông số kỹ thuật, kế hoạch triển khai)
+            - Tiêu chí thành công rõ ràng (2-3 tiêu chí cụ thể, có thể đo lường)
+            - Ràng buộc xác định (ngân sách, thời gian, yêu cầu kỹ thuật)
+            - Hướng dẫn từng bước cho phương pháp tiếp cận"""
             time_estimate = "10-15 phút"
+            deliverable_examples = "báo cáo kỹ thuật 1 trang, bảng tính ước tính chi phí, hoặc lịch trình triển khai"
+            success_metrics = "2-3 tiêu chí thành công có thể định lượng"
             depth_requirement = "ứng dụng cơ bản với các bước rõ ràng"
         elif difficulty_level == "hard":
-            complexity_instruction = "Tạo tình huống phức tạp, đa chiều yêu cầu phân tích nâng cao, tư duy chiến lược và xử lý nhiều biến số hoặc ràng buộc. Thách thức hiểu biết ở cấp độ chuyên gia."
+            complexity_instruction = """Tạo tình huống đa mặt, chiến lược yêu cầu:
+            - NHIỀU sản phẩm liên kết (3-4 đầu ra cụ thể)
+            - Tiêu chí thành công phức tạp (5-7 tiêu chí có thể đo lường qua các chiều khác nhau)
+            - Nhiều ràng buộc cạnh tranh (chi phí, thời gian, hiệu suất, tuân thủ)
+            - Phân tích đánh đổi chiến lược và đánh giá rủi ro"""
             time_estimate = "20-30 phút"
+            deliverable_examples = "tài liệu kiến trúc kỹ thuật, mô hình tài chính, ma trận đánh giá rủi ro, lộ trình triển khai"
+            success_metrics = "5-7 tiêu chí thành công có thể định lượng qua các chiều kỹ thuật, tài chính và vận hành"
             depth_requirement = "phân tích nâng cao với nhiều cân nhắc"
         else:  # medium (default)
-            complexity_instruction = "Tạo tình huống có độ phức tạp vừa phải yêu cầu tư duy phân tích và giải quyết vấn đề thực tế. Cân bằng giữa thách thức và khả năng thực hiện."
+            complexity_instruction = """Tạo tình huống cân bằng, đa bước với:
+            - HAI sản phẩm chính (ví dụ: thiết kế kỹ thuật + trường hợp kinh doanh)
+            - Tiêu chí thành công vừa phải (3-4 tiêu chí cụ thể, có thể đo lường)
+            - Ràng buộc thực tế (ngân sách, thời gian, hạn chế kỹ thuật)
+            - Phân tích các lựa chọn thay thế và lý do khuyến nghị"""
             time_estimate = "15-20 phút"
+            deliverable_examples = "tài liệu thiết kế kỹ thuật, phân tích chi phí-lợi ích, hoặc kế hoạch triển khai với lịch trình"
+            success_metrics = "3-4 tiêu chí thành công có thể định lượng"
             depth_requirement = "phân tích vừa phải với ứng dụng thực tế"
     else:
         if difficulty_level == "easy":
-            complexity_instruction = "Create a straightforward application scenario with clear guidance and manageable complexity. Focus on basic application of concepts with some support."
+            complexity_instruction = """Create a focused, single-objective scenario with:
+            - ONE primary deliverable (e.g., technical specification, implementation plan)
+            - Clear success metrics (2-3 specific, measurable criteria)
+            - Defined constraints (budget, timeline, technical requirements)
+            - Step-by-step guidance for approach"""
             time_estimate = "10-15 minutes"
+            deliverable_examples = "1-page technical brief, cost estimate spreadsheet, or implementation timeline"
+            success_metrics = "2-3 quantifiable success criteria"
             depth_requirement = "basic application with clear steps"
         elif difficulty_level == "hard":
-            complexity_instruction = "Create a complex, multi-faceted scenario requiring advanced analysis, strategic thinking, and handling of multiple variables or constraints. Challenge expert-level understanding."
+            complexity_instruction = """Create a multi-faceted, strategic scenario requiring:
+            - MULTIPLE interconnected deliverables (3-4 specific outputs)
+            - Complex success metrics (5-7 measurable criteria across different dimensions)
+            - Multiple competing constraints (cost, time, performance, compliance)
+            - Strategic trade-off analysis and risk assessment"""
             time_estimate = "20-30 minutes"
+            deliverable_examples = "technical architecture document, financial model, risk assessment matrix, implementation roadmap"
+            success_metrics = "5-7 quantifiable success criteria across technical, financial, and operational dimensions"
             depth_requirement = "advanced analysis with multiple considerations"
         else:  # medium (default)
-            complexity_instruction = "Create a moderate complexity scenario requiring analytical thinking and practical problem-solving. Balance challenge with achievability."
+            complexity_instruction = """Create a balanced, multi-step scenario with:
+            - TWO primary deliverables (e.g., technical design + business case)
+            - Moderate success metrics (3-4 specific, measurable criteria)
+            - Realistic constraints (budget, timeline, technical limitations)
+            - Analysis of alternatives and recommendation rationale"""
             time_estimate = "15-20 minutes"
+            deliverable_examples = "technical design document, cost-benefit analysis, or implementation plan with timeline"
+            success_metrics = "3-4 quantifiable success criteria"
             depth_requirement = "moderate analysis with practical application"
 
     # Create optimized, high-quality prompt (streamlined for speed while maintaining quality)
@@ -569,31 +605,66 @@ Trả lời JSON (escape quotes properly):
   "why_this_is_valuable": "Giá trị giáo dục"
 }}"""
     else:
-        prompt = f"""Create high-quality Level 3 application question. {selected_approach} {selected_context}.
+        prompt = f"""You are an expert educational content creator. Create a HIGH-QUALITY Level 3 application question that tests practical problem-solving skills.
 
-Content: {content}
+{selected_approach} {selected_context}.
 
-Difficulty: {difficulty_level.upper()} - {complexity_instruction}
-Time: {time_estimate}{uniqueness_instruction}
+CONTENT TO BASE QUESTION ON:
+{content}
 
-Create question that:
-- Applies concepts practically, not just recall
-- Connects to real professional challenges
-- Matches complexity: {depth_requirement}
+DIFFICULTY LEVEL: {difficulty_level.upper()}
+{complexity_instruction}
+ESTIMATED TIME: {time_estimate}{uniqueness_instruction}
 
-Respond in JSON (escape quotes properly):
+CRITICAL REQUIREMENTS - Your question MUST include:
+
+1. SPECIFIC DELIVERABLES: State exactly what the learner must produce
+   Examples: {deliverable_examples}
+
+2. MEASURABLE SUCCESS CRITERIA: Define {success_metrics}
+   Examples: "System must handle 1000 concurrent users", "Solution must cost under $50K", "Implementation within 90 days"
+
+3. CONCRETE CONSTRAINTS: Provide specific limitations
+   Examples: "Budget: $25,000", "Timeline: 12 weeks", "Team size: 3 people", "Must comply with ISO 27001"
+
+4. REALISTIC SCENARIO: Create a specific, believable professional situation
+   Include: Company type, industry context, specific challenges, stakeholder requirements
+
+AVOID THESE VAGUE PHRASES:
+❌ "Develop a comprehensive solution"
+❌ "Create a strategy"
+❌ "Design a system"
+❌ "Analyze the situation"
+❌ "Consider the following"
+❌ "Implement a plan"
+
+INSTEAD USE SPECIFIC LANGUAGE:
+✅ "Create a 3-page technical specification document"
+✅ "Design a system that processes 10,000 transactions/hour"
+✅ "Develop a 12-week implementation timeline with milestones"
+✅ "Calculate ROI projections for 3-year period"
+
+RESPONSE FORMAT - Respond with VALID JSON only:
 {{
-  "thought_process": "Analysis of content and challenge",
-  "question_approach": "Why this angle was chosen",
-  "scenario": "Specific realistic situation",
-  "main_question": "Main application question",
-  "follow_up_questions": ["Deeper questions"],
-  "what_good_answer_shows": "Good answer criteria",
-  "evaluation_criteria": ["Evaluation criteria"],
-  "hints": ["Helpful hints"],
+  "thought_process": "Brief analysis of why this specific scenario tests advanced application skills (50-75 words)",
+  "question_approach": "Explanation of the specific methodology and deliverables chosen (40-60 words)",
+  "scenario": "Detailed, realistic professional situation with specific company context, stakeholders, and constraints (100-150 words)",
+  "main_question": "Primary question with SPECIFIC deliverables, measurable outcomes, and concrete constraints (75-100 words)",
+  "specific_deliverables": ["List 2-4 concrete outputs the learner must produce"],
+  "success_criteria": ["List {success_metrics.split()[0]}-{success_metrics.split()[1]} specific, measurable success metrics"],
+  "constraints": ["List 3-5 specific limitations: budget, timeline, technical, regulatory"],
+  "follow_up_questions": ["2-3 deeper analytical questions that build on the main deliverables"],
+  "evaluation_rubric": {{
+    "excellent": "Criteria for top-tier performance (specific metrics)",
+    "good": "Criteria for satisfactory performance (specific metrics)",
+    "needs_improvement": "Criteria indicating insufficient performance (specific metrics)"
+  }},
+  "hints": ["3-4 specific, actionable hints that guide toward concrete solutions"],
   "time_needed": "{time_estimate}",
-  "why_this_is_valuable": "Educational value"
-}}"""
+  "why_this_is_valuable": "Educational value focusing on real-world application and skill development (60-80 words)"
+}}
+
+Remember: Every aspect must be SPECIFIC and MEASURABLE. Avoid generic language at all costs."""
 
     return prompt
 
@@ -736,6 +807,190 @@ Respond in JSON (escape quotes properly):
 }}"""
 
     return prompt
+
+# Enhanced Multi-threading Support with Semaphore Control
+CONCURRENT_SEMAPHORE = asyncio.Semaphore(18)  # 18 concurrent operations as requested
+RATE_LIMIT_DELAY = 0.1  # 100ms staggered delay between requests
+
+async def generate_question_with_enhanced_concurrency(content, content_source, difficulty_level, question_type="application",
+                                                    industry_focus="auto", include_real_world=True, multi_step=False,
+                                                    previous_question=None, variation_seed=None):
+    """Enhanced question generation with optimized concurrency control and rate limiting"""
+
+    async with CONCURRENT_SEMAPHORE:
+        # Staggered delay for rate limiting
+        await asyncio.sleep(RATE_LIMIT_DELAY * random.uniform(0.8, 1.2))
+
+        start_time = time.time()
+
+        try:
+            # Use the enhanced prompt for better quality
+            result = await generate_question_with_openai_async_enhanced(
+                content, content_source, difficulty_level, question_type,
+                industry_focus, include_real_world, multi_step, previous_question, variation_seed
+            )
+
+            processing_time = time.time() - start_time
+            logger.info(f"Enhanced concurrent generation completed in {processing_time:.2f}s")
+
+            return result
+
+        except Exception as e:
+            processing_time = time.time() - start_time
+            logger.error(f"Enhanced concurrent generation failed after {processing_time:.2f}s: {str(e)}")
+            raise
+
+async def generate_question_with_openai_async_enhanced(content, content_source, difficulty_level, question_type="application",
+                                                     industry_focus="auto", include_real_world=True, multi_step=False,
+                                                     previous_question=None, variation_seed=None):
+    """Enhanced OpenAI generation using the improved prompt structure"""
+
+    # Start parallel processing pipeline
+    start_time = time.time()
+
+    # Create unique variation seed for different questions
+    if variation_seed is None:
+        variation_seed = str(int(time.time() * 1000))[-6:]
+
+    # Task 1: Content preprocessing (parallel with other tasks)
+    async def preprocess_content():
+        normalized_content = normalize_vietnamese_text(content)
+        language = detect_language(normalized_content)
+        return normalized_content, language
+
+    # Task 2: Prepare OpenAI parameters with optimized settings for precision
+    async def prepare_openai_params():
+        temperature = round(random.uniform(0.6, 0.8), 2)  # Reduced for more focused responses
+        top_p = round(random.uniform(0.75, 0.85), 2)      # Reduced for more precise language
+
+        headers = {
+            'Authorization': f'Bearer {OPENAI_API_KEY}',
+            'Content-Type': 'application/json'
+        }
+
+        return temperature, top_p, headers
+
+    # Task 3: Setup HTTP client with optimized settings
+    async def setup_http_client():
+        import httpx
+        return httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0),  # Slightly reduced timeout
+            limits=httpx.Limits(max_connections=15, max_keepalive_connections=8)
+        )
+
+    # Execute preprocessing tasks in parallel
+    content_task = preprocess_content()
+    params_task = prepare_openai_params()
+    client_task = setup_http_client()
+
+    # Wait for all preprocessing to complete
+    (normalized_content, language), (temperature, top_p, headers), client = await asyncio.gather(
+        content_task, params_task, client_task
+    )
+
+    # Task 4: Create enhanced high-quality prompt
+    prompt = create_level3_prompt_enhanced_quality(
+        normalized_content, content_source, difficulty_level, question_type,
+        industry_focus, include_real_world, multi_step, language,
+        previous_question, variation_seed
+    )
+
+    # Prepare OpenAI request data with optimized parameters for quality and speed
+    data = {
+        'model': 'gpt-3.5-turbo',
+        'messages': [
+            {
+                'role': 'system',
+                'content': f'You are an expert educational content creator specializing in {language} language learning materials. Generate specific, actionable Level 3 questions with measurable outcomes. ALWAYS respond with VALID JSON only. Focus on precision and specificity. Variation seed: {variation_seed}'
+            },
+            {
+                'role': 'user',
+                'content': prompt
+            }
+        ],
+        'max_tokens': 1200,  # Increased for detailed enhanced responses
+        'temperature': temperature,
+        'top_p': top_p,
+        'frequency_penalty': 0.2,  # Reduced to allow specific terminology
+        'presence_penalty': 0.1    # Reduced to allow detailed specifications
+    }
+
+    # Retry with exponential backoff and enhanced error handling
+    max_retries = 3
+    base_delay = 0.3  # Reduced base delay for faster retries
+
+    for attempt in range(max_retries):
+        try:
+            response = await client.post('https://api.openai.com/v1/chat/completions',
+                                       headers=headers, json=data)
+
+            if response.status_code == 200:
+                result = response.json()
+                content_text = result['choices'][0]['message']['content'].strip()
+
+                # Enhanced JSON parsing with better error handling
+                try:
+                    question_data = json.loads(content_text)
+
+                    # Validate enhanced response structure
+                    required_fields = ['main_question', 'specific_deliverables', 'success_criteria', 'constraints']
+                    missing_fields = [field for field in required_fields if field not in question_data]
+
+                    if missing_fields:
+                        logger.warning(f"Enhanced response missing fields: {missing_fields}")
+
+                    processing_time = time.time() - start_time
+
+                    # Enhanced response with quality metrics
+                    return {
+                        "question": question_data.get("main_question", ""),
+                        "scenario": question_data.get("scenario", ""),
+                        "deliverables": question_data.get("specific_deliverables", []),
+                        "success_criteria": question_data.get("success_criteria", []),
+                        "constraints": question_data.get("constraints", []),
+                        "follow_up_questions": question_data.get("follow_up_questions", []),
+                        "evaluation_rubric": question_data.get("evaluation_rubric", {}),
+                        "hints": question_data.get("hints", []),
+                        "timeNeeded": question_data.get("time_needed", "15-20 minutes"),
+                        "educationalValue": question_data.get("why_this_is_valuable", ""),
+                        "metadata": {
+                            "generation_time_ms": int(processing_time * 1000),
+                            "prompt_version": "enhanced_v1",
+                            "quality_optimized": True,
+                            "concurrent_processing": True,
+                            "variation_seed": variation_seed,
+                            "language": language,
+                            "temperature": temperature,
+                            "top_p": top_p
+                        }
+                    }
+
+                except json.JSONDecodeError as e:
+                    logger.error(f"Enhanced JSON parsing failed on attempt {attempt + 1}: {e}")
+                    if attempt == max_retries - 1:
+                        raise Exception(f"JSON parsing failed after {max_retries} attempts")
+                    else:
+                        await asyncio.sleep(base_delay * (2 ** attempt))
+                        continue
+
+            else:
+                logger.warning(f"Enhanced OpenAI API error on attempt {attempt + 1}: {response.status_code}")
+                if attempt == max_retries - 1:
+                    raise Exception(f"OpenAI API error: {response.status_code}")
+                else:
+                    await asyncio.sleep(base_delay * (2 ** attempt))
+                    continue
+
+        except Exception as e:
+            logger.error(f"Enhanced request failed on attempt {attempt + 1}: {str(e)}")
+            if attempt == max_retries - 1:
+                raise
+            else:
+                await asyncio.sleep(base_delay * (2 ** attempt))
+                continue
+        finally:
+            if 'client' in locals():
+                await client.aclose()
 
 async def generate_question_with_openai_async_optimized(content, content_source, difficulty_level, question_type="application",
                                                       industry_focus="auto", include_real_world=True, multi_step=False,
@@ -1183,15 +1438,14 @@ async def process_question_chunk(chunk: List[Dict], chunk_index: int, context) -
         }
 
 async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
-    """Generate multiple Level 3 questions with parallelized pipeline and infrastructure optimization."""
+    """Generate multiple Level 3 questions with ENHANCED parallelized pipeline and quality optimization."""
     start_time = time.time()
 
-    logger.info(f"🚀 LEVEL 3 PARALLELIZED PIPELINE: Processing {len(requests)} questions with optimized infrastructure")
+    logger.info(f"🚀 ENHANCED LEVEL 3 PIPELINE: Processing {len(requests)} questions with quality-optimized concurrency")
 
-    # Optimized concurrency based on infrastructure limits
-    # Balance between OpenAI rate limits and Lambda performance
-    optimal_concurrency = min(len(requests), 8)  # Increased for better throughput
-    semaphore = asyncio.Semaphore(optimal_concurrency)
+    # Enhanced concurrency using the global semaphore for consistency
+    # This ensures we use the same 18 concurrent operations across all processing
+    logger.info(f"Using enhanced concurrency control with {CONCURRENT_SEMAPHORE._value} concurrent operations")
 
     # Ultra-optimized HTTP client pool for maximum throughput
     import httpx
@@ -1271,8 +1525,8 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
                     content_task, params_task, metadata_task
                 )
 
-                # Generate question with ultra-optimized pipeline
-                result = await generate_question_with_openai_async_ultra_optimized(
+                # Generate question with ENHANCED concurrent processing and quality optimization
+                result = await generate_question_with_enhanced_concurrency(
                     combined_content,
                     content_source,
                     params['difficulty_level'],
@@ -1281,9 +1535,7 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
                     params['include_real_world'],
                     params['multi_step'],
                     params['previous_question'],
-                    params['variation_seed'],
-                    client,  # Pass shared client for connection reuse
-                    rag_context  # Pass enhanced RAG context
+                    params['variation_seed']
                 )
 
                 # Add request metadata to result
@@ -1600,8 +1852,8 @@ async def handle_single_request_async(body, context):
         logger.info(f"Using combined content for OpenAI question generation: {len(combined_content)} characters")
         logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
 
-        # Use optimized async version with infrastructure optimization
-        result = await generate_question_with_openai_async(
+        # Use ENHANCED concurrent processing with improved prompts and quality optimization
+        result = await generate_question_with_enhanced_concurrency(
             combined_content, content_source, difficulty_level, question_type,
             industry_focus, include_real_world, multi_step, previous_question, variation_seed
         )
