@@ -655,96 +655,81 @@ Make it educational, comprehensive, and well-structured. Use specific examples w
                 "action_completed": False
             }
 
-def _format_atoms_for_display(self, atoms_list: List[Dict], note_id: str = None) -> str:
-    """
-    ✅ FIXED: Format atoms for readable display with clean structure
-    """
-    try:
-        # Header
-        header_parts = [f"🧩 **All Your Atoms ({len(atoms_list)} total)**"]
-        
-        if note_id:
-            header_parts.append(f"📋 **Source Note ID:** {note_id[:12]}...")
-        
-        response_parts = ["\n".join(header_parts), ""]
-        
-        # Group atoms by type if available
-        atoms_by_type = {}
-        for atom in atoms_list:
-            atom_type = atom.get("Type", atom.get("type", "concept"))
-            if atom_type not in atoms_by_type:
-                atoms_by_type[atom_type] = []
-            atoms_by_type[atom_type].append(atom)
-        
-        # Display atoms by type
-        type_icons = {
-            "concept": "💡",
-            "definition": "📚", 
-            "example": "📝",
-            "relationship": "🔗",
-            "fact": "⚡",
-            "process": "🔄",
-            "principle": "🎯"
-        }
-        
-        for atom_type, atoms in atoms_by_type.items():
-            icon = type_icons.get(atom_type, "🧩")
-            response_parts.append(f"## {icon} **{atom_type.title()} ({len(atoms)} atoms)**")
-            response_parts.append("")
+    def _format_atoms_for_display(self, atoms_list: List[Dict], note_id: str = None) -> str:
+        """
+        ✅ Format atoms for readable display
+        """
+        try:
+            # Header
+            header_parts = [f"📖 **Extracted Knowledge Atoms ({len(atoms_list)} found)**"]
             
-            for i, atom in enumerate(atoms[:10], 1):  # Limit to 10 per type
-                atom_id = atom.get("AtomId", atom.get("atomId", "unknown"))[:8]
-                title = atom.get("Title", atom.get("title", f"Atom {i}"))
-                content = atom.get("Content", atom.get("content", "No content"))
-                created_at = atom.get("CreatedAt", atom.get("createdAt", ""))
-                
-                # Format creation date
-                date_str = ""
-                if created_at:
-                    try:
-                        from datetime import datetime
-                        date_obj = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                        date_str = date_obj.strftime('%Y-%m-%d')
-                    except:
-                        date_str = created_at[:10] if len(created_at) >= 10 else "Unknown"
-                else:
-                    date_str = "Unknown"
-                
-                # Clean and truncate content for preview
-                content_preview = content.strip()
-                if len(content_preview) > 120:
-                    # Find a good breaking point (sentence end or word boundary)
-                    truncate_pos = 120
-                    last_period = content_preview.rfind('.', 0, truncate_pos)
-                    last_space = content_preview.rfind(' ', 0, truncate_pos)
-                    
-                    if last_period > 80:  # If there's a sentence end reasonably close
-                        content_preview = content_preview[:last_period + 1]
-                    elif last_space > 80:  # Otherwise break at word boundary
-                        content_preview = content_preview[:last_space] + "..."
-                    else:  # Fallback to hard truncate
-                        content_preview = content_preview[:120] + "..."
-                
-                # ✅ CLEAN FORMAT: Each atom in structured format
-                response_parts.append(f"**{i}. {title}**")
-                response_parts.append(f"   📝 {content_preview}")
-                response_parts.append(f"   📅 {date_str} • `ID: {atom_id}`")
-                response_parts.append("")  # Empty line between atoms
+            if note_id:
+                header_parts.append(f"📋 **Source Note ID:** {note_id[:12]}...")
             
-            if len(atoms) > 10:
-                response_parts.append(f"   ✨ *... and {len(atoms) - 10} more {atom_type} atoms*")
+            response_parts = ["\n".join(header_parts), ""]
+            
+            # Group atoms by type if available
+            atoms_by_type = {}
+            for atom in atoms_list:
+                atom_type = atom.get("type", "concept")
+                if atom_type not in atoms_by_type:
+                    atoms_by_type[atom_type] = []
+                atoms_by_type[atom_type].append(atom)
+            
+            # Display atoms by type
+            type_icons = {
+                "concept": "💡",
+                "definition": "📚", 
+                "example": "📝",
+                "relationship": "🔗",
+                "fact": "⚡",
+                "process": "🔄",
+                "principle": "🎯"
+            }
+            
+            for atom_type, atoms in atoms_by_type.items():
+                icon = type_icons.get(atom_type, "🧩")
+                response_parts.append(f"## {icon} **{atom_type.title()} ({len(atoms)})**")
                 response_parts.append("")
-        
-        # ✅ CLEAN SUMMARY with proper separator
-        response_parts.append("---")
-        response_parts.append("")
-        response_parts.append("📊 **Summary:**")
-        response_parts.append(f"• **Total Atoms:** {len(atoms_list)}")
-        response_parts.append(f"• **Types Found:** {', '.join(atoms_by_type.keys())}")
-        response_parts.append("• **Status:** Ready for knowledge connections! 🚀")
-        
-        return "\n".join(response_parts)
-        
-    except Exception as e:
-        print(f"❌ Error formatting atoms: {e}")
-        return f"🧩 **Atoms Found:** {len(atoms_list)}\n\n✅ {len(atoms_list)} atoms were retrieved successfully, but formatting encountered an issue.\n\n📊 **Quick Stats:** {len(atoms_list)} atoms ready for use."
+                
+                for i, atom in enumerate(atoms[:10], 1):  # Limit to 10 per type
+                    atom_id = atom.get("AtomId", "unknown")[:8]
+                    title = atom.get("Title", atom.get("title", f"Atom {i}"))
+                    content = atom.get("Content", atom.get("content", "No content"))
+                    created_at = atom.get("CreatedAt", atom.get("createdAt", ""))
+                    
+                    # Format creation date
+                    date_str = ""
+                    if created_at:
+                        try:
+                            from datetime import datetime
+                            date_obj = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                            date_str = f" • {date_obj.strftime('%Y-%m-%d %H:%M')}"
+                        except:
+                            date_str = f" • {created_at[:10]}"
+                    
+                    # Truncate long content
+                    if len(content) > 200:
+                        content = content[:200] + "..."
+                    
+                    response_parts.append(f"**{i}. {title}**{date_str}")
+                    response_parts.append(f"   {content}")
+                    response_parts.append(f"   `ID: {atom_id}`")
+                    response_parts.append("")
+                
+                if len(atoms) > 10:
+                    response_parts.append(f"   ... and {len(atoms) - 10} more {atom_type} atoms")
+                    response_parts.append("")
+            
+            # Summary
+            response_parts.append("---")
+            response_parts.append(f"**📊 Summary:**")
+            response_parts.append(f"- Total Atoms: {len(atoms_list)}")
+            response_parts.append(f"- Types Found: {', '.join(atoms_by_type.keys())}")
+            response_parts.append(f"- Ready for knowledge connections and learning!")
+            
+            return "\n".join(response_parts)
+            
+        except Exception as e:
+            print(f"❌ Error formatting atoms: {e}")
+            return f"📖 **Atoms Found:** {len(atoms_list)}\n\nAtoms were found but could not be formatted properly. Raw count: {len(atoms_list)} atoms."
