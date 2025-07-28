@@ -93,6 +93,7 @@ export interface ReviewSessionSummary {
 
 export interface AttemptDetail {
   attemptId: string
+  questionId?: string // Link to specific question in UnifiedSessionQuestions
   sessionId: string
   attemptNumber: number
   level: number

@@ -165,6 +165,7 @@ namespace NoteManagementFunction.Handlers
     public class AttemptDetail
     {
         public string AttemptId { get; set; }
+        public string QuestionId { get; set; } // Link to specific question in UnifiedSessionQuestions
         public string SessionId { get; set; }
         public int AttemptNumber { get; set; }
         public int Level { get; set; }

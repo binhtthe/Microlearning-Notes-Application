@@ -114,6 +114,7 @@ export interface UnifiedQuestionData {
 
 export interface UnifiedAttempt {
   attemptId: string;
+  questionId?: string; // Link to specific question in UnifiedSessionQuestions
   attemptNumber: number;
   level: number;
   timestamp: string;

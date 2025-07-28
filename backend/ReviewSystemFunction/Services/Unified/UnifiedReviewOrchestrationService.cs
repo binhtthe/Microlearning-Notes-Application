@@ -1681,6 +1681,7 @@ namespace ReviewSystemFunction.Services.Unified
                 var attempt = new UnifiedAttempt
                 {
                     AttemptId = Guid.NewGuid().ToString(),
+                    QuestionId = currentAtom.CurrentQuestion?.QuestionId, // Link to specific question
                     AttemptNumber = GetCurrentAttemptNumber(currentAtom, request.Level),
                     Level = request.Level,
                     Timestamp = DateTime.UtcNow,
