@@ -1165,19 +1165,18 @@ def get_localized_message(key: str, language: str, **kwargs) -> str:
     return messages.get(key, {}).get(language, messages.get(key, {}).get("en", f"Missing translation: {key}"))
 
 
+# app/agent/langraph_tools.py - FIXED get_all_atoms_tool
+
 @tool
 def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
     """
-    🧩 Get ALL atoms from user's database
-    Use when user asks for "all atoms", "tất cả atoms", "show all my atoms", "list all atoms"
+    🧩 Get ALL atoms from user's database - FIXED FORMATTING
     """
     
     from app.agent.user_context import get_current_user_id
     actual_user_id = get_current_user_id()
     
     print(f"🧩 Getting ALL atoms for user: {actual_user_id}")
-    print(f"🔍 [DEBUG] Tool param user_id: {user_id}")
-    print(f"🔍 [DEBUG] Global context user_id: {actual_user_id}")
     
     try:
         from app.service_initializer import atom_service
@@ -1195,8 +1194,12 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
         
         print(f"✅ Found {len(all_atoms)} total atoms")
         
-        # Format all atoms
-        response_parts = [f"🧩 **All Your Atoms ({len(all_atoms)} total):**\n"]
+        # ✅ FIXED: Better formatting with proper structure
+        response_parts = []
+        
+        # Header
+        response_parts.append(f"# 🧩 All Your Atoms ({len(all_atoms)} total)")
+        response_parts.append("")  # Empty line
         
         # Group by type if available
         atoms_by_type = {}
@@ -1206,32 +1209,37 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
                 atoms_by_type[atom_type] = []
             atoms_by_type[atom_type].append(atom)
         
+        # Display each type section
         for atom_type, atoms in atoms_by_type.items():
-            response_parts.append(f"**{atom_type.title()} ({len(atoms)}):**")
+            response_parts.append(f"## 💡 {atom_type.title()} ({len(atoms)})")
+            response_parts.append("")
             
-            for i, atom in enumerate(atoms[:5], 1):  # Show first 5 per type
+            for i, atom in enumerate(atoms[:10], 1):  # Show first 10 per type
                 title = atom.get("Title", atom.get("title", f"Atom {i}"))
                 content = atom.get("Content", atom.get("content", ""))
                 created_at = atom.get("CreatedAt", atom.get("createdAt", "Unknown date"))
                 
-                # Content preview
-                content_preview = content[:100] + "..." if len(content) > 100 else content
+                # Content preview - CLEAN
+                content_preview = content[:150] + "..." if len(content) > 150 else content
                 
-                atom_info = f"   {i}. **{title}**\n"
-                atom_info += f"      📝 {content_preview}\n"
-                atom_info += f"      📅 {created_at[:10] if created_at != 'Unknown date' else created_at}\n"
-                
-                response_parts.append(atom_info)
+                # ✅ FIXED: Clean formatting
+                response_parts.append(f"**{i}. {title}**")
+                response_parts.append(f"📝 {content_preview}")
+                response_parts.append(f"📅 Created: {created_at[:10] if created_at != 'Unknown date' else created_at}")
+                response_parts.append("")  # Empty line between atoms
             
-            if len(atoms) > 5:
-                response_parts.append(f"   ... and {len(atoms) - 5} more {atom_type} atoms\n")
+            if len(atoms) > 10:
+                response_parts.append(f"*... and {len(atoms) - 10} more {atom_type} atoms*")
+                response_parts.append("")
         
-        # Add summary
-        response_parts.append(f"\n**📊 Summary:**")
-        response_parts.append(f"- Total Atoms: {len(all_atoms)}")
-        response_parts.append(f"- Types: {', '.join(atoms_by_type.keys())}")
-        response_parts.append(f"- Ready for knowledge connections!")
+        # Summary section
+        response_parts.append("---")
+        response_parts.append("## 📊 Summary")
+        response_parts.append(f"- **Total Atoms:** {len(all_atoms)}")
+        response_parts.append(f"- **Types Found:** {', '.join(atoms_by_type.keys())}")
+        response_parts.append("- **Status:** Ready for knowledge connections!")
         
+        # ✅ FIXED: Join with proper newlines
         final_response = "\n".join(response_parts)
         
         return {
@@ -1245,7 +1253,7 @@ def get_all_atoms_tool(user_input: str, user_id: str = "default") -> dict:
     except Exception as e:
         print(f"❌ Error getting all atoms: {e}")
         return {
-            "all_atoms_result": f"Sorry, I couldn't retrieve your atoms. Error: {str(e)}",
+            "all_atoms_result": f"❌ Sorry, I couldn't retrieve your atoms.\n\n**Error:** {str(e)}",
             "atoms_count": 0,
             "found_atoms": False
         }
