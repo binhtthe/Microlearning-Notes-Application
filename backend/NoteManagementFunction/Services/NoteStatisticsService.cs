@@ -1155,26 +1155,85 @@ namespace NoteManagementFunction.Services
 
             try
             {
-                // Use scan operation with filter on AtomId and Level
+                // Method 1: Try to find by AtomId_Level composite key (most efficient)
+                string atomIdLevel = $"{atomId}#{level}";
+                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Trying to find by AtomId_Level: {atomIdLevel}");
+
                 var scanRequest = new ScanRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "contains(QuestionKey, :atomId) AND #level = :level",
-                    ExpressionAttributeNames = new Dictionary<string, string>
-                    {
-                        { "#level", "Level" }
-                    },
+                    FilterExpression = "AtomId_Level = :atomIdLevel",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":atomId", new AttributeValue { S = atomId } },
-                        { ":level", new AttributeValue { N = level.ToString() } }
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } }
                     },
                     Limit = 1
                 };
 
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Scanning table: {_unifiedSessionQuestionsTableName}");
                 var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Scan returned {response.Items.Count} questions");
+                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 1 (AtomId_Level) returned {response.Items.Count} questions");
+
+                // Method 2: If not found, try by AtomId and Level separately
+                if (response.Items.Count == 0)
+                {
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 1 failed, trying Method 2 (AtomId + Level)");
+                    scanRequest = new ScanRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName,
+                        FilterExpression = "AtomId = :atomId AND #level = :level",
+                        ExpressionAttributeNames = new Dictionary<string, string>
+                        {
+                            { "#level", "Level" }
+                        },
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":atomId", new AttributeValue { S = atomId } },
+                            { ":level", new AttributeValue { N = level.ToString() } }
+                        },
+                        Limit = 1
+                    };
+
+                    response = await _dynamoDbClient.ScanAsync(scanRequest);
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 2 (AtomId + Level) returned {response.Items.Count} questions");
+                }
+
+                // Method 3: If still not found, try broader search by AtomId only and filter by level
+                if (response.Items.Count == 0)
+                {
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 2 failed, trying Method 3 (AtomId only)");
+                    scanRequest = new ScanRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName,
+                        FilterExpression = "AtomId = :atomId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":atomId", new AttributeValue { S = atomId } }
+                        }
+                    };
+
+                    response = await _dynamoDbClient.ScanAsync(scanRequest);
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 3 (AtomId only) returned {response.Items.Count} questions");
+
+                    // Filter by level manually if we found multiple items
+                    if (response.Items.Count > 0)
+                    {
+                        var filteredItems = response.Items.Where(item =>
+                            item.ContainsKey("Level") &&
+                            item["Level"].N != null &&
+                            int.Parse(item["Level"].N) == level).ToList();
+
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: After level filtering: {filteredItems.Count} questions");
+
+                        if (filteredItems.Count > 0)
+                        {
+                            response.Items = filteredItems;
+                        }
+                        else
+                        {
+                            response.Items.Clear();
+                        }
+                    }
+                }
 
                 if (response.Items.Count > 0)
                 {
@@ -1185,29 +1244,48 @@ namespace NoteManagementFunction.Services
                     string correctAnswer = "Answer not available";
                     string questionData = null;
 
+                    // Debug: Log all available keys in the item
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Available keys in item: {string.Join(", ", item.Keys)}");
+
                     if (item.ContainsKey("QuestionContent") && item["QuestionContent"].S != null)
+                    {
                         questionContent = item["QuestionContent"].S;
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found QuestionContent: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+                    }
                     else if (item.ContainsKey("Content") && item["Content"].S != null)
+                    {
                         questionContent = item["Content"].S;
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found Content: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+                    }
 
                     if (item.ContainsKey("CorrectAnswer") && item["CorrectAnswer"].S != null)
+                    {
                         correctAnswer = item["CorrectAnswer"].S;
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found CorrectAnswer: {correctAnswer}");
+                    }
                     else if (item.ContainsKey("Answer") && item["Answer"].S != null)
+                    {
                         correctAnswer = item["Answer"].S;
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found Answer: {correctAnswer}");
+                    }
 
                     // Extract additional question data (options, hints, etc.)
                     if (item.ContainsKey("QuestionData") && item["QuestionData"].S != null)
+                    {
                         questionData = item["QuestionData"].S;
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found QuestionData: {questionData.Substring(0, Math.Min(100, questionData.Length))}...");
+                    }
 
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found question for atom {atomId}, level {level}");
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Successfully found question for atom {atomId}, level {level}");
                     return (questionContent, correctAnswer, questionData);
                 }
 
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found for atom {atomId}, level {level}");
+                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found for atom {atomId}, level {level} after trying all methods");
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] GetQuestionContentAsync for attempt {attemptId}: {ex.Message}");
+                Console.WriteLine($"[ERROR] GetQuestionContentAsync stack trace: {ex.StackTrace}");
             }
 
             return ("Question not available", "Answer not available", null);
