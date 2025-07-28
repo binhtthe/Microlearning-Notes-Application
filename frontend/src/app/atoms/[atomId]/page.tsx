@@ -8,142 +8,25 @@ import {
   ArrowLeft,
   CheckCircle,
   XCircle,
-  BookOpen,
   Play,
-  Trophy,
-  Compass,
-  Hash,
-  Target,
   Eye,
   Lightbulb,
   Rocket,
-  ChevronDown,
-  ChevronUp,
-  Award,
-  TrendingUp,
-  Activity,
-  FileText,
-  Layers,
   Clock,
-  Zap,
   BarChart3,
-  Calendar,
-  Flame,
-  Shield,
-  Sparkles,
-  Timer,
-  Users,
-  Gauge,
-  Hexagon,
-  Atom,
-  Microscope,
-  FlaskConical,
-  Beaker,
-  Dna,
-  Orbit,
-  Cpu,
-  Network,
-  GitBranch,
-  Workflow,
-  Puzzle,
-  Gem,
-  Crown,
-  Medal,
-  Bookmark,
-  Filter,
-  Search,
-  MoreHorizontal,
-  ExternalLink,
-  Share2,
-  Download,
-  RefreshCw,
-  Settings,
-  Info,
-  HelpCircle,
-  Edit3,
-  Archive,
-  Trash2,
   ChevronRight,
   ChevronLeft,
-  Maximize2,
-  Minimize2,
-  RotateCcw,
-  FastForward,
-  Rewind,
-  Volume2,
-  VolumeX,
-  Sun,
-  Moon,
-  Palette,
-  Grid,
-  List,
-  BarChart,
-  PieChart,
-  LineChart,
-  Map,
-  Navigation,
-  Radar,
-  Focus,
-  Scan,
-  Telescope,
-  Binoculars,
-  Fingerprint,
-  Key,
-  Lock,
-  Unlock,
-  Database,
-  Server,
-  Cloud,
-  Wifi,
-  Signal,
-  Battery,
-  Power,
-  Plug,
-  Cable,
-  Bluetooth,
-  Radio,
-  Satellite,
-  Globe,
-  MapPin,
-  Route,
-  Car,
-  Plane,
-  Ship,
-  Train,
-  Bike,
-  Home,
-  Building,
-  Factory,
-  Store,
-  School,
-  Hospital,
-  Church,
-  Mountain,
-  Trees,
-  Flower,
-  Leaf,
-  Snowflake,
-  Droplets,
-  Wind,
-  Thermometer,
-  Umbrella,
-  CloudRain,
-  CloudSnow,
-  CloudLightning,
-  Rainbow,
-  Sunrise,
-  Sunset,
-  Stars,
-  TestTube,
-  Pill,
-  Syringe,
-  Stethoscope,
-  Heart,
-  Bolt,
-  Diamond,
-  Crosshair,
   Brain,
   Star,
+  Compass,
+  BookOpen,
+  Hash,
+  Edit3,
+  Share2,
+  Bookmark,
+  TrendingUp,
+  Archive,
+  Trash2,
 } from "lucide-react";
 
 // Clean interfaces for scientific atom detail display
@@ -367,7 +250,7 @@ export default function ProfessionalAtomDetailPage() {
         setCurrentAtomIndex(currentIndex);
 
         console.log(`✅ Loaded ${atomList.length} atoms from note, current index: ${currentIndex}`);
-        console.log(`📋 Atoms in note:`, atomList.map(a => `${a.title} (${a.id})`));
+        console.log(`📋 Atoms in note:`, atomList.map((a: any) => `${a.title} (${a.id})`));
       } else {
         console.error('❌ Failed to load note atoms:', response.status, response.statusText);
         // Set empty state on error
@@ -557,32 +440,34 @@ export default function ProfessionalAtomDetailPage() {
     );
   }
 
-  // Compact Information-Focused Layout
+  // Professional Horizontal Layout
   return (
-    <div className="min-h-screen bg-[var(--background-secondary)]">
-      {/* Compact Header - Following Note Statistics Pattern */}
-      <header className="bg-[var(--card)] border-b border-[var(--border)] sticky top-0 z-10">
+    <div className="min-h-screen bg-gray-50">
+      {/* Clean Header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="w-full px-7 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <button
                 onClick={() => router.push(`/notes/${atomData.noteId}/statistics`)}
-                className="p-1.5 hover:bg-[var(--accent)] rounded-lg transition-colors"
+                className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
               >
-                <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
+                <ArrowLeft className="w-4 h-4 text-gray-600" />
               </button>
-              <div>
-                <h1 className="text-lg font-semibold text-[var(--foreground)]">
-                  Atom Review Data Statistics
-                </h1>
-                <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)] mt-0.5">
-                  <span>{atomData.title}</span>
-                  <span>•</span>
-                  <span>Level {atomData.currentLevel}</span>
+                              <div>
+                  <h1 className="text-base font-semibold text-gray-900">
+                    {atomData.title}
+                  </h1>
+                <div className="flex items-center space-x-3 text-xs text-gray-600 mt-0.5">
+                  <span>Level {atomData.currentLevel}/3</span>
                   <span>•</span>
                   {atomData.reviewStatus === 'failed' ? (
-                    <span className="px-2 py-1 bg-red-100 text-red-700 rounded-md font-medium">
+                    <span className="px-2 py-1 bg-red-50 text-red-700 rounded-md text-xs font-medium">
                       Failed
+                    </span>
+                  ) : atomData.reviewStatus === 'completed' ? (
+                    <span className="px-2 py-1 bg-green-50 text-green-700 rounded-md text-xs font-medium">
+                      Completed
                     </span>
                   ) : (
                     <span className="capitalize">{atomData.reviewStatus.replace('_', ' ')}</span>
@@ -591,472 +476,519 @@ export default function ProfessionalAtomDetailPage() {
               </div>
             </div>
 
-            {/* Navigation Buttons */}
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={navigateToPrevious}
-                className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
-                title={currentAtomIndex > 0 ? `Previous: ${noteAtoms[currentAtomIndex - 1]?.title} (← or H)` : "No previous atom"}
-                disabled={currentAtomIndex <= 0 || noteAtoms.length === 0}
-              >
-                <ChevronLeft className="w-4 h-4 text-gray-600 group-hover:text-gray-800" />
-              </button>
+                         {/* Professional Navigation */}
+             <div className="flex items-center space-x-3">
+               {/* Previous Button */}
+               <button
+                 onClick={navigateToPrevious}
+                 className="flex items-center space-x-2 px-3 py-1.5 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
+                 title={currentAtomIndex > 0 ? `Previous: ${noteAtoms[currentAtomIndex - 1]?.title}` : "No previous atom"}
+                 disabled={currentAtomIndex <= 0 || noteAtoms.length === 0}
+               >
+                 <ChevronLeft className="w-4 h-4 text-gray-600 group-hover:text-gray-800" />
+                 <span className="text-xs font-medium text-gray-600 group-hover:text-gray-800 hidden sm:inline">
+                   Previous
+                 </span>
+               </button>
 
-              <div className="inline-flex items-center px-3 py-1 bg-blue-50 border border-blue-200 rounded-full">
-                <div className="w-1.5 h-1.5 bg-blue-500 rounded-full mr-2"></div>
-                <span className="text-xs font-semibold text-blue-800">
-                  {isLoadingNavigation ? '...' :
-                   noteAtoms.length > 0 ? `${currentAtomIndex + 1} / ${noteAtoms.length}` : '- / -'}
-                </span>
-              </div>
+               {/* Counter with enhanced styling */}
+               <div className="flex items-center space-x-2 px-3 py-1.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg">
+                 <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                 <span className="text-xs font-semibold text-blue-800">
+                   {isLoadingNavigation ? (
+                     <div className="flex items-center space-x-1">
+                       <div className="w-3 h-3 border border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+                       <span>Loading...</span>
+                     </div>
+                   ) : noteAtoms.length > 0 ? (
+                     `${currentAtomIndex + 1} of ${noteAtoms.length}`
+                   ) : (
+                     '- of -'
+                   )}
+                 </span>
+               </div>
 
-              <button
-                onClick={navigateToNext}
-                className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
-                title={currentAtomIndex < noteAtoms.length - 1 ? `Next: ${noteAtoms[currentAtomIndex + 1]?.title} (→ or L)` : "No next atom"}
-                disabled={currentAtomIndex >= noteAtoms.length - 1 || noteAtoms.length === 0}
-              >
-                <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-gray-800" />
-              </button>
-            </div>
+               {/* Next Button */}
+               <button
+                 onClick={navigateToNext}
+                 className="flex items-center space-x-2 px-3 py-1.5 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
+                 title={currentAtomIndex < noteAtoms.length - 1 ? `Next: ${noteAtoms[currentAtomIndex + 1]?.title}` : "No next atom"}
+                 disabled={currentAtomIndex >= noteAtoms.length - 1 || noteAtoms.length === 0}
+               >
+                 <span className="text-xs font-medium text-gray-600 group-hover:text-gray-800 hidden sm:inline">
+                   Next
+                 </span>
+                 <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-gray-800" />
+               </button>
+             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Content - Compact Layout */}
+      {/* Main Content - Two Column Layout */}
       <main className="w-full px-7 py-3">
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
-          {/* Atom Status Overview */}
-          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] shadow-sm">
-            <div className="px-4 py-3 border-b border-[var(--border)] bg-gradient-to-r from-blue-50 to-indigo-50">
-              <h2 className="text-sm font-semibold text-[var(--foreground)] flex items-center space-x-2">
-                <Target className="w-4 h-4 text-blue-600" />
-                <span>Atom Learning Progress Overview</span>
-              </h2>
-            </div>
-            <div className="p-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Overall Status */}
-                <div className="text-center">
-                  <div className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center mb-2 ${
-                    atomData.reviewStatus === 'completed' ? 'bg-green-100' :
-                    atomData.reviewStatus === 'failed' ? 'bg-red-100' :
-                    atomData.reviewStatus === 'in_progress' ? 'bg-blue-100' : 'bg-gray-100'
-                  }`}>
-                    {atomData.reviewStatus === 'completed' ? <Trophy className="w-8 h-8 text-green-600" /> :
-                     atomData.reviewStatus === 'failed' ? <XCircle className="w-8 h-8 text-red-600" /> :
-                     atomData.reviewStatus === 'in_progress' ? <Clock className="w-8 h-8 text-blue-600" /> :
-                     <Play className="w-8 h-8 text-gray-600" />}
+          {/* Left Column - Main Content */}
+          <div className="lg:col-span-2">
+            {/* Atom Content */}
+            <div className="bg-white rounded-lg border border-gray-200 shadow-sm h-[280px]">
+              <div className="p-4 flex-1 flex flex-col">
+                {/* Header with title and indicators */}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-6 h-6 bg-blue-100 rounded-md flex items-center justify-center">
+                      <BookOpen className="w-3 h-3 text-blue-600" />
+                    </div>
+                    <h2 className="text-sm font-semibold text-gray-900">Atom Content</h2>
                   </div>
-                  <div className="text-sm font-semibold text-[var(--foreground)]">
-                    {atomData.reviewStatus === 'completed' ? 'Completed All Levels' :
-                     atomData.reviewStatus === 'failed' ? `Failed at Level ${atomData.currentLevel}` :
-                     atomData.reviewStatus === 'in_progress' ? `In Progress - Level ${atomData.currentLevel}` :
+                  <div className="flex items-center space-x-3">
+                    <DifficultyIndicator level={atomData.difficulty} />
+                    <ImportanceIndicator level={atomData.importance} />
+                  </div>
+                </div>
+
+                {/* Main content */}
+                <div className="prose prose-base max-w-none text-gray-800 leading-relaxed text-base flex-1 mb-3">
+                  <div dangerouslySetInnerHTML={{ __html: atomData.content }} />
+                </div>
+
+                {/* Additional information section */}
+                <div className="space-y-3">
+                  {/* Action buttons */}
+                  <div className="flex items-center space-x-2">
+                    <Link
+                      href={`/atoms/edit/${atomData.id}`}
+                      className="flex items-center space-x-1 px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-medium rounded-md hover:bg-blue-100 transition-colors"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Edit</span>
+                    </Link>
+                    <button
+                      onClick={() => {
+                        // TODO: Implement archive functionality
+                        console.log('Archive atom:', atomData.id);
+                      }}
+                      className="flex items-center space-x-1 px-3 py-1.5 bg-orange-50 text-orange-700 text-xs font-medium rounded-md hover:bg-orange-100 transition-colors"
+                    >
+                      <Archive className="w-3 h-3" />
+                      <span>Archive</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        // TODO: Implement delete functionality with confirmation
+                        if (confirm('Are you sure you want to delete this atom? This action cannot be undone.')) {
+                          console.log('Delete atom:', atomData.id);
+                        }
+                      }}
+                      className="flex items-center space-x-1 px-3 py-1.5 bg-red-50 text-red-700 text-xs font-medium rounded-md hover:bg-red-100 transition-colors"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+
+                  {/* Last updated info */}
+                  <div className="flex justify-between items-center text-xs text-gray-500">
+                    <span>
+                      {(() => {
+                        const createdDate = atomData.performance.firstReviewDate ? new Date(atomData.performance.firstReviewDate) : null;
+                        const updatedDate = atomData.lastReviewDate ? new Date(atomData.lastReviewDate) : null;
+                        
+                        let displayDate = null;
+                        let label = '';
+                        
+                        if (updatedDate && createdDate) {
+                          // Compare dates and use the newer one
+                          if (updatedDate > createdDate) {
+                            displayDate = updatedDate;
+                            label = 'Updated';
+                          } else {
+                            displayDate = createdDate;
+                            label = 'Created';
+                          }
+                        } else if (updatedDate) {
+                          displayDate = updatedDate;
+                          label = 'Updated';
+                        } else if (createdDate) {
+                          displayDate = createdDate;
+                          label = 'Created';
+                        }
+                        
+                        if (displayDate) {
+                          const now = new Date();
+                          const diffMs = now.getTime() - displayDate.getTime();
+                          const diffMins = Math.floor(diffMs / (1000 * 60));
+                          const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                          const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+                          
+                          if (diffMins < 1) {
+                            return `${label} just now`;
+                          } else if (diffMins < 60) {
+                            return `${label} ${diffMins} minutes ago`;
+                          } else if (diffHours < 24) {
+                            return `${label} ${diffHours} hours ago`;
+                          } else {
+                            return `${label} ${diffDays} days ago`;
+                          }
+                        }
+                        
+                        return 'No date available';
+                      })()}
+                    </span>
+                  </div>
+
+                  {/* Atom metadata - Only unique information */}
+                  {/* <div className="grid grid-cols-1 gap-3 text-xs">
+                    <div className="space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Source Note:</span>
+                        <span className="font-medium text-gray-900">{atomData.noteTitle}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Last Review:</span>
+                        <span className="font-medium text-gray-900">
+                          {atomData.lastReviewDate ? new Date(atomData.lastReviewDate).toLocaleDateString() : 'Never'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Next Review Level:</span>
+                        <span className="font-medium text-gray-900">{atomData.nextReviewLevel}/3</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Created:</span>
+                        <span className="font-medium text-gray-900">
+                          {atomData.performance.firstReviewDate ? new Date(atomData.performance.firstReviewDate).toLocaleDateString() : 'Unknown'}
+                        </span>
+                      </div>
+                    </div>
+                  </div> */}
+
+                  {/* Performance highlights */}
+                  {/* <div className="pt-3 border-t border-gray-200">
+                    <div className="flex items-center space-x-2 mb-2">
+                      <TrendingUp className="w-3 h-3 text-gray-500" />
+                      <span className="text-xs font-medium text-gray-700">Performance Highlights</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-gray-50 rounded-md p-2">
+                        <div className="text-gray-600 mb-1">Longest Streak</div>
+                        <div className="font-semibold text-gray-900">{atomData.performance.longestStreak} correct</div>
+                      </div>
+                      <div className="bg-gray-50 rounded-md p-2">
+                        <div className="text-gray-600 mb-1">Consecutive Correct</div>
+                        <div className="font-semibold text-gray-900">{atomData.performance.consecutiveCorrectAnswers} answers</div>
+                      </div>
+                    </div>
+                  </div> */}
+
+                  {/* Tags section */}
+                  {atomData.tags && atomData.tags.length > 0 && (
+                    <div className="pt-3 border-t border-gray-200">
+                      <div className="flex items-center space-x-2 mb-2">
+                        <Hash className="w-3 h-3 text-gray-500" />
+                        <span className="text-xs font-medium text-gray-700">Tags</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {atomData.tags.map((tag, index) => (
+                          <span
+                            key={index}
+                            className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded-md hover:bg-gray-200 transition-colors"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column - Performance & Status */}
+          <div className="">
+            {/* Status Overview */}
+            <div className="bg-white rounded-lg border border-gray-200 shadow-sm h-[280px]">
+              <div className="px-4 py-2.5 border-b border-gray-200">
+                <h3 className="text-xs font-semibold text-gray-900">Status Overview</h3>
+              </div>
+              <div className="p-3">
+                <div className="text-center mb-3">
+                  <div className={`w-10 h-10 mx-auto rounded-full flex items-center justify-center mb-2 ${
+                    atomData.reviewStatus === 'completed' ? 'bg-green-50' :
+                    atomData.reviewStatus === 'failed' ? 'bg-red-50' :
+                    atomData.reviewStatus === 'in_progress' ? 'bg-blue-50' : 'bg-gray-50'
+                  }`}>
+                    {atomData.reviewStatus === 'completed' ? <CheckCircle className="w-4 h-4 text-green-600" /> :
+                     atomData.reviewStatus === 'failed' ? <XCircle className="w-4 h-4 text-red-600" /> :
+                     atomData.reviewStatus === 'in_progress' ? <Clock className="w-4 h-4 text-blue-600" /> :
+                     <Play className="w-4 h-4 text-gray-400" />}
+                  </div>
+                  <div className="text-xs font-medium text-gray-900">
+                    {atomData.reviewStatus === 'completed' ? 'Completed' :
+                     atomData.reviewStatus === 'failed' ? 'Failed' :
+                     atomData.reviewStatus === 'in_progress' ? 'In Progress' :
                      'Not Started'}
                   </div>
-                  <div className="text-xs text-[var(--foreground-secondary)] mt-1">
-                    {atomData.totalAttempts} total attempts
+                  <div className="text-xs text-gray-500 mt-0.5">
+                    {atomData.totalAttempts} attempts
                   </div>
                 </div>
 
                 {/* Level Progress */}
-                <div className="text-center">
-                  <div className="w-16 h-16 mx-auto rounded-full bg-purple-100 flex items-center justify-center mb-2">
-                    <Layers className="w-8 h-8 text-purple-600" />
+                <div className="mb-3">
+                  <div className="flex justify-between text-xs text-gray-600 mb-1.5">
+                    <span>Level Progress</span>
+                    <span>{atomData.currentLevel}/3</span>
                   </div>
-                  <div className="text-sm font-semibold text-[var(--foreground)]">
-                    Level Progress
-                  </div>
-                  <div className="text-xs text-[var(--foreground-secondary)] mt-1">
-                    Current: Level {atomData.currentLevel}/3
-                  </div>
-                  <div className="flex justify-center space-x-1 mt-2">
+                  <div className="flex space-x-1">
                     {[1, 2, 3].map(level => (
-                      <div key={level} className={`w-3 h-3 rounded-full ${
+                      <div key={level} className={`flex-1 h-1.5 rounded-full ${
                         level < atomData.currentLevel ? 'bg-green-500' :
-                        level === atomData.currentLevel ? 'bg-blue-500' : 'bg-gray-300'
+                        level === atomData.currentLevel ? 'bg-blue-500' : 'bg-gray-200'
                       }`} />
                     ))}
                   </div>
                 </div>
 
-                {/* Performance */}
-                <div className="text-center">
-                  <div className="w-16 h-16 mx-auto rounded-full bg-orange-100 flex items-center justify-center mb-2">
-                    <BarChart3 className="w-8 h-8 text-orange-600" />
+                {/* Performance Metrics */}
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-xs text-gray-600">Success Rate</span>
+                    <span className="text-xs font-medium text-gray-900">
+                      {atomData.performance.accuracyRate.toFixed(1)}%
+                    </span>
                   </div>
-                  <div className="text-sm font-semibold text-[var(--foreground)]">
-                    Accuracy Rate
+                  <div className="flex justify-between">
+                    <span className="text-xs text-gray-600">Avg Time</span>
+                    <span className="text-xs font-medium text-gray-900">
+                      {formatTime(atomData.performance.averageResponseTime)}
+                    </span>
                   </div>
-                  <div className="text-xs text-[var(--foreground-secondary)] mt-1">
-                    {atomData.performance.accuracyRate.toFixed(1)}% correct
-                  </div>
-                  <div className="text-xs text-[var(--foreground-secondary)]">
-                    Avg: {formatTime(atomData.performance.averageResponseTime)}
+                  <div className="flex justify-between">
+                    <span className="text-xs text-gray-600">Sessions</span>
+                    <span className="text-xs font-medium text-gray-900">
+                      {atomData.performance.totalReviewSessions}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Compact Professional Atom Information */}
-          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] shadow-sm hover:shadow-md transition-shadow duration-200">
-            {/* Clean Header with Orange Theme */}
-            <div className="px-4 py-2.5 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-[var(--border)] rounded-t-lg">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="w-7 h-7 bg-gradient-to-br from-orange-500 to-amber-600 rounded-md flex items-center justify-center">
-                    <BookOpen className="w-3.5 h-3.5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-[var(--foreground)]">Atom Information</h2>
-                  </div>
-                </div>
-
-                {/* Difficulty and Importance Indicators */}
-                <div className="flex items-center space-x-4">
-                  {/* Difficulty Indicator */}
-                  <DifficultyIndicator level={atomData.difficulty} />
-
-                  {/* Importance Indicator */}
-                  <ImportanceIndicator level={atomData.importance} />
-                </div>
-              </div>
-            </div>
-
-            {/* Main Content - Single Column Layout */}
-            <div className="p-6">
-              {/* Content Section */}
-              <div className="rounded-lg border border-gray-200">
-                <div className="prose prose-sm max-w-none text-gray-900 leading-relaxed">
-                  <div dangerouslySetInnerHTML={{ __html: atomData.content }} />
-                </div>
-              </div>
-
-              {/* Tags Section */}
-              {atomData.tags && atomData.tags.length > 0 && (
-                <div className="mt-4">
-                  <div className="flex flex-wrap gap-2">
-                    {atomData.tags.map((tag, index) => (
-                      <span
-                        key={index}
-                        className="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full border border-blue-200 hover:bg-blue-200 transition-colors"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Failure Status Indicator */}
-          {/* {atomData.reviewStatus === 'failed' && (
-            <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
-              <div className="flex items-center space-x-3 mb-3">
-                <div className="p-2 bg-red-100 rounded-lg">
-                  <XCircle className="w-5 h-5 text-red-600" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-red-800">Atom Failed</h3>
-                  <p className="text-xs text-red-600">This atom failed at Level {atomData.currentLevel}</p>
-                </div>
-              </div>
-              <div className="bg-red-100 rounded-lg p-3">
-                <p className="text-xs text-red-700">
-                  Review the attempt details below to understand what went wrong and focus on the areas that need improvement.
-                </p>
-              </div>
-            </div>
-          )} */}
-
-          {/* Detailed Level-by-Level Attempt History */}
-          <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[var(--border)] bg-gray-50">
-              <h2 className="text-sm font-semibold text-[var(--foreground)] flex items-center space-x-2">
-                <TrendingUp className="w-4 h-4 text-blue-600" />
-                <span>Detailed Attempt History by Level</span>
+        {/* Level Details Section */}
+        <div className="mt-6">
+          <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
+            <div className="px-4 py-3 border-b border-gray-200">
+              <h2 className="text-sm font-semibold text-gray-900 flex items-center space-x-2">
+                <BarChart3 className="w-4 h-4 text-gray-600" />
+                <span>Level Performance Details</span>
               </h2>
             </div>
+            <div className="p-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[1, 2, 3].map((level) => {
+                  const levelConfig = getLevelConfig(level);
+                  const attempts = level === 1 ? atomData.level1Attempts :
+                                 level === 2 ? atomData.level2Attempts : atomData.level3Attempts;
+                  const isUnlocked = level === 1 || (level === 2 && atomData.currentLevel >= 2) || (level === 3 && atomData.currentLevel >= 3);
+                  const isCurrent = level === atomData.currentLevel && atomData.reviewStatus !== 'completed';
 
-            <div className="p-4 space-y-4">
-              {[1, 2, 3].map((level) => {
-                const levelConfig = getLevelConfig(level);
-                const attempts = level === 1 ? atomData.level1Attempts :
-                               level === 2 ? atomData.level2Attempts : atomData.level3Attempts;
-                const isUnlocked = level === 1 || (level === 2 && atomData.currentLevel >= 2) || (level === 3 && atomData.currentLevel >= 3);
-                const isCurrent = level === atomData.currentLevel;
-                const isCompleted = level < atomData.currentLevel;
-                const LevelIcon = levelConfig.icon;
-                const isExpanded = expandedLevel === level;
+                  // Check if level is completed by looking at attempts and success
+                  const hasSuccessfulAttempt = attempts.some(a => a.isCorrect);
+                  const isCompleted = level < atomData.currentLevel ||
+                                    (level === atomData.currentLevel && atomData.reviewStatus === 'completed' && hasSuccessfulAttempt);
 
-                // Check if this level has failed attempts
-                const hasFailed = attempts.some(a => !a.isCorrect);
-                const allFailed = attempts.length > 0 && attempts.every(a => !a.isCorrect);
+                  const LevelIcon = levelConfig.icon;
+                  const allFailed = attempts.length > 0 && attempts.every(a => !a.isCorrect);
 
-                return (
-                  <div key={level} className={`border-2 rounded-lg ${
-                    allFailed ? 'border-red-500 bg-red-50' :
-                    isCurrent ? 'border-blue-500 bg-blue-50' :
-                    isCompleted ? 'border-green-200 bg-green-50' :
-                    hasFailed ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'
-                  } ${!isUnlocked ? 'opacity-60' : ''}`}>
+                  return (
+                    <div key={level} className={`border rounded-lg p-3 ${
+                      allFailed ? 'border-red-200 bg-red-50' :
+                      isCompleted ? 'border-green-200 bg-green-50' :
+                      isCurrent && !isCompleted ? 'border-blue-200 bg-blue-50' :
+                      'border-gray-200 bg-gray-50'
+                    } ${!isUnlocked ? 'opacity-60' : ''}`}>
 
-                    {/* Level Header */}
-                    <div className={`p-3 border-b ${allFailed ? 'border-red-300 bg-red-100' : 'border-gray-200'}`}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className={`p-2 rounded-lg ${
-                            allFailed ? 'bg-red-200' :
-                            isCurrent ? 'bg-blue-100' :
-                            isCompleted ? 'bg-green-100' :
-                            hasFailed ? 'bg-red-100' : 'bg-gray-100'
-                          }`}>
-                            <LevelIcon className={`w-4 h-4 ${
-                              allFailed ? 'text-red-700' :
-                              isCurrent ? 'text-blue-600' :
-                              isCompleted ? 'text-green-600' :
-                              hasFailed ? 'text-red-600' : 'text-gray-500'
-                            }`} />
+                      {/* Level Header */}
+                      <div className="flex items-center space-x-2 mb-2">
+                        <div className={`p-1.5 rounded-md ${
+                          allFailed ? 'bg-red-100' :
+                          isCompleted ? 'bg-green-100' :
+                          isCurrent && !isCompleted ? 'bg-blue-100' : 'bg-gray-100'
+                        }`}>
+                          <LevelIcon className={`w-3 h-3 ${
+                            allFailed ? 'text-red-600' :
+                            isCompleted ? 'text-green-600' :
+                            isCurrent && !isCompleted ? 'text-blue-600' : 'text-gray-500'
+                          }`} />
+                        </div>
+                        <div>
+                          <h3 className="text-xs font-semibold text-gray-900">
+                            Level {level}: {levelConfig.name}
+                          </h3>
+                          <p className="text-xs text-gray-500">{attempts.length} attempts</p>
+                        </div>
+                      </div>
+
+                      {/* Status Badge */}
+                      <div className="mb-2">
+                        {allFailed && (
+                          <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-md text-xs font-medium">
+                            FAILED
+                          </span>
+                        )}
+                        {isCompleted && !allFailed && (
+                          <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded-md text-xs font-medium">
+                            PASSED
+                          </span>
+                        )}
+                        {isCurrent && !allFailed && !isCompleted && (
+                          <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded-md text-xs font-medium">
+                            CURRENT
+                          </span>
+                        )}
+                        {!isUnlocked && (
+                          <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded-md text-xs font-medium">
+                            LOCKED
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Performance Metrics */}
+                      {attempts.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-gray-600">Success Rate:</span>
+                            <span className="font-medium text-gray-900">
+                              {Math.round((attempts.filter(a => a.isCorrect).length / attempts.length) * 100)}%
+                            </span>
                           </div>
-                          <div>
-                            <h3 className={`text-sm font-semibold ${allFailed ? 'text-red-800' : 'text-[var(--foreground)]'}`}>
-                              Level {level}: {levelConfig.name}
-                              {allFailed && <span className="ml-2 px-2 py-0.5 bg-red-200 text-red-800 rounded-full text-xs font-bold">FAILED</span>}
-                              {isCompleted && <span className="ml-2 px-2 py-0.5 bg-green-200 text-green-800 rounded-full text-xs font-bold">PASSED</span>}
-                            </h3>
-                            <p className={`text-xs ${allFailed ? 'text-red-700' : 'text-[var(--foreground-secondary)]'}`}>
-                              {attempts.length} attempts • {levelConfig.description}
-                            </p>
-                            {/* Level Performance Summary */}
-                            {attempts.length > 0 && (
-                              <div className="flex items-center space-x-3 mt-1">
-                                <span className="text-xs text-gray-600">
-                                  Success Rate: {attempts.length > 0 ? Math.round((attempts.filter(a => a.isCorrect).length / attempts.length) * 100) : 0}%
+                          <div className="flex justify-between text-xs">
+                            <span className="text-gray-600">Avg Score:</span>
+                            <span className="font-medium text-gray-900">
+                              {Math.round(attempts.reduce((sum, a) => sum + a.score, 0) / attempts.length)}%
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-gray-600">Avg Time:</span>
+                            <span className="font-medium text-gray-900">
+                              {formatTime(Math.round(attempts.reduce((sum, a) => sum + a.responseTimeMs, 0) / attempts.length))}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Expand Button - Show for all levels with attempts */}
+                      {attempts.length > 0 && (
+                        <button
+                          onClick={() => setExpandedLevel(expandedLevel === level ? null : level)}
+                          className="mt-2 w-full text-xs text-gray-600 hover:text-gray-800 transition-colors py-1 border-t border-gray-200"
+                        >
+                          {expandedLevel === level ? 'Hide Details' : 'Show Details'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Expanded Attempt Details */}
+        {expandedLevel && (
+          <div className="mt-4">
+            <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
+              <div className="px-4 py-3 border-b border-gray-200">
+                <h3 className="text-sm font-semibold text-gray-900">
+                  Level {expandedLevel} - Detailed Attempt History
+                </h3>
+              </div>
+              <div className="p-4">
+                <div className="space-y-3">
+                  {(() => {
+                    const attempts = expandedLevel === 1 ? atomData.level1Attempts :
+                                   expandedLevel === 2 ? atomData.level2Attempts : atomData.level3Attempts;
+
+                    return attempts.map((attempt) => {
+                      const questionData = parseQuestionData(attempt.questionData);
+
+                      return (
+                        <div key={attempt.attemptId} className={`rounded-lg border p-3 ${
+                          attempt.isCorrect ? 'bg-gray-50 border-gray-200' : 'bg-gray-50 border-gray-300'
+                        }`}>
+                          {/* Attempt Header */}
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center space-x-2">
+                              {attempt.isCorrect ?
+                                <CheckCircle className="w-4 h-4 text-green-600" /> :
+                                <XCircle className="w-4 h-4 text-red-600" />
+                              }
+                              <div>
+                                <span className="text-xs font-semibold text-gray-900">
+                                  Attempt #{attempt.attemptNumber} - {attempt.score}%
                                 </span>
-                                <span className="text-xs text-gray-600">
-                                  Avg Score: {attempts.length > 0 ? Math.round(attempts.reduce((sum, a) => sum + a.score, 0) / attempts.length) : 0}%
-                                </span>
-                                {attempts.length > 0 && (
-                                  <span className="text-xs text-gray-600">
-                                    Avg Time: {formatTime(Math.round(attempts.reduce((sum, a) => sum + a.responseTimeMs, 0) / attempts.length))}
-                                  </span>
-                                )}
+                                <div className="text-xs text-gray-500 mt-0.5">
+                                  {new Date(attempt.timestamp).toLocaleString()} • {formatTime(attempt.responseTimeMs)}
+                                </div>
+                              </div>
+                            </div>
+                            <div className={`px-2 py-0.5 rounded-md text-xs font-medium ${
+                              attempt.isCorrect ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                            }`}>
+                              {attempt.isCorrect ? 'CORRECT' : 'INCORRECT'}
+                            </div>
+                          </div>
+
+                          {/* Question Details */}
+                          <div className="space-y-2">
+                            <div className="bg-white border border-gray-200 rounded-md p-2">
+                              <div className="text-xs font-medium text-gray-800 mb-1">Question:</div>
+                              <div className="text-xs text-gray-700">
+                                {questionData.question || attempt.questionContent || 'Question not available'}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              <div className="bg-white border border-gray-200 rounded-md p-2">
+                                <div className="text-xs font-medium text-gray-800 mb-1">Your Answer:</div>
+                                <div className="text-xs text-gray-700">{attempt.userAnswer}</div>
+                              </div>
+
+                              {(questionData.correctAnswer || attempt.correctAnswer) && (
+                                <div className="bg-white border border-gray-200 rounded-md p-2">
+                                  <div className="text-xs font-medium text-gray-800 mb-1">Correct Answer:</div>
+                                  <div className="text-xs text-gray-700">
+                                    {questionData.correctAnswer || attempt.correctAnswer}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {questionData.explanation && (
+                              <div className="bg-white border border-gray-200 rounded-md p-2">
+                                <div className="text-xs font-medium text-gray-800 mb-1">Explanation:</div>
+                                <div className="text-xs text-gray-700">{questionData.explanation}</div>
                               </div>
                             )}
                           </div>
                         </div>
-
-                        <div className="flex items-center space-x-2">
-                          {/* Status Indicator */}
-                          {allFailed && <XCircle className="w-5 h-5 text-red-600" />}
-                          {!allFailed && isCompleted && <CheckCircle className="w-4 h-4 text-green-600" />}
-                          {!allFailed && isCurrent && <Clock className="w-4 h-4 text-blue-600" />}
-                          {!allFailed && hasFailed && <XCircle className="w-4 h-4 text-red-600" />}
-                          {!isUnlocked && <Lock className="w-4 h-4 text-gray-400" />}
-
-                          {/* Expand Button - Hide for failed levels since they're always expanded */}
-                          {attempts.length > 0 && !allFailed && (
-                            <button
-                              onClick={() => setExpandedLevel(isExpanded ? null : level)}
-                              className="p-1 hover:bg-white/60 rounded transition-colors"
-                            >
-                              {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                            </button>
-                          )}
-                          {allFailed && attempts.length > 0 && (
-                            <div className="px-2 py-1 bg-red-200 text-red-800 rounded text-xs font-bold">
-                              AUTO-EXPANDED
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Detailed Attempt List - Always show for failed levels */}
-                    {(isExpanded || allFailed) && attempts.length > 0 && (
-                      <div className="p-3">
-                        <div className="space-y-3">
-                          {attempts.map((attempt) => {
-                            const questionData = parseQuestionData(attempt.questionData);
-
-                            return (
-                              <div key={attempt.attemptId} className={`rounded-lg border-2 p-4 ${
-                                attempt.isCorrect ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-300'
-                              }`}>
-                                {/* Attempt Header */}
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex items-center space-x-3">
-                                    {attempt.isCorrect ?
-                                      <CheckCircle className="w-5 h-5 text-green-600" /> :
-                                      <XCircle className="w-5 h-5 text-red-600" />
-                                    }
-                                    <div>
-                                      <span className={`text-sm font-bold ${attempt.isCorrect ? 'text-green-800' : 'text-red-800'}`}>
-                                        Attempt #{attempt.attemptNumber} - {attempt.score}%
-                                      </span>
-                                      <div className="text-xs text-gray-600 mt-0.5">
-                                        {new Date(attempt.timestamp).toLocaleString()} • Response time: {formatTime(attempt.responseTimeMs)}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <div className={`px-3 py-1 rounded-full text-xs font-bold ${
-                                    attempt.isCorrect ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-800'
-                                  }`}>
-                                    {attempt.isCorrect ? 'CORRECT' : 'INCORRECT'}
-                                  </div>
-                                </div>
-
-                                {/* Question and Answer Details */}
-                                <div className="space-y-4">
-                                  {/* Question */}
-                                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                                    <div className="text-sm font-bold text-blue-800 mb-2 flex items-center space-x-2">
-                                      <HelpCircle className="w-4 h-4" />
-                                      <span>Question:</span>
-                                    </div>
-                                    <div className="text-sm text-blue-900 leading-relaxed">
-                                      {questionData.question || attempt.questionContent || 'Question not available'}
-                                    </div>
-
-                                    {/* Question Type */}
-                                    <div className="mt-2 flex items-center space-x-2">
-                                      <span className="text-xs text-blue-700 bg-blue-100 px-2 py-1 rounded-full">
-                                        {questionData.questionType || attempt.questionType || 'Unknown Type'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {/* Multiple Choice Options */}
-                                  {questionData.options && questionData.options.length > 0 && (
-                                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                                      <div className="text-sm font-bold text-gray-800 mb-2 flex items-center space-x-2">
-                                        <List className="w-4 h-4" />
-                                        <span>Available Options:</span>
-                                      </div>
-                                      <div className="space-y-1">
-                                        {questionData.options.map((option: string, index: number) => (
-                                          <div key={index} className={`text-sm p-2 rounded border ${
-                                            option === attempt.userAnswer
-                                              ? attempt.isCorrect
-                                                ? 'bg-green-100 border-green-300 text-green-800'
-                                                : 'bg-red-100 border-red-300 text-red-800'
-                                              : option === questionData.correctAnswer
-                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                : 'bg-white border-gray-200 text-gray-700'
-                                          }`}>
-                                            <span className="font-medium">{String.fromCharCode(65 + index)}.</span> {option}
-                                            {option === attempt.userAnswer && (
-                                              <span className="ml-2 text-xs font-bold">
-                                                {attempt.isCorrect ? '✓ Your Choice' : '✗ Your Choice'}
-                                              </span>
-                                            )}
-                                            {option === questionData.correctAnswer && option !== attempt.userAnswer && (
-                                              <span className="ml-2 text-xs font-bold text-emerald-600">✓ Correct</span>
-                                            )}
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Scenario (for Level 3 questions) */}
-                                  {questionData.scenario && (
-                                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-                                      <div className="text-sm font-bold text-indigo-800 mb-2 flex items-center space-x-2">
-                                        <FileText className="w-4 h-4" />
-                                        <span>Scenario:</span>
-                                      </div>
-                                      <div className="text-sm text-indigo-900 leading-relaxed">
-                                        {questionData.scenario}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* User Answer */}
-                                  <div className={`border-2 rounded-lg p-3 ${
-                                    attempt.isCorrect
-                                      ? 'bg-green-50 border-green-300'
-                                      : 'bg-red-50 border-red-300'
-                                  }`}>
-                                    <div className={`text-sm font-bold mb-2 flex items-center space-x-2 ${
-                                      attempt.isCorrect ? 'text-green-800' : 'text-red-800'
-                                    }`}>
-                                      <Users className="w-4 h-4" />
-                                      <span>Your Answer:</span>
-                                    </div>
-                                    <div className={`text-sm leading-relaxed font-medium ${
-                                      attempt.isCorrect ? 'text-green-900' : 'text-red-900'
-                                    }`}>
-                                      {attempt.userAnswer}
-                                    </div>
-                                  </div>
-
-                                  {/* Correct Answer */}
-                                  {(questionData.correctAnswer || attempt.correctAnswer) && (
-                                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                                      <div className="text-sm font-bold text-emerald-800 mb-2 flex items-center space-x-2">
-                                        <CheckCircle className="w-4 h-4" />
-                                        <span>Correct Answer:</span>
-                                      </div>
-                                      <div className="text-sm text-emerald-900 leading-relaxed font-medium">
-                                        {questionData.correctAnswer || attempt.correctAnswer}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Explanation/Feedback */}
-                                  {questionData.explanation && (
-                                    <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
-                                      <div className="text-sm font-bold text-purple-800 mb-2 flex items-center space-x-2">
-                                        <Lightbulb className="w-4 h-4" />
-                                        <span>Explanation & Feedback:</span>
-                                      </div>
-                                      <div className="text-sm text-purple-900 leading-relaxed">
-                                        {questionData.explanation}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Hints (if available) */}
-                                  {questionData.hints && questionData.hints.length > 0 && (
-                                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                                      <div className="text-sm font-bold text-yellow-800 mb-2 flex items-center space-x-2">
-                                        <Info className="w-4 h-4" />
-                                        <span>Available Hints:</span>
-                                      </div>
-                                      <div className="space-y-1">
-                                        {questionData.hints.map((hint: string, index: number) => (
-                                          <div key={index} className="text-sm text-yellow-900 leading-relaxed">
-                                            <span className="font-medium">Hint {index + 1}:</span> {hint}
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
             </div>
           </div>
-
-
-
-
-
-
-
-        </div>
+        )}
       </main>
     </div>
+
+
+
+
   );
 }
