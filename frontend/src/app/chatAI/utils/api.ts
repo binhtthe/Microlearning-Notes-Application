@@ -1,15 +1,22 @@
 // utils/api.ts - ENHANCED với AbortSignal support
 
 import axios from "axios";
-import { ChatSession, LangGraphResponse, RequestPayload } from "../types/chat.types";
+import {
+  ChatSession,
+  LangGraphResponse,
+  RequestPayload,
+} from "../types/chat.types";
 
-const API_BASE_URL = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
+const API_BASE_URL =
+  "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
 
 export const chatAPI = {
   // Load chat sessions
   loadChatSessions: async (userId: string): Promise<ChatSession[]> => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/chat/sessions/${userId}`);
+      const response = await axios.get(
+        `${API_BASE_URL}/chat/sessions/${userId}`
+      );
       return response.data || [];
     } catch (error) {
       console.error("Error loading chat sessions:", error);
@@ -20,7 +27,9 @@ export const chatAPI = {
   // Load chat history
   loadChatHistory: async (chatId: string): Promise<ChatSession[]> => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/chat/history/${chatId}`);
+      const response = await axios.get(
+        `${API_BASE_URL}/chat/history/${chatId}`
+      );
       return response.data || [];
     } catch (error) {
       console.error("Error loading chat history:", error);
@@ -57,9 +66,9 @@ export const chatAPI = {
 
   // ✅ ENHANCED: Send query with abort signal support
   sendQuery: async (
-    payload: RequestPayload, 
+    payload: RequestPayload,
     abortSignal?: AbortSignal
-  ): Promise<LangGraphResponse> => {
+  ): Promise<LangGraphResponse | null> => {
     try {
       const response = await axios.post<LangGraphResponse>(
         `${API_BASE_URL}/agent/query`,
@@ -73,12 +82,12 @@ export const chatAPI = {
       );
       return response.data;
     } catch (error) {
-      // ✅ Handle abort error specifically
-      if (axios.isCancel(error) || (error as Error).name === 'AbortError') {
-        console.log('Request was cancelled');
-        throw new Error('Request cancelled by user');
+      // ✅ Handle abort error specifically - SILENT
+      if (axios.isCancel(error) || (error as Error).name === "AbortError") {
+        console.log("Request was cancelled silently");
+        return null; // ✅ Return null thay vì throw error
       }
-      
+
       console.error("Error sending query:", error);
       throw error;
     }

@@ -44,7 +44,7 @@ class AtomRepository:
                 IndexName="UserId-CreatedAt-index",
                 KeyConditionExpression=Key("UserId").eq(user_id),
                 ScanIndexForward=False,  # Newest first
-                Limit=100  # Reasonable limit
+                # Limit=100  # Reasonable limit
             )
             
             atoms = response.get("Items", [])

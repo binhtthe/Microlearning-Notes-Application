@@ -3,14 +3,19 @@
 // Danh sách các trang ĐƯỢC PHÉP hiện chatbox
 export const ALLOWED_CHAT_PAGES = [
              // Trang chủ
-  '/home',          // Home dashboard           // Notes page      // Reviews page         // Library page
+  '/home',
+  '/payment',  
+  '/atoms/all',
+  '/notes/by-user',   
+  '/reviews/unified/atomDueReview', 
+  '/notes/recyclebin',
+      // Home dashboard           // Notes page      // Reviews page         // Library page
   // Thêm/bớt pages tùy ý bạn
 ]
 
 // Danh sách các trang BỊ CẤM (alternative approach)
 export const BLOCKED_CHAT_PAGES = [
-  '/payment',       // Không cho chat khi thanh toán
-  '/chatAI',        // Tránh trùng với trang chat chính
+          // Tránh trùng với trang chat chính
   '/auth',          // Trang đăng nhập
   '/admin',         // Trang admin
 ]

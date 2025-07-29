@@ -18,7 +18,7 @@ class ActionExecutor:
     
     def __init__(self):
         self.api_base = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com"
-        self.timeout = 30
+        self.timeout = 45
     
     def execute_action(self, action: str, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
@@ -274,7 +274,7 @@ class ActionExecutor:
             response = requests.post(
                 f"{self.api_base}/atoms/extract",
                 json=extract_payload,
-                timeout=25,
+                timeout=35,
                 headers={"Content-Type": "application/json"}
             )
             

@@ -1,8 +1,9 @@
 // components/chat/ChatInput.tsx - ENHANCED VERSION
 import React from "react";
-import { Send, Loader2 } from "lucide-react";
+import { Send, Square } from "lucide-react";
 import { MemoryContext } from "../../types/chat.types";
 import ModeSelector, { ChatMode } from "./ModeSelector";
+
 
 interface ChatInputProps {
   input: string;
@@ -70,22 +71,22 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   // ✅ NEW: Get button content based on state
-  const getButtonContent = () => {
-    if (isLoading) {
-      return (
-        <>
-          <Loader2 size={16} className="animate-spin" />
-        </>
-      );
-    }
-
+ const getButtonContent = () => {
+  if (isLoading) {
     return (
       <>
-        <Send size={16} />
-        {chatMode === "ask" ? "Ask" : "Research"}
+        <Square size={14} className="fill-white text-white" />
       </>
     );
-  };
+  }
+
+  return (
+    <>
+      <Send size={18} />
+      {chatMode === "ask" ? "Ask" : "Research"}
+    </>
+  );
+};
 
   // ✅ NEW: Get button styling based on state
   const getButtonStyling = () => {
