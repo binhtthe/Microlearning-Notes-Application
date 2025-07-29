@@ -12,7 +12,7 @@ export default function NoteAtomDetailPageRedirect() {
 
   useEffect(() => {
     // Redirect to the ultimate page with note context preserved in URL params
-    router.replace(`/atoms/${atomId}?noteId=${noteId}&context=note`);
+    router.replace(`/atoms/${atomId}?noteId=${noteId}&context=note&sessionType=note-specific`);
   }, [atomId, noteId, router]);
 
   return (

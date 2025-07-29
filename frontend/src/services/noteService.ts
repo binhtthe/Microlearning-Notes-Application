@@ -49,6 +49,7 @@ export interface NoteStatisticsResponse {
   notReviewedAtoms: number
   completedAtoms: number
   failedAtoms: number
+  inProgressAtoms: number
   averageScore: number
   atoms: AtomStatisticsResponse[]
 }
@@ -58,7 +59,7 @@ export interface AtomStatisticsResponse {
   title: string
   content: string
   currentLevel: number
-  reviewStatus: 'not_started' | 'completed' | 'failed'
+  reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed'
   totalAttempts: number
   successfulAttempts: number
   lastReviewDate?: string
@@ -77,6 +78,9 @@ export interface AtomStatisticsResponse {
   recentSessions: ReviewSessionSummary[]
   detailedAttempts: AttemptDetail[]
   performance: PerformanceMetrics
+
+  // Question history including both answered and unanswered (swapped) questions
+  questionHistory: SessionQuestionHistoryItem[]
 }
 
 export interface ReviewSessionSummary {
@@ -92,6 +96,7 @@ export interface ReviewSessionSummary {
 
 export interface AttemptDetail {
   attemptId: string
+  questionId?: string // Link to specific question in UnifiedSessionQuestions
   sessionId: string
   attemptNumber: number
   level: number
@@ -104,6 +109,28 @@ export interface AttemptDetail {
   questionContent: string
   correctAnswer: string
   questionData?: string // JSON string with additional question data (options, hints, etc.)
+}
+
+export interface SessionQuestionHistoryItem {
+  questionId: string
+  sessionId: string
+  level: number
+  questionType: string
+  questionContent: string
+  correctAnswer: string
+  questionData?: string // JSON string with additional question data
+  generatedAt: string
+  isAnswered: boolean
+  isActive: boolean // Whether this was the active question when generated
+  questionSequence: number // Order in which questions were generated
+
+  // If answered, include attempt details
+  attemptId?: string
+  userAnswer?: string
+  isCorrect?: boolean
+  score?: number
+  responseTimeMs?: number
+  answeredAt?: string
 }
 
 export interface PerformanceMetrics {
@@ -505,6 +532,48 @@ export const noteService = {
     } catch (error) {
       console.error('Error fetching note statistics:', error)
       return null
+    }
+  },
+
+  /**
+   * Clear all review data (attempts and questions) for a specific note
+   * This is a destructive operation that permanently removes all review progress
+   */
+  async clearNoteReviewData(noteId: string): Promise<{ success: boolean; message: string; data?: unknown }> {
+    try {
+      console.log(`Clearing review data for note: ${noteId}`);
+
+      const response = await fetch(`${API_URL}/notes/${noteId}/review-data`, {
+        method: 'DELETE',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`)
+      }
+
+      const apiResponse = await response.json()
+
+      if (!apiResponse.success) {
+        throw new Error(apiResponse.message || 'Failed to clear review data')
+      }
+
+      console.log('Review data cleared successfully:', apiResponse.data)
+      return {
+        success: true,
+        message: apiResponse.data?.message || 'Review data cleared successfully',
+        data: apiResponse.data
+      }
+    } catch (error) {
+      console.error('Error clearing review data:', error)
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to clear review data'
+      }
     }
   },
 }

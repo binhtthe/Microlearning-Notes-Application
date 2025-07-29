@@ -48,7 +48,7 @@ namespace ReviewSystemFunction.Services.Unified
         // GenerateLevel1QuestionWithTypeAsync removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
-        /// Generate and store a question for any level in the session
+        /// Generate and store a question for any level in the session with uniqueness support
         /// Used by the GenerateQuestionHandler to ensure questions are persisted
         /// </summary>
         Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
@@ -57,7 +57,10 @@ namespace ReviewSystemFunction.Services.Unified
             int level,
             string questionType,
             string difficulty,
-            ILambdaContext context);
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null);
 
         /// <summary>
         /// Submit an answer for the current question and handle progression logic
@@ -208,7 +211,7 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
-        /// Generate Level 3 question (Application) - calls Python Lambda function
+        /// Generate Level 3 question (Application) - calls Python Lambda function with uniqueness support
         /// </summary>
         Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
             string atomId,
@@ -217,7 +220,10 @@ namespace ReviewSystemFunction.Services.Unified
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
-            ILambdaContext context);
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null);
 
         // Level 3 questions must use Python function backend\Level3QuestionGenerationFunction exclusively
         // No fallback method provided - use PythonLambdaQuestionService directly

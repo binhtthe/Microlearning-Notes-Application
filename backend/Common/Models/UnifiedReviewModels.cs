@@ -93,6 +93,7 @@ namespace Common.Models
     public class UnifiedAttempt
     {
         public string AttemptId { get; set; }
+        public string QuestionId { get; set; } // Link to specific question in UnifiedSessionQuestions
         public int AttemptNumber { get; set; } // 1, 2, 3 for Level 1; always 1 for Level 2&3
         public int Level { get; set; } // 1, 2, or 3
         public DateTime Timestamp { get; set; }
@@ -102,6 +103,9 @@ namespace Common.Models
         public int Score { get; set; } // 0-100
         public int ResponseTimeMs { get; set; }
         public UnifiedEvaluationResult EvaluationResult { get; set; }
+
+        // Raw JSON string for Level 3 evaluation results (for rich feedback processing)
+        public string EvaluationResultJson { get; set; }
     }
 
     /// <summary>

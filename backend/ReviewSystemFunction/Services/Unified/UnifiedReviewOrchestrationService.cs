@@ -15,6 +15,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using ReviewSystemFunction.Services;
+using Common.Services;
 
 namespace ReviewSystemFunction.Services.Unified
 {
@@ -43,6 +44,7 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly string _level3EvaluationApiUrl;
         private readonly IUnifiedSessionQuestionService _questionService;
         private readonly IUnifiedAtomPriorityService _priorityService;
+        private readonly EnhancedQuestionStorageService _enhancedQuestionStorage;
 
         public UnifiedReviewOrchestrationService(
             IAmazonDynamoDB dynamoDbClient,
@@ -62,6 +64,10 @@ namespace ReviewSystemFunction.Services.Unified
             _httpClient = httpClient;
             _questionService = questionService;
             _priorityService = priorityService;
+
+            // Initialize enhanced question storage service
+            var unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE") ?? "UnifiedSessionQuestions";
+            _enhancedQuestionStorage = new EnhancedQuestionStorageService(_dynamoDbClient, unifiedSessionQuestionsTableName);
             
             // Initialize table names from environment variables
             _atomsTableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms";
@@ -1045,7 +1051,7 @@ namespace ReviewSystemFunction.Services.Unified
         // GenerateLevel1QuestionWithTypeAsync method removed - use GenerateAndStoreQuestionAsync instead
 
         /// <summary>
-        /// Generate and store a question for any level in the session
+        /// Generate and store a question for any level in the session with uniqueness support
         /// Calls appropriate Python Lambda function and stores results in both session data and DynamoDB
         /// </summary>
         public async Task<UnifiedSessionResponse> GenerateAndStoreQuestionAsync(
@@ -1054,7 +1060,10 @@ namespace ReviewSystemFunction.Services.Unified
             int level,
             string questionType,
             string difficulty,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             context.Logger.LogInformation($"[UnifiedReview] Generating and storing Level {level} question for session: {sessionId}, atom: {atomId}");
 
@@ -1259,7 +1268,10 @@ namespace ReviewSystemFunction.Services.Unified
                             "application", // Only one type: application
                             difficulty ?? "medium", // Use provided difficulty or default to medium
                             true, // includeRealWorld
-                            context);
+                            context,
+                            previousQuestion, // Pass previous question for uniqueness
+                            forceUnique, // Force unique generation
+                            variationSeed); // Custom variation seed
 
                         // Convert to PythonLambdaQuestionResponse format for consistency
                         pythonResponse = new PythonLambdaQuestionResponse
@@ -1406,45 +1418,47 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                // Step 8: Store question in DynamoDB with retry context
+                // Step 8: Store question in DynamoDB with enhanced metadata for multiple question support
                 var currentAttemptNumber = GetCurrentAttemptNumber(currentAtom, level);
                 var isRetryAttempt = level == 1 && currentAttemptNumber >= 2;
 
-                // Store the complete unified question data for all levels to preserve parsed fields like Pairs
-                // This ensures that Level 1 matching questions retain their pairs data
-                var questionDataToStore = JsonHelper.Serialize(unifiedQuestion);
-
-                var dbQuestion = new UnifiedSessionQuestion
+                // Determine generation reason for enhanced tracking
+                string generationReason = "initial";
+                if (level == 1 && isRetryAttempt)
                 {
-                    SessionId = sessionId,
-                    AtomId = atomId,
-                    Level = level,
-                    QuestionId = unifiedQuestion.QuestionId,
-                    QuestionType = actualQuestionType,
-                    QuestionContent = unifiedQuestion.Question,
-                    CorrectAnswer = unifiedQuestion.CorrectAnswer,
-                    QuestionData = questionDataToStore,
-                    GeneratedAt = DateTime.UtcNow,
-                    UserId = session.UserId,
-                    GeneratedBy = $"Level{level}QuestionGenerationFunction",
-                    IsAnswered = false
-                };
-
-                // Store the question (this will overwrite any existing question for this session/atom/level)
-                context.Logger.LogInformation($"[UnifiedReview] Storing Level {level} question in database - QuestionId: {dbQuestion.QuestionId}");
-                var storeSuccess = await _questionService.StoreQuestionAsync(dbQuestion, context);
-                if (!storeSuccess)
+                    generationReason = currentAtom.Level1Attempts.Any() ? "retry" : "question_type_change";
+                }
+                else if (level == 3 && !string.IsNullOrEmpty(difficulty) && difficulty != "medium")
                 {
-                    context.Logger.LogError($"[UnifiedReview] Failed to store question in DynamoDB");
+                    generationReason = "difficulty_swap";
+                }
+
+                // Store using enhanced question storage service (supports multiple questions per level)
+                context.Logger.LogInformation($"[UnifiedReview] Storing Level {level} question using enhanced storage - QuestionId: {unifiedQuestion.QuestionId}, Reason: {generationReason}");
+
+                try
+                {
+                    var storedQuestionId = await _enhancedQuestionStorage.StoreQuestionAsync(
+                        sessionId,
+                        atomId,
+                        level,
+                        unifiedQuestion,
+                        generationReason,
+                        context);
+
+                    context.Logger.LogInformation($"[UnifiedReview] Successfully stored Level {level} question with enhanced metadata - QuestionId: {storedQuestionId}");
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Failed to store question using enhanced storage: {ex.Message}");
                     return new UnifiedSessionResponse
                     {
                         Status = "error",
                         IsSessionComplete = false,
                         NextAction = "session_error",
-                        Messages = new List<string> { "Failed to store question" }
+                        Messages = new List<string> { "Failed to store question with enhanced metadata" }
                     };
                 }
-                context.Logger.LogInformation($"[UnifiedReview] Successfully stored Level {level} question in database - QuestionId: {dbQuestion.QuestionId}");
 
                 // Log the question generation result with retry context
                 if (isRetryAttempt)
@@ -1675,6 +1689,7 @@ namespace ReviewSystemFunction.Services.Unified
                 var attempt = new UnifiedAttempt
                 {
                     AttemptId = Guid.NewGuid().ToString(),
+                    QuestionId = currentAtom.CurrentQuestion?.QuestionId, // Link to specific question
                     AttemptNumber = GetCurrentAttemptNumber(currentAtom, request.Level),
                     Level = request.Level,
                     Timestamp = DateTime.UtcNow,
@@ -1702,6 +1717,21 @@ namespace ReviewSystemFunction.Services.Unified
 
                 // Step 5: Save attempt to database
                 await _sessionDataService.SaveAtomAttemptAsync(request.SessionId, currentAtom.AtomId, attempt, context);
+
+                // Step 5.1: Mark question as used in enhanced question storage
+                if (!string.IsNullOrEmpty(attempt.QuestionId))
+                {
+                    try
+                    {
+                        await _enhancedQuestionStorage.MarkQuestionAsUsedAsync(attempt.QuestionId, attempt.AttemptId, context);
+                        context.Logger.LogInformation($"[UnifiedReview] Marked question {attempt.QuestionId} as used by attempt {attempt.AttemptId}");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"[UnifiedReview] Failed to mark question as used (non-critical): {ex.Message}");
+                        // Don't fail the entire operation for this
+                    }
+                }
 
                 // Step 5.5: Store answer in DynamoDB question table
                 var storeAnswerRequest = new StoreQuestionAnswerRequest

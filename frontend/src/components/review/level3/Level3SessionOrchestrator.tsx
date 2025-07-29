@@ -154,7 +154,7 @@ export function Level3SessionOrchestrator({
 
   // Main session interface - use integrated interface for professional two-column layout
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 overflow-hidden">
       {/* Check if we need to show completion choice after feedback */}
       {state.showFeedback && state.feedback && (
         <div className="min-h-screen w-full overflow-y-auto">

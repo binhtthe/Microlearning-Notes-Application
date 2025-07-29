@@ -110,7 +110,7 @@ export function Level3FeedbackDisplay({
   };
 
   return (
-    <div className="w-full space-y-3 px-4 pb-4 pt-2">
+    <div className="w-full space-y-3 px-4 pb-4 pt-2 overflow-y-auto max-h-full">
       {/* Compact Header */}
       <div className="bg-gradient-to-r from-purple-100 to-indigo-100 rounded-lg border border-purple-300 p-3 text-center shadow-sm">
         <div className="flex items-center justify-center space-x-2 mb-2">

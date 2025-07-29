@@ -300,7 +300,7 @@ export default function TodayReviewSection({
                 <div
                   key={atom.id}
                   className="group relative bg-gray-50 hover:bg-white rounded-2xl p-6 transition-all duration-300 cursor-pointer border border-gray-100 hover:border-indigo-200 hover:shadow-lg"
-                  onClick={() => router.push(`/atoms/${atom.id}`)}
+                  onClick={() => router.push(`/atoms/${atom.id}?sessionType=daily`)}
                 >
                   <div className="flex items-start space-x-6">
                     {/* Mastery Circle */}

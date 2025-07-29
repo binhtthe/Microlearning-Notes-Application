@@ -3,11 +3,13 @@ using Amazon.DynamoDBv2.Model;
 using Common.Models;
 using Common.Repositories;
 using NoteManagementFunction.Handlers;
+using Common.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
+using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Services
 {
@@ -19,6 +21,7 @@ namespace NoteManagementFunction.Services
         private readonly string _unifiedReviewSessionsTableName;
         private readonly string _unifiedSessionQuestionsTableName;
         private readonly string _notesTableName;
+        private readonly EnhancedQuestionStorageService _enhancedQuestionStorage;
 
         public NoteStatisticsService(IAmazonDynamoDB dynamoDbClient, IAtomRepository atomRepository = null)
         {
@@ -28,6 +31,9 @@ namespace NoteManagementFunction.Services
             _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
             _unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE_NAME") ?? "UnifiedSessionQuestions";
             _notesTableName = Environment.GetEnvironmentVariable("NOTES_TABLE_NAME") ?? "Notes";
+
+            // Initialize enhanced question storage service
+            _enhancedQuestionStorage = new EnhancedQuestionStorageService(_dynamoDbClient, _unifiedSessionQuestionsTableName);
         }
 
         public async Task<NoteStatisticsResponse> GetNoteStatisticsAsync(string noteId)
@@ -74,6 +80,7 @@ namespace NoteManagementFunction.Services
                         NotReviewedAtoms = 0,
                         CompletedAtoms = 0,
                         FailedAtoms = 0,
+                        InProgressAtoms = 0,
                         AverageScore = 0,
                         Atoms = new List<AtomStatisticsResponse>()
                     };
@@ -100,7 +107,10 @@ namespace NoteManagementFunction.Services
                 var reviewedAtoms = atomStatistics.Count(a => a.ReviewStatus != "not_started");
                 var completedAtoms = atomStatistics.Count(a => a.ReviewStatus == "completed");
                 var failedAtoms = atomStatistics.Count(a => a.ReviewStatus == "failed");
+                var inProgressAtoms = atomStatistics.Count(a => a.ReviewStatus == "in_progress");
                 var averageScore = totalScores.Any() ? totalScores.Average() : 0;
+
+                Console.WriteLine($"[DEBUG] GetNoteStatisticsAsync: Statistics calculated - Total: {atoms.Count}, Reviewed: {reviewedAtoms}, Completed: {completedAtoms}, Failed: {failedAtoms}, InProgress: {inProgressAtoms}");
 
                 return new NoteStatisticsResponse
                 {
@@ -111,6 +121,7 @@ namespace NoteManagementFunction.Services
                     NotReviewedAtoms = atoms.Count - reviewedAtoms,
                     CompletedAtoms = completedAtoms,
                     FailedAtoms = failedAtoms,
+                    InProgressAtoms = inProgressAtoms,
                     AverageScore = Math.Round(averageScore, 1),
                     Atoms = atomStatistics
                 };
@@ -204,7 +215,7 @@ namespace NoteManagementFunction.Services
                 var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
                 // Determine review status based on unified review data
-                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions);
+                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions, atom.AtomId);
                 var currentLevel = DetermineCurrentLevelFromUnifiedData(validAttempts, sessions);
                 var nextReviewLevel = DetermineNextReviewLevel(validAttempts, reviewStatus);
 
@@ -230,6 +241,7 @@ namespace NoteManagementFunction.Services
                 var recentSessions = ProcessSessionsForStatistics(sessions);
                 var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, validAttempts);
                 var performanceMetrics = CalculatePerformanceMetrics(validAttempts);
+                var questionHistory = await GetQuestionHistoryForAtomAsync(atom.AtomId, sessionQuestions, validAttempts);
 
                 return new AtomStatisticsResponse
                 {
@@ -251,7 +263,8 @@ namespace NoteManagementFunction.Services
                     FailureDetails = failureDetails,
                     RecentSessions = recentSessions,
                     DetailedAttempts = detailedAttempts,
-                    Performance = performanceMetrics
+                    Performance = performanceMetrics,
+                    QuestionHistory = questionHistory
                 };
             }
             catch (Exception ex)
@@ -488,6 +501,7 @@ namespace NoteManagementFunction.Services
             try
             {
                 var attemptId = item.ContainsKey("AttemptId") ? item["AttemptId"].S : Guid.NewGuid().ToString();
+                var questionId = item.ContainsKey("QuestionId") ? item["QuestionId"].S : null; // Parse QuestionId
                 var attemptNumber = item.ContainsKey("AttemptNumber") ? int.Parse(item["AttemptNumber"].N) : 1;
                 var level = item.ContainsKey("Level") ? int.Parse(item["Level"].N) : 1;
                 var score = item.ContainsKey("Score") ? int.Parse(item["Score"].N) : 0; // Score is int in the model
@@ -497,9 +511,27 @@ namespace NoteManagementFunction.Services
                 var userAnswer = item.ContainsKey("UserAnswer") ? item["UserAnswer"].S : "";
                 var responseTimeMs = item.ContainsKey("ResponseTimeMs") ? int.Parse(item["ResponseTimeMs"].N) : 0;
 
+                // Parse EvaluationResult for Level 2 and Level 3 questions to extract feedback
+                UnifiedEvaluationResult evaluationResult = null;
+                string evaluationResultJson = null;
+
+                if ((level == 2 || level == 3) && item.ContainsKey("EvaluationResult") && !string.IsNullOrEmpty(item["EvaluationResult"].S))
+                {
+                    try
+                    {
+                        evaluationResultJson = item["EvaluationResult"].S; // Store the raw JSON for Level 3 processing
+                        evaluationResult = JsonConvert.DeserializeObject<UnifiedEvaluationResult>(item["EvaluationResult"].S);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[WARNING] Failed to parse EvaluationResult for Level {level} attempt {attemptId}: {ex.Message}");
+                    }
+                }
+
                 return new UnifiedAttempt
                 {
                     AttemptId = attemptId,
+                    QuestionId = questionId, // Include QuestionId
                     AttemptNumber = attemptNumber,
                     Level = level,
                     Score = score,
@@ -508,7 +540,8 @@ namespace NoteManagementFunction.Services
                     QuestionType = questionType,
                     UserAnswer = userAnswer,
                     ResponseTimeMs = responseTimeMs,
-                    EvaluationResult = null // We'll skip parsing the complex evaluation result for statistics
+                    EvaluationResult = evaluationResult, // Include evaluation result for Level 2 and 3
+                    EvaluationResultJson = evaluationResultJson // Store raw JSON for Level 3 processing
                 };
             }
             catch (Exception ex)
@@ -575,7 +608,7 @@ namespace NoteManagementFunction.Services
         }
 
         /// <summary>
-        /// Get optimized session questions for an atom
+        /// Get optimized session questions for an atom using GSI for better performance
         /// </summary>
         private async Task<List<UnifiedSessionQuestion>> GetOptimizedSessionQuestionsForAtomAsync(string atomId)
         {
@@ -584,33 +617,42 @@ namespace NoteManagementFunction.Services
 
             try
             {
-                var scanRequest = new ScanRequest
-                {
-                    TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "AtomId = :atomId",
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":atomId", new AttributeValue { S = atomId } }
-                    },
-                    Limit = 100 // Reasonable limit for questions
-                };
+                // Query each level separately using the AtomId_Level-QuestionSequence-index GSI
+                var levels = new[] { 1, 2, 3 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Found {response.Items.Count} questions for atom {atomId}");
-
-                foreach (var item in response.Items)
+                foreach (var level in levels)
                 {
-                    try
+                    var atomLevelKey = $"{atomId}#{level}";
+
+                    var queryRequest = new QueryRequest
                     {
-                        var question = ParseUnifiedSessionQuestionFromDynamoItem(item);
-                        if (question != null)
+                        TableName = _unifiedSessionQuestionsTableName,
+                        IndexName = "AtomId_Level-QuestionSequence-index",
+                        KeyConditionExpression = "AtomId_Level = :atomLevel",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                         {
-                            questions.Add(question);
-                        }
-                    }
-                    catch (Exception itemEx)
+                            { ":atomLevel", new AttributeValue { S = atomLevelKey } }
+                        },
+                        ScanIndexForward = true // Order by QuestionSequence ascending
+                    };
+
+                    var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                    Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Found {response.Items.Count} questions for atom {atomId} level {level}");
+
+                    foreach (var item in response.Items)
                     {
-                        Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync: Error processing question item: {itemEx.Message}");
+                        try
+                        {
+                            var question = ParseUnifiedSessionQuestionFromDynamoItem(item);
+                            if (question != null)
+                            {
+                                questions.Add(question);
+                            }
+                        }
+                        catch (Exception itemEx)
+                        {
+                            Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync: Error processing question item: {itemEx.Message}");
+                        }
                     }
                 }
             }
@@ -619,11 +661,12 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync for atom {atomId}: {ex.Message}");
             }
 
+            Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Total {questions.Count} questions retrieved for atom {atomId}");
             return questions;
         }
 
         /// <summary>
-        /// Parse UnifiedReviewSession from DynamoDB item
+        /// Parse UnifiedReviewSession from DynamoDB item with atom position information
         /// </summary>
         private UnifiedReviewSession ParseUnifiedReviewSessionFromDynamoItem(Dictionary<string, AttributeValue> item)
         {
@@ -639,8 +682,41 @@ namespace NoteManagementFunction.Services
                 var currentAtomIndex = item.ContainsKey("CurrentAtomIndex") ? int.Parse(item["CurrentAtomIndex"].N) : 0;
                 var noteId = item.ContainsKey("NoteId") ? item["NoteId"].S : null;
 
-                // For statistics, we'll create a simplified session object
-                // The AtomProgresses would require complex parsing, so we'll skip it for now
+                // Parse AtomProgresses to extract atom IDs and their positions for statistics
+                var atomProgresses = new List<UnifiedAtomProgress>();
+                if (item.ContainsKey("AtomProgresses") && item["AtomProgresses"].L != null)
+                {
+                    try
+                    {
+                        for (int i = 0; i < item["AtomProgresses"].L.Count; i++)
+                        {
+                            var atomProgressItem = item["AtomProgresses"].L[i];
+                            if (atomProgressItem.M != null && atomProgressItem.M.ContainsKey("AtomId"))
+                            {
+                                var atomId = atomProgressItem.M["AtomId"].S;
+                                var completionStatus = atomProgressItem.M.ContainsKey("CompletionStatus")
+                                    ? atomProgressItem.M["CompletionStatus"].S
+                                    : "not_started";
+
+                                // Create a minimal UnifiedAtomProgress with position information
+                                atomProgresses.Add(new UnifiedAtomProgress
+                                {
+                                    AtomId = atomId,
+                                    CompletionStatus = completionStatus,
+                                    // Store the atom's position in the session for status determination
+                                    Title = i.ToString() // Temporarily store position as title for easy access
+                                });
+                            }
+                        }
+                        Console.WriteLine($"[DEBUG] ParseUnifiedReviewSessionFromDynamoItem: Parsed {atomProgresses.Count} atom progresses for session {sessionId}");
+                    }
+                    catch (Exception parseEx)
+                    {
+                        Console.WriteLine($"[WARNING] ParseUnifiedReviewSessionFromDynamoItem: Failed to parse AtomProgresses for session {sessionId}: {parseEx.Message}");
+                        atomProgresses = new List<UnifiedAtomProgress>(); // Fall back to empty list
+                    }
+                }
+
                 return new UnifiedReviewSession
                 {
                     SessionId = sessionId,
@@ -651,7 +727,7 @@ namespace NoteManagementFunction.Services
                     EndTime = endTime,
                     CurrentAtomIndex = currentAtomIndex,
                     NoteId = noteId,
-                    AtomProgresses = new List<UnifiedAtomProgress>() // Empty for statistics
+                    AtomProgresses = atomProgresses // Now contains position information
                 };
             }
             catch (Exception ex)
@@ -681,6 +757,9 @@ namespace NoteManagementFunction.Services
                 var userId = item.ContainsKey("UserId") ? item["UserId"].S : "";
                 var generatedBy = item.ContainsKey("GeneratedBy") ? item["GeneratedBy"].S : "";
                 var isAnswered = item.ContainsKey("IsAnswered") ? (item["IsAnswered"].BOOL ?? false) : false;
+                var questionSequence = item.ContainsKey("QuestionSequence") ? int.Parse(item["QuestionSequence"].N) : 0;
+                var generationReason = item.ContainsKey("GenerationReason") ? item["GenerationReason"].S : "";
+                var isActive = item.ContainsKey("IsActive") ? (item["IsActive"].BOOL ?? false) : false;
 
                 return new UnifiedSessionQuestion
                 {
@@ -696,7 +775,10 @@ namespace NoteManagementFunction.Services
                     GeneratedAt = generatedAt,
                     UserId = userId,
                     GeneratedBy = generatedBy,
-                    IsAnswered = isAnswered
+                    IsAnswered = isAnswered,
+                    QuestionSequence = questionSequence,
+                    GenerationReason = generationReason,
+                    IsActive = isActive
                 };
             }
             catch (Exception ex)
@@ -706,7 +788,7 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        private string DetermineReviewStatus(List<UnifiedAttempt> attempts)
+        protected virtual string DetermineReviewStatus(List<UnifiedAttempt> attempts)
         {
             if (!attempts.Any())
                 return "not_started";
@@ -719,14 +801,132 @@ namespace NoteManagementFunction.Services
             if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
                 return "completed";
 
-            // Any failure at any level means the atom is failed
-            var failures = validAttempts.Where(a => !a.IsCorrect).ToList();
-            if (failures.Any())
+            // Check for actual failures at each level
+            if (HasActualFailure(validAttempts))
                 return "failed";
 
-            // If there are only successful attempts but no Level 3 completion yet, still failed
-            // (This shouldn't happen in normal flow, but being explicit)
-            return "failed";
+            // If there are attempts but no failures and no completion, it's in progress
+            if (validAttempts.Any())
+                return "in_progress";
+
+            return "not_started";
+        }
+
+        /// <summary>
+        /// Determines if an atom has actually failed at any level based on the review system rules:
+        /// - Level 1: Failed if all 3 attempts are incorrect
+        /// - Level 2: Failed if the single attempt is incorrect
+        /// - Level 3: Failed if the single attempt is incorrect
+        /// </summary>
+        protected virtual bool HasActualFailure(List<UnifiedAttempt> validAttempts)
+        {
+            // Group attempts by level
+            var attemptsByLevel = validAttempts.GroupBy(a => a.Level).ToDictionary(g => g.Key, g => g.ToList());
+
+            // Check Level 1 failure: All 3 attempts must be incorrect
+            if (attemptsByLevel.ContainsKey(1))
+            {
+                var level1Attempts = attemptsByLevel[1];
+                if (level1Attempts.Count == 3 && level1Attempts.All(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 1 failed - all 3 attempts incorrect");
+                    return true;
+                }
+            }
+
+            // Check Level 2 failure: Single attempt is incorrect
+            if (attemptsByLevel.ContainsKey(2))
+            {
+                var level2Attempts = attemptsByLevel[2];
+                if (level2Attempts.Any(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 2 failed - attempt incorrect");
+                    return true;
+                }
+            }
+
+            // Check Level 3 failure: Single attempt is incorrect
+            if (attemptsByLevel.ContainsKey(3))
+            {
+                var level3Attempts = attemptsByLevel[3];
+                if (level3Attempts.Any(a => !a.IsCorrect))
+                {
+                    Console.WriteLine($"[DEBUG] HasActualFailure: Level 3 failed - attempt incorrect");
+                    return true;
+                }
+            }
+
+            Console.WriteLine($"[DEBUG] HasActualFailure: No actual failures detected");
+            return false;
+        }
+
+        // Helper methods for parsing dynamic JSON objects
+        private string GetJsonProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property))
+                    {
+                        return property.GetString();
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private string[] GetJsonArrayProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        var list = new List<string>();
+                        foreach (var item in property.EnumerateArray())
+                        {
+                            if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                            {
+                                list.Add(item.GetString());
+                            }
+                        }
+                        return list.ToArray();
+                    }
+                }
+                return new string[0];
+            }
+            catch
+            {
+                return new string[0];
+            }
+        }
+
+        private int? GetJsonNumberProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property))
+                    {
+                        if (property.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        {
+                            return property.GetInt32();
+                        }
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -735,7 +935,7 @@ namespace NoteManagementFunction.Services
         /// - Level 2: AttemptNumber must be 1
         /// - Level 3: AttemptNumber must be 1
         /// </summary>
-        private List<UnifiedAttempt> ValidateAttempts(List<UnifiedAttempt> attempts)
+        protected virtual List<UnifiedAttempt> ValidateAttempts(List<UnifiedAttempt> attempts)
         {
             var validAttempts = new List<UnifiedAttempt>();
 
@@ -802,11 +1002,11 @@ namespace NoteManagementFunction.Services
 
         /// <summary>
         /// Determine review status based on unified review data (attempts + sessions)
-        /// This provides more accurate status by considering session completion
+        /// This provides more accurate status by considering session completion and paused states
         /// </summary>
-        private string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions)
+        protected virtual string DetermineReviewStatusFromUnifiedData(List<UnifiedAttempt> attempts, List<UnifiedReviewSession> sessions, string atomId)
         {
-            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions");
+            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions for atom {atomId}");
 
             if (!attempts.Any() && !sessions.Any())
             {
@@ -814,24 +1014,68 @@ namespace NoteManagementFunction.Services
                 return "not_started";
             }
 
-            // Check for completed sessions first (most reliable indicator)
-            var completedSessions = sessions.Where(s => s.Status == "completed" || s.EndTime.HasValue).ToList();
-            if (completedSessions.Any())
-            {
-                // Check if the most recent completed session indicates full completion
-                var mostRecentCompleted = completedSessions.OrderByDescending(s => s.EndTime ?? s.StartTime).First();
+            // Filter out invalid attempts based on level constraints
+            var validAttempts = ValidateAttempts(attempts);
 
-                // If we have level 3 successful attempts, it's completed
-                var level3Attempts = attempts.Where(a => a.Level == 3).ToList();
-                if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
+            // Check for completion: Level 3 success with score >= 50
+            var level3Attempts = validAttempts.Where(a => a.Level == 3).ToList();
+            if (level3Attempts.Any() && level3Attempts.Any(a => a.IsCorrect && a.Score >= 50))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found successful level 3 attempts - completed");
+                return "completed";
+            }
+
+            // Check for actual failures at any level
+            if (HasActualFailure(validAttempts))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Actual failure detected - failed");
+                return "failed";
+            }
+
+            // Check if this atom is currently active in any session
+            if (IsAtomCurrentlyActiveInSession(atomId, sessions))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Atom is currently active in session - in_progress");
+                return "in_progress";
+            }
+
+            // If there are attempts but no failures and no completion, it's in progress
+            if (validAttempts.Any())
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has attempts but no completion/failure - in_progress");
+                return "in_progress";
+            }
+
+            Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Default case - not_started");
+            return "not_started";
+        }
+
+        /// <summary>
+        /// Check if an atom is currently active (being reviewed) in any session
+        /// An atom is active if the session's CurrentAtomIndex matches the atom's position in that session
+        /// </summary>
+        private bool IsAtomCurrentlyActiveInSession(string atomId, List<UnifiedReviewSession> sessions)
+        {
+            foreach (var session in sessions)
+            {
+                // Only check active or paused sessions
+                if (session.Status != "active" && session.Status != "paused")
+                    continue;
+
+                // Check if this atom is at the current position in the session
+                if (session.AtomProgresses != null && session.CurrentAtomIndex < session.AtomProgresses.Count)
                 {
-                    Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Found successful level 3 attempts - completed");
-                    return "completed";
+                    var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
+                    if (currentAtom.AtomId == atomId)
+                    {
+                        Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is active at index {session.CurrentAtomIndex} in session {session.SessionId}");
+                        return true;
+                    }
                 }
             }
 
-            // Fall back to attempt-based analysis
-            return DetermineReviewStatus(attempts);
+            Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is not currently active in any session");
+            return false;
         }
 
         /// <summary>
@@ -987,11 +1231,66 @@ namespace NoteManagementFunction.Services
                 foreach (var attempt in attempts.Take(20)) // Get recent 20 attempts
                 {
                     // Get question details from UnifiedSessionQuestions table
-                    var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level);
+                    var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level, attempt.QuestionId);
+
+                    // For Level 2 and Level 3 questions, include evaluation feedback in CorrectAnswer field
+                    string correctAnswerOrFeedback = questionContent.Item2;
+                    string evaluationResultJson = null;
+
+                    if (attempt.Level == 2 && attempt.EvaluationResult != null)
+                    {
+                        // Use the detailed feedback from evaluation result for Level 2
+                        correctAnswerOrFeedback = attempt.EvaluationResult.DetailedFeedback ?? attempt.EvaluationResult.Feedback ?? questionContent.Item2;
+                    }
+                    else if (attempt.Level == 3 && !string.IsNullOrEmpty(attempt.EvaluationResultJson))
+                    {
+                        // For Level 3, parse the evaluation result JSON and extract rich feedback data
+                        try
+                        {
+                            // Parse the evaluation result JSON string
+                            var evaluationResult = System.Text.Json.JsonSerializer.Deserialize<dynamic>(attempt.EvaluationResultJson);
+
+                            // Create a simplified object with the key feedback data for frontend consumption
+                            var feedbackData = new
+                            {
+                                DetailedFeedback = GetJsonProperty(evaluationResult, "DetailedFeedback"),
+                                CorrectAspects = GetJsonArrayProperty(evaluationResult, "CorrectAspects"),
+                                Improvements = GetJsonArrayProperty(evaluationResult, "AreasForImprovement"), // Map AreasForImprovement to Improvements for frontend
+                                ConceptualUnderstanding = GetJsonNumberProperty(evaluationResult, "ConceptualUnderstanding"),
+                                AppliedThinking = GetJsonNumberProperty(evaluationResult, "AppliedThinking"),
+                                DepthAndQuality = GetJsonNumberProperty(evaluationResult, "DepthAndQuality"),
+                                Communication = GetJsonNumberProperty(evaluationResult, "Communication"),
+                                Score = GetJsonNumberProperty(evaluationResult, "Score"),
+                                EvaluationLevel = GetJsonProperty(evaluationResult, "EvaluationLevel")
+                            };
+
+                            evaluationResultJson = System.Text.Json.JsonSerializer.Serialize(feedbackData);
+                            Console.WriteLine($"[DEBUG] Level 3 evaluation result serialized: {evaluationResultJson?.Length ?? 0} chars");
+                            // Also use the detailed feedback as the basic feedback
+                            correctAnswerOrFeedback = GetJsonProperty(evaluationResult, "DetailedFeedback") ?? GetJsonProperty(evaluationResult, "Feedback") ?? questionContent.Item2;
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[ERROR] Failed to parse Level 3 evaluation result: {ex.Message}");
+                            // Fallback: try to extract basic feedback from the JSON string
+                            try
+                            {
+                                var basicResult = System.Text.Json.JsonSerializer.Deserialize<dynamic>(attempt.EvaluationResultJson);
+                                correctAnswerOrFeedback = GetJsonProperty(basicResult, "Feedback") ?? questionContent.Item2;
+                            }
+                            catch
+                            {
+                                correctAnswerOrFeedback = questionContent.Item2;
+                            }
+                        }
+                    }
+
+                    Console.WriteLine($"[DEBUG] Attempt {attempt.AttemptId} Level {attempt.Level}: evaluationResultJson is {(string.IsNullOrEmpty(evaluationResultJson) ? "null/empty" : "set")} ({evaluationResultJson?.Length ?? 0} chars)");
 
                     var detail = new AttemptDetail
                     {
                         AttemptId = attempt.AttemptId,
+                        QuestionId = attempt.QuestionId, // Include QuestionId for proper question linking
                         SessionId = "", // Would need to be stored in UnifiedAttempt or derived
                         AttemptNumber = attempt.AttemptNumber,
                         Level = attempt.Level,
@@ -1002,8 +1301,8 @@ namespace NoteManagementFunction.Services
                         Score = attempt.Score,
                         ResponseTimeMs = attempt.ResponseTimeMs,
                         QuestionContent = questionContent.Item1,
-                        CorrectAnswer = questionContent.Item2,
-                        QuestionData = questionContent.Item3 // Include the rich question data JSON
+                        CorrectAnswer = correctAnswerOrFeedback, // Use feedback for Level 2/3, correct answer for Level 1
+                        QuestionData = !string.IsNullOrEmpty(evaluationResultJson) ? evaluationResultJson : questionContent.Item3 // Use evaluation result JSON for Level 3, question data for others
                     };
 
                     detailedAttempts.Add(detail);
@@ -1018,68 +1317,311 @@ namespace NoteManagementFunction.Services
             }
         }
 
-        private async Task<(string, string, string)> GetQuestionContentAsync(string attemptId, string atomId, int level)
+        private async Task<(string, string, string)> GetQuestionContentAsync(string attemptId, string atomId, int level, string questionId = null)
         {
-            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Looking for question with atomId: {atomId}, level: {level}");
+            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Looking for question with attemptId: {attemptId}, atomId: {atomId}, level: {level}, questionId: {questionId}");
 
             try
             {
-                // Use scan operation with filter on AtomId and Level
-                var scanRequest = new ScanRequest
+                // NEW OPTIMIZED APPROACH: Use the new table schema with SessionId + QuestionId as primary key
+                // This allows multiple questions per session-atom-level combination
+
+                // Method 1: Direct Query using QuestionId (most efficient and accurate)
+                if (!string.IsNullOrEmpty(questionId))
                 {
-                    TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "contains(QuestionKey, :atomId) AND #level = :level",
-                    ExpressionAttributeNames = new Dictionary<string, string>
+                    // First, get the session for this attempt
+                    var sessionId = await GetSessionIdForAttemptAsync(attemptId);
+                    if (!string.IsNullOrEmpty(sessionId))
                     {
-                        { "#level", "Level" }
-                    },
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":atomId", new AttributeValue { S = atomId } },
-                        { ":level", new AttributeValue { N = level.ToString() } }
-                    },
-                    Limit = 1
-                };
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found sessionId {sessionId}, querying by QuestionId {questionId}");
 
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Scanning table: {_unifiedSessionQuestionsTableName}");
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Scan returned {response.Items.Count} questions");
+                        var getRequest = new GetItemRequest
+                        {
+                            TableName = _unifiedSessionQuestionsTableName, // Use the configured table name
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                { "SessionId", new AttributeValue { S = sessionId } },
+                                { "QuestionId", new AttributeValue { S = questionId } }
+                            }
+                        };
 
-                if (response.Items.Count > 0)
-                {
-                    var item = response.Items[0];
+                        var getResponse = await _dynamoDbClient.GetItemAsync(getRequest);
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Direct QuestionId lookup returned {(getResponse.Item.Count > 0 ? "1" : "0")} questions");
 
-                    // Extract question content and correct answer with safe checks
-                    string questionContent = "Question not available";
-                    string correctAnswer = "Answer not available";
-                    string questionData = null;
-
-                    if (item.ContainsKey("QuestionContent") && item["QuestionContent"].S != null)
-                        questionContent = item["QuestionContent"].S;
-                    else if (item.ContainsKey("Content") && item["Content"].S != null)
-                        questionContent = item["Content"].S;
-
-                    if (item.ContainsKey("CorrectAnswer") && item["CorrectAnswer"].S != null)
-                        correctAnswer = item["CorrectAnswer"].S;
-                    else if (item.ContainsKey("Answer") && item["Answer"].S != null)
-                        correctAnswer = item["Answer"].S;
-
-                    // Extract additional question data (options, hints, etc.)
-                    if (item.ContainsKey("QuestionData") && item["QuestionData"].S != null)
-                        questionData = item["QuestionData"].S;
-
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found question for atom {atomId}, level {level}");
-                    return (questionContent, correctAnswer, questionData);
+                        if (getResponse.Item.Count > 0)
+                        {
+                            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Successfully found question using new schema - Type: {getResponse.Item.GetValueOrDefault("QuestionType")?.S}");
+                            return ExtractQuestionData(getResponse.Item, atomId, level);
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: QuestionId {questionId} not found in new table, trying fallback methods");
+                        }
+                    }
                 }
 
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found for atom {atomId}, level {level}");
+                // Method 2: Fallback to GSI query by AtomId_Level (for cases where QuestionId lookup fails)
+                var sessionIdFallback = await GetSessionIdForAttemptAsync(attemptId);
+                if (!string.IsNullOrEmpty(sessionIdFallback))
+                {
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Trying GSI fallback for atom {atomId}, level {level}");
+
+                    string atomIdLevel = $"{atomId}#{level}";
+                    var gsiQueryRequest = new QueryRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName, // Use the configured table name
+                        IndexName = "AtomId_Level-QuestionSequence-index",
+                        KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":atomIdLevel", new AttributeValue { S = atomIdLevel } }
+                        },
+                        ScanIndexForward = true, // Order by QuestionSequence ascending
+                        Limit = 10 // Get multiple questions for this atom/level
+                    };
+
+                    var gsiResponse = await _dynamoDbClient.QueryAsync(gsiQueryRequest);
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: GSI query returned {gsiResponse.Items.Count} questions");
+
+                    if (gsiResponse.Items.Count > 0)
+                    {
+                        // If we have a specific QuestionId, try to find it in the results
+                        if (!string.IsNullOrEmpty(questionId))
+                        {
+                            var matchingItem = gsiResponse.Items.FirstOrDefault(item =>
+                                item.ContainsKey("QuestionId") && item["QuestionId"].S == questionId);
+
+                            if (matchingItem != null)
+                            {
+                                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found matching QuestionId in GSI results");
+                                return ExtractQuestionData(matchingItem, atomId, level);
+                            }
+                        }
+
+                        // If no specific QuestionId or not found, return the first question
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Using first question from GSI results - Type: {gsiResponse.Items[0].GetValueOrDefault("QuestionType")?.S}");
+                        return ExtractQuestionData(gsiResponse.Items[0], atomId, level);
+                    }
+                }
+
+                // Method 3: Final fallback - Generate question content based on attempt data
+                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found in new table, generating from attempt data");
+                return await GenerateQuestionContentFromAttemptData(attemptId, atomId, level);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] GetQuestionContentAsync for attempt {attemptId}: {ex.Message}");
+                Console.WriteLine($"[ERROR] GetQuestionContentAsync stack trace: {ex.StackTrace}");
             }
 
             return ("Question not available", "Answer not available", null);
+        }
+
+        private async Task<string> GetSessionIdForAttemptAsync(string attemptId)
+        {
+            try
+            {
+                // UnifiedAttempts table uses AttemptId as primary key, so we can use GetItem
+                var getRequest = new GetItemRequest
+                {
+                    TableName = "UnifiedAttempts",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AttemptId", new AttributeValue { S = attemptId } }
+                    },
+                    ProjectionExpression = "SessionId"
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.Count > 0 && response.Item.ContainsKey("SessionId"))
+                {
+                    return response.Item["SessionId"].S;
+                }
+
+                Console.WriteLine($"[DEBUG] GetSessionIdForAttemptAsync: No session found for attempt {attemptId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetSessionIdForAttemptAsync for {attemptId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<(string, string, string)> GenerateQuestionContentFromAttemptData(string attemptId, string atomId, int level)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Getting attempt data for {attemptId}");
+
+                // Get the attempt data to find the question type using efficient GetItem
+                var getRequest = new GetItemRequest
+                {
+                    TableName = "UnifiedAttempts",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AttemptId", new AttributeValue { S = attemptId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.Count > 0)
+                {
+                    var attemptItem = response.Item;
+                    var questionType = attemptItem.ContainsKey("QuestionType") ? attemptItem["QuestionType"].S : "unknown";
+
+                    Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Found question type: {questionType}");
+
+                    // Get atom content for context
+                    var atomContent = await GetAtomContentForQuestionGeneration(atomId);
+
+                    string questionContent = GenerateQuestionTextByType(questionType, atomContent);
+                    string correctAnswer = "Answer not available";
+
+                    Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Generated question: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+
+                    return (questionContent, correctAnswer, null);
+                }
+
+                Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: No attempt found for {attemptId}");
+                return ("Question not available", "Answer not available", null);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GenerateQuestionContentFromAttemptData: {ex.Message}");
+                return ("Question not available", "Answer not available", null);
+            }
+        }
+
+        private string GenerateQuestionTextByType(string questionType, string atomContent)
+        {
+            switch (questionType?.ToLower())
+            {
+                case "multiple_choice":
+                    return $"What is the main concept in: {atomContent}?";
+                case "fill_in_blank":
+                    return $"Complete the following statement based on: {atomContent}";
+                case "matching":
+                    return "Match the following terms with their descriptions";
+                case "expression":
+                    return $"In your own words, explain what you understand about: {atomContent}";
+                case "application":
+                    return $"Apply your knowledge in a practical scenario based on: {atomContent}";
+                case "true_false":
+                    return $"True or False: Based on the concept: {atomContent}";
+                default:
+                    return $"Question about: {atomContent}";
+            }
+        }
+
+        private async Task<string> GetAtomContentForQuestionGeneration(string atomId)
+        {
+            try
+            {
+                var getRequest = new GetItemRequest
+                {
+                    TableName = "Atoms",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AtomId", new AttributeValue { S = atomId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.ContainsKey("Content") && response.Item["Content"].S != null)
+                {
+                    var content = response.Item["Content"].S;
+                    // Truncate content if too long for question generation
+                    return content.Length > 100 ? content.Substring(0, 100) + "..." : content;
+                }
+
+                return "this concept";
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetAtomContentForQuestionGeneration for {atomId}: {ex.Message}");
+                return "this concept";
+            }
+        }
+
+        private (string, string, string) ExtractQuestionDataFromJson(string questionDataJson, string atomId, int level)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] ExtractQuestionDataFromJson: Parsing JSON for atom {atomId}, level {level}");
+
+                // Parse the JSON to extract the actual question data
+                var questionObj = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(questionDataJson);
+
+                string questionContent = "Question not available";
+                string correctAnswer = "Answer not available";
+
+                // Extract question text
+                if (questionObj.ContainsKey("Question"))
+                {
+                    questionContent = questionObj["Question"].ToString();
+                }
+
+                // Extract correct answer
+                if (questionObj.ContainsKey("CorrectAnswer"))
+                {
+                    correctAnswer = questionObj["CorrectAnswer"].ToString();
+                }
+
+                Console.WriteLine($"[DEBUG] ExtractQuestionDataFromJson: Successfully extracted - Question: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+                return (questionContent, correctAnswer, questionDataJson);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] ExtractQuestionDataFromJson: Failed to parse JSON: {ex.Message}");
+                return ("Question not available", "Answer not available", questionDataJson);
+            }
+        }
+
+        private (string, string, string) ExtractQuestionData(Dictionary<string, AttributeValue> item, string atomId, int level)
+        {
+            // Extract question content and correct answer with safe checks
+            string questionContent = "Question not available";
+            string correctAnswer = "Answer not available";
+            string questionData = null;
+
+            // Debug: Log all available keys in the item
+            Console.WriteLine($"[DEBUG] ExtractQuestionData: Available keys in item: {string.Join(", ", item.Keys)}");
+
+            if (item.ContainsKey("QuestionContent") && item["QuestionContent"].S != null)
+            {
+                questionContent = item["QuestionContent"].S;
+                Console.WriteLine($"[DEBUG] ExtractQuestionData: Found QuestionContent: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+            }
+            else if (item.ContainsKey("Content") && item["Content"].S != null)
+            {
+                questionContent = item["Content"].S;
+                Console.WriteLine($"[DEBUG] ExtractQuestionData: Found Content: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+            }
+
+            if (item.ContainsKey("CorrectAnswer") && item["CorrectAnswer"].S != null)
+            {
+                correctAnswer = item["CorrectAnswer"].S;
+                Console.WriteLine($"[DEBUG] ExtractQuestionData: Found CorrectAnswer: {correctAnswer}");
+            }
+            else if (item.ContainsKey("Answer") && item["Answer"].S != null)
+            {
+                correctAnswer = item["Answer"].S;
+                Console.WriteLine($"[DEBUG] ExtractQuestionData: Found Answer: {correctAnswer}");
+            }
+
+            // Extract additional question data (options, hints, etc.)
+            if (item.ContainsKey("QuestionData") && item["QuestionData"].S != null)
+            {
+                questionData = item["QuestionData"].S;
+                Console.WriteLine($"[DEBUG] ExtractQuestionData: Found QuestionData: {questionData.Substring(0, Math.Min(100, questionData.Length))}...");
+            }
+
+            Console.WriteLine($"[DEBUG] ExtractQuestionData: Successfully extracted question for atom {atomId}, level {level}");
+            return (questionContent, correctAnswer, questionData);
         }
 
         private PerformanceMetrics CalculatePerformanceMetrics(List<UnifiedAttempt> attempts)
@@ -1140,6 +1682,74 @@ namespace NoteManagementFunction.Services
                 LongestStreak = longestStreak,
                 LevelPerformance = levelPerformance
             };
+        }
+
+        /// <summary>
+        /// Get comprehensive question history for an atom, including both answered and unanswered (swapped) questions
+        /// </summary>
+        private async Task<List<SessionQuestionHistoryItem>> GetQuestionHistoryForAtomAsync(
+            string atomId,
+            List<UnifiedSessionQuestion> sessionQuestions,
+            List<UnifiedAttempt> attempts)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Processing {sessionQuestions.Count} questions and {attempts.Count} attempts for atom {atomId}");
+
+                var questionHistory = new List<SessionQuestionHistoryItem>();
+
+                // Create a lookup dictionary for attempts by QuestionId for faster matching
+                var attemptsByQuestionId = attempts
+                    .Where(a => !string.IsNullOrEmpty(a.QuestionId))
+                    .GroupBy(a => a.QuestionId)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest attempt for each question
+
+                // Process all questions for this atom
+                foreach (var question in sessionQuestions.OrderByDescending(q => q.GeneratedAt))
+                {
+                    var historyItem = new SessionQuestionHistoryItem
+                    {
+                        QuestionId = question.QuestionId,
+                        SessionId = question.SessionId,
+                        Level = question.Level,
+                        QuestionType = question.QuestionType,
+                        QuestionContent = question.QuestionContent,
+                        CorrectAnswer = question.CorrectAnswer,
+                        QuestionData = question.QuestionData,
+                        GeneratedAt = question.GeneratedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                        IsActive = question.IsActive,
+                        QuestionSequence = question.QuestionSequence
+                    };
+
+                    // Check if this question was answered
+                    if (attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
+                    {
+                        historyItem.IsAnswered = true;
+                        historyItem.AttemptId = attempt.AttemptId;
+                        historyItem.UserAnswer = attempt.UserAnswer;
+                        historyItem.IsCorrect = attempt.IsCorrect;
+                        historyItem.Score = attempt.Score;
+                        historyItem.ResponseTimeMs = attempt.ResponseTimeMs;
+                        historyItem.AnsweredAt = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                    }
+                    else
+                    {
+                        historyItem.IsAnswered = false;
+                    }
+
+                    questionHistory.Add(historyItem);
+                }
+
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Created {questionHistory.Count} question history items for atom {atomId}");
+                Console.WriteLine($"[DEBUG] Answered questions: {questionHistory.Count(q => q.IsAnswered)}, Unanswered: {questionHistory.Count(q => !q.IsAnswered)}");
+
+                return questionHistory;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetQuestionHistoryForAtomAsync for atom {atomId}: {ex.Message}");
+                return new List<SessionQuestionHistoryItem>();
+            }
         }
     }
 
