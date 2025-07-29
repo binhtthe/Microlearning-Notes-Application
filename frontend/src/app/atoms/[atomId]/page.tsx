@@ -1206,6 +1206,52 @@ export default function ProfessionalAtomDetailPage() {
               </div>
               <div className="p-4">
                 <div className="space-y-3">
+                  {/* Show Swapped Questions first for Level 3 - they were generated earlier */}
+                  {expandedLevel === 3 && atomData?.questionHistory && (() => {
+                    const swappedQuestions = atomData.questionHistory
+                      .filter((q: SessionQuestionHistoryItem) => q.level === 3 && !q.isAnswered)
+                      .sort((a: SessionQuestionHistoryItem, b: SessionQuestionHistoryItem) =>
+                        a.questionSequence - b.questionSequence // Sort by sequence number (ascending)
+                      );
+
+                    return swappedQuestions.map((question: SessionQuestionHistoryItem) => (
+                      <div key={question.questionId} className="rounded-lg border border-gray-200 p-3 bg-gray-50">
+                        {/* Swapped Question Header - similar to attempt header */}
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center space-x-2">
+                            <div className="w-4 h-4 rounded-full bg-gray-300 flex items-center justify-center">
+                              <span className="text-xs text-gray-600">~</span>
+                            </div>
+                            <div>
+                              <span className="text-xs font-semibold text-gray-900">
+                                Question #{question.questionSequence}
+                              </span>
+                              <div className="text-xs text-gray-500 mt-0.5">
+                                {new Date(question.generatedAt).toLocaleString()} • {question.questionType}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 text-gray-800">
+                            SWAPPED
+                          </div>
+                        </div>
+
+                        {/* Question Content */}
+                        <div className="bg-white border border-gray-200 rounded-md p-2">
+                          <div className="text-xs font-medium text-gray-800 mb-1">Question:</div>
+                          <div className="text-xs text-gray-700">
+                            {question.questionContent}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 text-xs text-gray-600">
+                          This question was generated but swapped out before being answered.
+                        </div>
+                      </div>
+                    ));
+                  })()}
+
+                  {/* Then show actual attempts */}
                   {(() => {
                     const attempts = expandedLevel === 1 ? atomData.level1Attempts :
                                    expandedLevel === 2 ? atomData.level2Attempts : atomData.level3Attempts;
@@ -1345,110 +1391,7 @@ export default function ProfessionalAtomDetailPage() {
           </div>
         )}
 
-        {/* Question History Section - Show all questions including swapped ones for Level 3 */}
-        {atomData?.questionHistory && atomData.questionHistory.some((q: SessionQuestionHistoryItem) => q.level === 3) && (
-          <div className="mt-4 border border-gray-200 rounded-lg">
-            <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
-              <h3 className="text-sm font-medium text-gray-900">Question History</h3>
-              <p className="text-xs text-gray-600 mt-1">
-                All questions generated for this atom, including swapped questions that weren&apos;t answered
-              </p>
-            </div>
-            <div className="p-4">
-              <div className="space-y-3">
-                {atomData.questionHistory
-                  .filter((q: SessionQuestionHistoryItem) => q.level === 3)
-                  .sort((a: SessionQuestionHistoryItem, b: SessionQuestionHistoryItem) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime())
-                  .map((question: SessionQuestionHistoryItem) => {
 
-                    return (
-                      <div key={question.questionId} className={`border rounded-lg p-3 ${
-                        question.isAnswered ? 'border-green-200 bg-green-50' : 'border-orange-200 bg-orange-50'
-                      }`}>
-                        <div className="flex items-start justify-between mb-2">
-                          <div className="flex items-center space-x-2">
-                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                              question.isAnswered ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
-                            }`}>
-                              {question.isAnswered ? '✅ Answered' : '🔄 Swapped'}
-                            </span>
-                            <span className="text-xs text-gray-500">
-                              {question.questionType}
-                            </span>
-                            <span className="text-xs text-gray-500">
-                              #{question.questionSequence}
-                            </span>
-                          </div>
-                          <span className="text-xs text-gray-500">
-                            {new Date(question.generatedAt).toLocaleString()}
-                          </span>
-                        </div>
-
-                        <div className="mb-3">
-                          <div className="text-sm font-medium text-gray-900 mb-2">Question:</div>
-                          <div className="text-sm text-gray-700 bg-white border border-gray-200 rounded-md p-2">
-                            {question.questionContent}
-                          </div>
-                        </div>
-
-                        {question.isAnswered && (
-                          <div className="space-y-2 mb-2">
-                            <div className="bg-white border border-gray-200 rounded-md p-2">
-                              <div className="text-xs font-medium text-gray-800 mb-1">Your Answer:</div>
-                              <div className="text-xs text-gray-700">
-                                {formatUserAnswer(question.userAnswer || '', question.questionType)}
-                              </div>
-                            </div>
-                            <div className="bg-white border border-gray-200 rounded-md p-2">
-                              <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
-                              {(() => {
-                                // Find the corresponding attempt to get rich feedback data
-                                const correspondingAttempt = atomData.level3Attempts.find(
-                                  (attempt: AttemptDetail) => attempt.questionId === question.questionId
-                                );
-
-                                if (correspondingAttempt) {
-                                  return formatLevel3Feedback(correspondingAttempt);
-                                } else {
-                                  // Fallback to basic feedback if no attempt found
-                                  return (
-                                    <div className="text-xs text-gray-700">
-                                      {question.correctAnswer || 'Your response has been evaluated.'}
-                                    </div>
-                                  );
-                                }
-                              })()}
-                            </div>
-                          </div>
-                        )}
-
-                        {question.isAnswered && (
-                          <div className="flex items-center justify-between text-xs text-gray-600">
-                            <div className="flex items-center space-x-4">
-                              <span className={`font-medium ${question.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
-                                {question.isCorrect ? '✓ Correct' : '✗ Incorrect'}
-                              </span>
-                              <span>Score: {question.score}/100</span>
-                              <span>Time: {Math.round((question.responseTimeMs || 0) / 1000)}s</span>
-                            </div>
-                            <span>
-                              Answered: {question.answeredAt ? new Date(question.answeredAt).toLocaleString() : 'Unknown'}
-                            </span>
-                          </div>
-                        )}
-
-                        {!question.isAnswered && (
-                          <div className="text-xs text-gray-600">
-                            This question was generated but swapped out before being answered.
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          </div>
-        )}
       </main>
     </div>
 

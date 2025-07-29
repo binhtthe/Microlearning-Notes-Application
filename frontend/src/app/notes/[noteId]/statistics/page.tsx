@@ -935,7 +935,7 @@ export default function NoteStatisticsPage() {
                           {/* Action Buttons */}
                           <div className="flex items-center space-x-1">
                             <Link
-                              href={`/atoms/${atom.atomId}?noteId=${noteId}&context=note`}
+                              href={`/atoms/${atom.atomId}?sessionType=note-specific`}
                               className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded transition-colors"
                               title="View ultimate atom analysis"
                             >

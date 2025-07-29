@@ -9,7 +9,7 @@ import {
   SearchAtomsRequest,
   SoftDeleteAtomRequest,
 } from '@/types/atom';
-import { noteService, AttemptDetail } from './noteService';
+import { noteService, AttemptDetail, SessionQuestionHistoryItem } from './noteService';
 
 export const atomService = {
   /**
@@ -755,6 +755,7 @@ export const atomService = {
         longestStreak: number;
         levelPerformance: Record<number, number>;
       };
+      questionHistory: SessionQuestionHistoryItem[];
     } | null;
   }> {
     try {
@@ -800,7 +801,8 @@ export const atomService = {
           failureDetails: atomStats.failureDetails,
           recentSessions: atomStats.recentSessions,
           detailedAttempts: atomStats.detailedAttempts,
-          performance: atomStats.performance
+          performance: atomStats.performance,
+          questionHistory: atomStats.questionHistory
         }
       };
     } catch (error) {
