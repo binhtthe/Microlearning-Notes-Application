@@ -195,7 +195,7 @@ namespace NoteManagementFunction.Handlers
 
                     var scanResponse = await _dynamoDbClient.ScanAsync(scanRequest);
 
-                    // Delete each question record
+                    // Delete each question record using the correct primary key (SessionId + QuestionId)
                     foreach (var item in scanResponse.Items)
                     {
                         var deleteRequest = new DeleteItemRequest
@@ -204,12 +204,14 @@ namespace NoteManagementFunction.Handlers
                             Key = new Dictionary<string, AttributeValue>
                             {
                                 ["SessionId"] = item["SessionId"],
-                                ["AtomId_Level"] = item["AtomId_Level"]
+                                ["QuestionId"] = item["QuestionId"]
                             }
                         };
 
                         await _dynamoDbClient.DeleteItemAsync(deleteRequest);
                         deletedCount++;
+
+                        _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted question record: SessionId={item["SessionId"].S}, QuestionId={item["QuestionId"].S}");
                     }
                 }
                 catch (Exception ex)

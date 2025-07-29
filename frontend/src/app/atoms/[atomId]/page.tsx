@@ -80,6 +80,17 @@ interface SessionSummary {
   totalResponseTime: number;
 }
 
+interface Level3EvaluationResult {
+  ConceptualUnderstanding?: number;
+  AppliedThinking?: number;
+  DepthAndQuality?: number;
+  Communication?: number;
+  DetailedFeedback?: string;
+  CorrectAspects?: string[];
+  Improvements?: string[];
+  Score?: number;
+}
+
 // Difficulty indicator component with single brain icon divided into 5 parts
 function DifficultyIndicator({ level }: { level: number }) {
   const fillPercentage = (level / 5) * 100;
@@ -440,7 +451,7 @@ export default function ProfessionalAtomDetailPage() {
       // For Level 3, we need to get the evaluation result from the backend
       // The rich feedback should be in the attempt's evaluation data
       // Let's first try to parse questionData, then fall back to correctAnswer
-      let evaluationResult: any = {};
+      let evaluationResult: Level3EvaluationResult = {};
 
       // Try to parse questionData first (might contain evaluation result)
       if (attempt.questionData) {
@@ -477,17 +488,17 @@ export default function ProfessionalAtomDetailPage() {
 
           {/* Main Feedback */}
           {evaluationResult.DetailedFeedback && (
-            <div className="bg-blue-50 border border-blue-200 rounded p-2">
-              <div className="font-medium text-blue-800 mb-1">Detailed Feedback:</div>
-              <div className="text-blue-700">{evaluationResult.DetailedFeedback}</div>
+            <div className="mb-2">
+              <div className="font-medium text-gray-800 mb-1">Detailed Feedback:</div>
+              <div className="text-gray-700">{evaluationResult.DetailedFeedback}</div>
             </div>
           )}
 
           {/* Strengths */}
           {evaluationResult.CorrectAspects && evaluationResult.CorrectAspects.length > 0 && (
-            <div className="bg-green-50 border border-green-200 rounded p-2">
-              <div className="font-medium text-green-800 mb-1">✅ Strengths:</div>
-              <ul className="text-green-700 space-y-1">
+            <div className="mb-2">
+              <div className="font-medium text-gray-800 mb-1">Strengths:</div>
+              <ul className="text-gray-700 space-y-1">
                 {evaluationResult.CorrectAspects.map((aspect: string, index: number) => (
                   <li key={index} className="text-xs">• {aspect}</li>
                 ))}
@@ -497,9 +508,9 @@ export default function ProfessionalAtomDetailPage() {
 
           {/* Areas for Improvement */}
           {evaluationResult.Improvements && evaluationResult.Improvements.length > 0 && (
-            <div className="bg-orange-50 border border-orange-200 rounded p-2">
-              <div className="font-medium text-orange-800 mb-1">🔧 Areas for Improvement:</div>
-              <ul className="text-orange-700 space-y-1">
+            <div className="mb-2">
+              <div className="font-medium text-gray-800 mb-1">Areas for Improvement:</div>
+              <ul className="text-gray-700 space-y-1">
                 {evaluationResult.Improvements.map((improvement: string, index: number) => (
                   <li key={index} className="text-xs">• {improvement}</li>
                 ))}
@@ -1265,7 +1276,7 @@ export default function ProfessionalAtomDetailPage() {
         )}
 
         {/* Question History Section - Show all questions including swapped ones for Level 3 */}
-        {expandedLevel === 3 && atomData?.questionHistory && (
+        {atomData?.questionHistory && atomData.questionHistory.some((q: SessionQuestionHistoryItem) => q.level === 3) && (
           <div className="mt-4 border border-gray-200 rounded-lg">
             <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
               <h3 className="text-sm font-medium text-gray-900">Question History</h3>
