@@ -435,6 +435,89 @@ export default function ProfessionalAtomDetailPage() {
     );
   };
 
+  const formatLevel3Feedback = (attempt: AttemptDetail) => {
+    try {
+      // For Level 3, we need to get the evaluation result from the backend
+      // The rich feedback should be in the attempt's evaluation data
+      // Let's first try to parse questionData, then fall back to correctAnswer
+      let evaluationResult: any = {};
+
+      // Try to parse questionData first (might contain evaluation result)
+      if (attempt.questionData) {
+        try {
+          const questionData = JSON.parse(attempt.questionData);
+          evaluationResult = questionData;
+        } catch (e) {
+          console.warn('Failed to parse questionData:', e);
+        }
+      }
+
+      // Check if we have rich Level 3 feedback data
+      if (!evaluationResult.CorrectAspects && !evaluationResult.Improvements && !evaluationResult.DetailedFeedback) {
+        // Fallback to basic feedback if no rich data
+        return (
+          <div className="text-xs text-gray-700">
+            {attempt.correctAnswer || 'Your response has been evaluated.'}
+          </div>
+        );
+      }
+
+      return (
+        <div className="text-xs space-y-2">
+          {/* Score and Performance Metrics */}
+          <div className="flex items-center space-x-4 text-xs">
+            <span className="font-medium text-gray-800">Score: {attempt.score}/100</span>
+            {evaluationResult.ConceptualUnderstanding && (
+              <span className="text-blue-600">Understanding: {evaluationResult.ConceptualUnderstanding}%</span>
+            )}
+            {evaluationResult.AppliedThinking && (
+              <span className="text-purple-600">Application: {evaluationResult.AppliedThinking}%</span>
+            )}
+          </div>
+
+          {/* Main Feedback */}
+          {evaluationResult.DetailedFeedback && (
+            <div className="bg-blue-50 border border-blue-200 rounded p-2">
+              <div className="font-medium text-blue-800 mb-1">Detailed Feedback:</div>
+              <div className="text-blue-700">{evaluationResult.DetailedFeedback}</div>
+            </div>
+          )}
+
+          {/* Strengths */}
+          {evaluationResult.CorrectAspects && evaluationResult.CorrectAspects.length > 0 && (
+            <div className="bg-green-50 border border-green-200 rounded p-2">
+              <div className="font-medium text-green-800 mb-1">✅ Strengths:</div>
+              <ul className="text-green-700 space-y-1">
+                {evaluationResult.CorrectAspects.map((aspect: string, index: number) => (
+                  <li key={index} className="text-xs">• {aspect}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Areas for Improvement */}
+          {evaluationResult.Improvements && evaluationResult.Improvements.length > 0 && (
+            <div className="bg-orange-50 border border-orange-200 rounded p-2">
+              <div className="font-medium text-orange-800 mb-1">🔧 Areas for Improvement:</div>
+              <ul className="text-orange-700 space-y-1">
+                {evaluationResult.Improvements.map((improvement: string, index: number) => (
+                  <li key={index} className="text-xs">• {improvement}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      );
+    } catch (error) {
+      console.warn('Failed to parse Level 3 evaluation result:', error);
+      return (
+        <div className="text-xs text-gray-700">
+          {attempt.correctAnswer || 'Your response has been evaluated.'}
+        </div>
+      );
+    }
+  };
+
   const formatCorrectAnswer = (correctAnswer: string, questionType: string) => {
     // Handle matching questions - format with line breaks instead of semicolons
     if (questionType === 'matching' && correctAnswer.includes('→')) {
@@ -1137,13 +1220,19 @@ export default function ProfessionalAtomDetailPage() {
                               </div>
 
                               {/* Show Feedback for Level 2 and 3, Correct Answer for Level 1 */}
-                              {attempt.level === 2 || attempt.level === 3 ? (
-                                // Level 2 and 3: Show Feedback instead of Correct Answer
+                              {attempt.level === 2 ? (
+                                // Level 2: Show Level 2 Feedback
                                 <div className="bg-white border border-gray-200 rounded-md p-2">
                                   <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
                                   <div className="text-xs text-gray-700">
                                     {formatLevel2Feedback(attempt.correctAnswer)}
                                   </div>
+                                </div>
+                              ) : attempt.level === 3 ? (
+                                // Level 3: Show Rich Level 3 Feedback
+                                <div className="bg-white border border-gray-200 rounded-md p-2">
+                                  <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
+                                  {formatLevel3Feedback(attempt)}
                                 </div>
                               ) : (
                                 // Level 1: Show Correct Answer
@@ -1222,7 +1311,7 @@ export default function ProfessionalAtomDetailPage() {
                         </div>
 
                         {question.isAnswered && (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+                          <div className="space-y-2 mb-2">
                             <div className="bg-white border border-gray-200 rounded-md p-2">
                               <div className="text-xs font-medium text-gray-800 mb-1">Your Answer:</div>
                               <div className="text-xs text-gray-700">
@@ -1231,9 +1320,23 @@ export default function ProfessionalAtomDetailPage() {
                             </div>
                             <div className="bg-white border border-gray-200 rounded-md p-2">
                               <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
-                              <div className="text-xs text-gray-700">
-                                {formatLevel2Feedback(question.correctAnswer)}
-                              </div>
+                              {(() => {
+                                // Find the corresponding attempt to get rich feedback data
+                                const correspondingAttempt = atomData.level3Attempts.find(
+                                  (attempt: AttemptDetail) => attempt.questionId === question.questionId
+                                );
+
+                                if (correspondingAttempt) {
+                                  return formatLevel3Feedback(correspondingAttempt);
+                                } else {
+                                  // Fallback to basic feedback if no attempt found
+                                  return (
+                                    <div className="text-xs text-gray-700">
+                                      {question.correctAnswer || 'Your response has been evaluated.'}
+                                    </div>
+                                  );
+                                }
+                              })()}
                             </div>
                           </div>
                         )}

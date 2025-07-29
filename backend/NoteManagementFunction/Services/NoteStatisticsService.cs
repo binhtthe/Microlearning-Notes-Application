@@ -511,17 +511,20 @@ namespace NoteManagementFunction.Services
                 var userAnswer = item.ContainsKey("UserAnswer") ? item["UserAnswer"].S : "";
                 var responseTimeMs = item.ContainsKey("ResponseTimeMs") ? int.Parse(item["ResponseTimeMs"].N) : 0;
 
-                // Parse EvaluationResult for Level 2 questions to extract feedback
+                // Parse EvaluationResult for Level 2 and Level 3 questions to extract feedback
                 UnifiedEvaluationResult evaluationResult = null;
-                if (level == 2 && item.ContainsKey("EvaluationResult") && !string.IsNullOrEmpty(item["EvaluationResult"].S))
+                string evaluationResultJson = null;
+
+                if ((level == 2 || level == 3) && item.ContainsKey("EvaluationResult") && !string.IsNullOrEmpty(item["EvaluationResult"].S))
                 {
                     try
                     {
+                        evaluationResultJson = item["EvaluationResult"].S; // Store the raw JSON for Level 3 processing
                         evaluationResult = JsonConvert.DeserializeObject<UnifiedEvaluationResult>(item["EvaluationResult"].S);
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"[WARNING] Failed to parse EvaluationResult for Level 2 attempt {attemptId}: {ex.Message}");
+                        Console.WriteLine($"[WARNING] Failed to parse EvaluationResult for Level {level} attempt {attemptId}: {ex.Message}");
                     }
                 }
 
@@ -537,7 +540,8 @@ namespace NoteManagementFunction.Services
                     QuestionType = questionType,
                     UserAnswer = userAnswer,
                     ResponseTimeMs = responseTimeMs,
-                    EvaluationResult = evaluationResult // Include evaluation result for Level 2
+                    EvaluationResult = evaluationResult, // Include evaluation result for Level 2 and 3
+                    EvaluationResultJson = evaluationResultJson // Store raw JSON for Level 3 processing
                 };
             }
             catch (Exception ex)
@@ -856,6 +860,75 @@ namespace NoteManagementFunction.Services
             return false;
         }
 
+        // Helper methods for parsing dynamic JSON objects
+        private string GetJsonProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property))
+                    {
+                        return property.GetString();
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private string[] GetJsonArrayProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        var list = new List<string>();
+                        foreach (var item in property.EnumerateArray())
+                        {
+                            if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                            {
+                                list.Add(item.GetString());
+                            }
+                        }
+                        return list.ToArray();
+                    }
+                }
+                return new string[0];
+            }
+            catch
+            {
+                return new string[0];
+            }
+        }
+
+        private int? GetJsonNumberProperty(dynamic jsonObj, string propertyName)
+        {
+            try
+            {
+                if (jsonObj is System.Text.Json.JsonElement element)
+                {
+                    if (element.TryGetProperty(propertyName, out var property))
+                    {
+                        if (property.ValueKind == System.Text.Json.JsonValueKind.Number)
+                        {
+                            return property.GetInt32();
+                        }
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>
         /// Validates attempts based on level constraints:
         /// - Level 1: AttemptNumber can be 1, 2, or 3
@@ -1160,13 +1233,59 @@ namespace NoteManagementFunction.Services
                     // Get question details from UnifiedSessionQuestions table
                     var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level, attempt.QuestionId);
 
-                    // For Level 2 questions, include evaluation feedback in CorrectAnswer field
+                    // For Level 2 and Level 3 questions, include evaluation feedback in CorrectAnswer field
                     string correctAnswerOrFeedback = questionContent.Item2;
+                    string evaluationResultJson = null;
+
                     if (attempt.Level == 2 && attempt.EvaluationResult != null)
                     {
                         // Use the detailed feedback from evaluation result for Level 2
                         correctAnswerOrFeedback = attempt.EvaluationResult.DetailedFeedback ?? attempt.EvaluationResult.Feedback ?? questionContent.Item2;
                     }
+                    else if (attempt.Level == 3 && !string.IsNullOrEmpty(attempt.EvaluationResultJson))
+                    {
+                        // For Level 3, parse the evaluation result JSON and extract rich feedback data
+                        try
+                        {
+                            // Parse the evaluation result JSON string
+                            var evaluationResult = System.Text.Json.JsonSerializer.Deserialize<dynamic>(attempt.EvaluationResultJson);
+
+                            // Create a simplified object with the key feedback data for frontend consumption
+                            var feedbackData = new
+                            {
+                                DetailedFeedback = GetJsonProperty(evaluationResult, "DetailedFeedback"),
+                                CorrectAspects = GetJsonArrayProperty(evaluationResult, "CorrectAspects"),
+                                Improvements = GetJsonArrayProperty(evaluationResult, "AreasForImprovement"), // Map AreasForImprovement to Improvements for frontend
+                                ConceptualUnderstanding = GetJsonNumberProperty(evaluationResult, "ConceptualUnderstanding"),
+                                AppliedThinking = GetJsonNumberProperty(evaluationResult, "AppliedThinking"),
+                                DepthAndQuality = GetJsonNumberProperty(evaluationResult, "DepthAndQuality"),
+                                Communication = GetJsonNumberProperty(evaluationResult, "Communication"),
+                                Score = GetJsonNumberProperty(evaluationResult, "Score"),
+                                EvaluationLevel = GetJsonProperty(evaluationResult, "EvaluationLevel")
+                            };
+
+                            evaluationResultJson = System.Text.Json.JsonSerializer.Serialize(feedbackData);
+                            Console.WriteLine($"[DEBUG] Level 3 evaluation result serialized: {evaluationResultJson?.Length ?? 0} chars");
+                            // Also use the detailed feedback as the basic feedback
+                            correctAnswerOrFeedback = GetJsonProperty(evaluationResult, "DetailedFeedback") ?? GetJsonProperty(evaluationResult, "Feedback") ?? questionContent.Item2;
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[ERROR] Failed to parse Level 3 evaluation result: {ex.Message}");
+                            // Fallback: try to extract basic feedback from the JSON string
+                            try
+                            {
+                                var basicResult = System.Text.Json.JsonSerializer.Deserialize<dynamic>(attempt.EvaluationResultJson);
+                                correctAnswerOrFeedback = GetJsonProperty(basicResult, "Feedback") ?? questionContent.Item2;
+                            }
+                            catch
+                            {
+                                correctAnswerOrFeedback = questionContent.Item2;
+                            }
+                        }
+                    }
+
+                    Console.WriteLine($"[DEBUG] Attempt {attempt.AttemptId} Level {attempt.Level}: evaluationResultJson is {(string.IsNullOrEmpty(evaluationResultJson) ? "null/empty" : "set")} ({evaluationResultJson?.Length ?? 0} chars)");
 
                     var detail = new AttemptDetail
                     {
@@ -1182,8 +1301,8 @@ namespace NoteManagementFunction.Services
                         Score = attempt.Score,
                         ResponseTimeMs = attempt.ResponseTimeMs,
                         QuestionContent = questionContent.Item1,
-                        CorrectAnswer = correctAnswerOrFeedback, // Use feedback for Level 2, correct answer for others
-                        QuestionData = questionContent.Item3 // Include the rich question data JSON
+                        CorrectAnswer = correctAnswerOrFeedback, // Use feedback for Level 2/3, correct answer for Level 1
+                        QuestionData = !string.IsNullOrEmpty(evaluationResultJson) ? evaluationResultJson : questionContent.Item3 // Use evaluation result JSON for Level 3, question data for others
                     };
 
                     detailedAttempts.Add(detail);

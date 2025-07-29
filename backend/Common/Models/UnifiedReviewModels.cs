@@ -103,6 +103,9 @@ namespace Common.Models
         public int Score { get; set; } // 0-100
         public int ResponseTimeMs { get; set; }
         public UnifiedEvaluationResult EvaluationResult { get; set; }
+
+        // Raw JSON string for Level 3 evaluation results (for rich feedback processing)
+        public string EvaluationResultJson { get; set; }
     }
 
     /// <summary>
