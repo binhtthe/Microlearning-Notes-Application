@@ -193,16 +193,8 @@ export const useChat = (userId: string | null) => {
       setIsLoading(false);
       setWaitingForApproval(false);
 
-      // Add cancellation message
-      const cancelMessage: ChatMessage = {
-        role: "agent",
-        content:
-          "🛑 **Request Cancelled**\n\nYour request has been cancelled. Feel free to ask something else!",
-        timestamp: new Date(),
-        message_id: `cancelled_${Date.now()}`,
-      };
-
-      setMessages((prev) => [...prev, cancelMessage]);
+      // ✅ XÓA TOÀN BỘ PHẦN ADD MESSAGE - chỉ giữ console.log
+      console.log("🛑 Request cancelled silently");
     }
   }, []);
 
@@ -452,16 +444,26 @@ export const useChat = (userId: string | null) => {
   const handleError = (error: unknown) => {
     console.error("Error calling LangGraph Agent:", error);
 
-    // Check if error was due to abort
+    // ✅ THÊM CHECK CHO CẢ ABORT VÀ CANCELLED
     if (
       error &&
       typeof error === "object" &&
       "name" in error &&
-      error.name === "AbortError"
+      (error.name === "AbortError" || error.name === "CanceledError")
     ) {
       return; // Don't show error for user-cancelled requests
     }
 
+    // ✅ THÊM CHECK CHO MESSAGE CANCELLED
+    if (
+      error &&
+      typeof error === "object" &&
+      "message" in error &&
+      typeof error.message === "string" &&
+      (error.message.includes("cancelled") || error.message.includes("aborted"))
+    ) {
+      return; // Don't show error for cancelled requests
+    }
     let errorMessage = "**Connection Error:** ";
 
     if (error && typeof error === "object" && "response" in error) {
@@ -545,10 +547,17 @@ export const useChat = (userId: string | null) => {
       };
 
       // ✅ Pass abort signal to API call
+      // ✅ Pass abort signal to API call
       const response = await chatAPI.sendQuery(
         requestPayload,
         abortControllerRef.current.signal
       );
+
+      // ✅ CHECK NULL RESPONSE (cancelled request)
+      if (!response) {
+        console.log("Request was cancelled - no response to handle");
+        return;
+      }
 
       if (response.error) {
         const errorMessage: ChatMessage = {
@@ -654,6 +663,14 @@ export const useChat = (userId: string | null) => {
           requestPayload,
           abortControllerRef.current.signal
         );
+
+        // ✅ CHECK NULL RESPONSE (cancelled request)
+        if (!response) {
+          console.log(
+            "Smart suggestion request was cancelled - no response to handle"
+          );
+          return;
+        }
 
         if (response.error) {
           const errorMessage: ChatMessage = {
