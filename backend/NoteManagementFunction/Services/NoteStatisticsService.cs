@@ -1163,124 +1163,90 @@ namespace NoteManagementFunction.Services
 
             try
             {
-                // Method 1: If we have a specific QuestionId, try to find by QuestionId first (most accurate)
-                // This is the primary method for the enhanced multiple questions system
+                // NEW OPTIMIZED APPROACH: Use the new table schema with SessionId + QuestionId as primary key
+                // This allows multiple questions per session-atom-level combination
+
+                // Method 1: Direct Query using QuestionId (most efficient and accurate)
                 if (!string.IsNullOrEmpty(questionId))
                 {
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Using enhanced storage - finding by QuestionId: {questionId}");
-
-                    var scanRequest = new ScanRequest
+                    // First, get the session for this attempt
+                    var sessionId = await GetSessionIdForAttemptAsync(attemptId);
+                    if (!string.IsNullOrEmpty(sessionId))
                     {
-                        TableName = _unifiedSessionQuestionsTableName,
-                        FilterExpression = "QuestionId = :questionId",
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found sessionId {sessionId}, querying by QuestionId {questionId}");
+
+                        var getRequest = new GetItemRequest
                         {
-                            { ":questionId", new AttributeValue { S = questionId } }
-                        },
-                        Limit = 1
-                    };
+                            TableName = _unifiedSessionQuestionsTableName, // Use the configured table name
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                { "SessionId", new AttributeValue { S = sessionId } },
+                                { "QuestionId", new AttributeValue { S = questionId } }
+                            }
+                        };
 
-                    var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Enhanced Method 1 (QuestionId) returned {response.Items.Count} questions");
+                        var getResponse = await _dynamoDbClient.GetItemAsync(getRequest);
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Direct QuestionId lookup returned {(getResponse.Item.Count > 0 ? "1" : "0")} questions");
 
-                    if (response.Items.Count > 0)
-                    {
-                        var questionData = ExtractQuestionData(response.Items[0], atomId, level);
-                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Successfully found question using QuestionId - Type: {response.Items[0].GetValueOrDefault("QuestionType")?.S}, Sequence: {response.Items[0].GetValueOrDefault("QuestionSequence")?.N}");
-                        return questionData;
-                    }
-                    else
-                    {
-                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found with QuestionId {questionId}, falling back to legacy methods");
-                    }
-                }
-
-                // Method 2: Try to find by AtomId_Level composite key (fallback)
-                string atomIdLevel = $"{atomId}#{level}";
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Trying to find by AtomId_Level: {atomIdLevel}");
-
-                var scanRequest2 = new ScanRequest
-                {
-                    TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "AtomId_Level = :atomIdLevel",
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } }
-                    },
-                    Limit = 1
-                };
-
-                var response2 = await _dynamoDbClient.ScanAsync(scanRequest2);
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 2 (AtomId_Level) returned {response2.Items.Count} questions");
-
-                // Method 3: If not found, try by AtomId and Level separately
-                if (response2.Items.Count == 0)
-                {
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 2 failed, trying Method 3 (AtomId + Level)");
-                    var scanRequest3 = new ScanRequest
-                    {
-                        TableName = _unifiedSessionQuestionsTableName,
-                        FilterExpression = "AtomId = :atomId AND #level = :level",
-                        ExpressionAttributeNames = new Dictionary<string, string>
+                        if (getResponse.Item.Count > 0)
                         {
-                            { "#level", "Level" }
-                        },
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                        {
-                            { ":atomId", new AttributeValue { S = atomId } },
-                            { ":level", new AttributeValue { N = level.ToString() } }
-                        },
-                        Limit = 1
-                    };
-
-                    response2 = await _dynamoDbClient.ScanAsync(scanRequest3);
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 3 (AtomId + Level) returned {response2.Items.Count} questions");
-                }
-
-                // Method 4: If still not found, try broader search by AtomId only and filter by level
-                if (response2.Items.Count == 0)
-                {
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 3 failed, trying Method 4 (AtomId only)");
-                    var scanRequest4 = new ScanRequest
-                    {
-                        TableName = _unifiedSessionQuestionsTableName,
-                        FilterExpression = "AtomId = :atomId",
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                        {
-                            { ":atomId", new AttributeValue { S = atomId } }
-                        }
-                    };
-
-                    response2 = await _dynamoDbClient.ScanAsync(scanRequest4);
-                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Method 4 (AtomId only) returned {response2.Items.Count} questions");
-
-                    // Filter by level manually if we found multiple items
-                    if (response2.Items.Count > 0)
-                    {
-                        var filteredItems = response2.Items.Where(item =>
-                            item.ContainsKey("Level") &&
-                            item["Level"].N != null &&
-                            int.Parse(item["Level"].N) == level).ToList();
-
-                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: After level filtering: {filteredItems.Count} questions");
-
-                        if (filteredItems.Count > 0)
-                        {
-                            response2.Items = filteredItems;
+                            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Successfully found question using new schema - Type: {getResponse.Item.GetValueOrDefault("QuestionType")?.S}");
+                            return ExtractQuestionData(getResponse.Item, atomId, level);
                         }
                         else
                         {
-                            response2.Items.Clear();
+                            Console.WriteLine($"[DEBUG] GetQuestionContentAsync: QuestionId {questionId} not found in new table, trying fallback methods");
                         }
                     }
                 }
 
-                if (response2.Items.Count > 0)
+                // Method 2: Fallback to GSI query by AtomId_Level (for cases where QuestionId lookup fails)
+                var sessionIdFallback = await GetSessionIdForAttemptAsync(attemptId);
+                if (!string.IsNullOrEmpty(sessionIdFallback))
                 {
-                    return ExtractQuestionData(response2.Items[0], atomId, level);
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Trying GSI fallback for atom {atomId}, level {level}");
+
+                    string atomIdLevel = $"{atomId}#{level}";
+                    var gsiQueryRequest = new QueryRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName, // Use the configured table name
+                        IndexName = "AtomId_Level-QuestionSequence-index",
+                        KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":atomIdLevel", new AttributeValue { S = atomIdLevel } }
+                        },
+                        ScanIndexForward = true, // Order by QuestionSequence ascending
+                        Limit = 10 // Get multiple questions for this atom/level
+                    };
+
+                    var gsiResponse = await _dynamoDbClient.QueryAsync(gsiQueryRequest);
+                    Console.WriteLine($"[DEBUG] GetQuestionContentAsync: GSI query returned {gsiResponse.Items.Count} questions");
+
+                    if (gsiResponse.Items.Count > 0)
+                    {
+                        // If we have a specific QuestionId, try to find it in the results
+                        if (!string.IsNullOrEmpty(questionId))
+                        {
+                            var matchingItem = gsiResponse.Items.FirstOrDefault(item =>
+                                item.ContainsKey("QuestionId") && item["QuestionId"].S == questionId);
+
+                            if (matchingItem != null)
+                            {
+                                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Found matching QuestionId in GSI results");
+                                return ExtractQuestionData(matchingItem, atomId, level);
+                            }
+                        }
+
+                        // If no specific QuestionId or not found, return the first question
+                        Console.WriteLine($"[DEBUG] GetQuestionContentAsync: Using first question from GSI results - Type: {gsiResponse.Items[0].GetValueOrDefault("QuestionType")?.S}");
+                        return ExtractQuestionData(gsiResponse.Items[0], atomId, level);
+                    }
                 }
 
-                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found for atom {atomId}, level {level} after trying all methods");
+                // Method 3: Final fallback - Generate question content based on attempt data
+                Console.WriteLine($"[DEBUG] GetQuestionContentAsync: No question found in new table, generating from attempt data");
+                return await GenerateQuestionContentFromAttemptData(attemptId, atomId, level);
             }
             catch (Exception ex)
             {
@@ -1289,6 +1255,172 @@ namespace NoteManagementFunction.Services
             }
 
             return ("Question not available", "Answer not available", null);
+        }
+
+        private async Task<string> GetSessionIdForAttemptAsync(string attemptId)
+        {
+            try
+            {
+                // UnifiedAttempts table uses AttemptId as primary key, so we can use GetItem
+                var getRequest = new GetItemRequest
+                {
+                    TableName = "UnifiedAttempts",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AttemptId", new AttributeValue { S = attemptId } }
+                    },
+                    ProjectionExpression = "SessionId"
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.Count > 0 && response.Item.ContainsKey("SessionId"))
+                {
+                    return response.Item["SessionId"].S;
+                }
+
+                Console.WriteLine($"[DEBUG] GetSessionIdForAttemptAsync: No session found for attempt {attemptId}");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetSessionIdForAttemptAsync for {attemptId}: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<(string, string, string)> GenerateQuestionContentFromAttemptData(string attemptId, string atomId, int level)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Getting attempt data for {attemptId}");
+
+                // Get the attempt data to find the question type
+                var scanRequest = new ScanRequest
+                {
+                    TableName = "UnifiedAttempts",
+                    FilterExpression = "AttemptId = :attemptId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":attemptId", new AttributeValue { S = attemptId } }
+                    },
+                    Limit = 1
+                };
+
+                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+
+                if (response.Items.Count > 0)
+                {
+                    var attemptItem = response.Items[0];
+                    var questionType = attemptItem.ContainsKey("QuestionType") ? attemptItem["QuestionType"].S : "unknown";
+
+                    Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Found question type: {questionType}");
+
+                    // Get atom content for context
+                    var atomContent = await GetAtomContentForQuestionGeneration(atomId);
+
+                    string questionContent = GenerateQuestionTextByType(questionType, atomContent);
+                    string correctAnswer = "Answer not available";
+
+                    Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Generated question: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+
+                    return (questionContent, correctAnswer, null);
+                }
+
+                Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: No attempt found for {attemptId}");
+                return ("Question not available", "Answer not available", null);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GenerateQuestionContentFromAttemptData: {ex.Message}");
+                return ("Question not available", "Answer not available", null);
+            }
+        }
+
+        private string GenerateQuestionTextByType(string questionType, string atomContent)
+        {
+            switch (questionType?.ToLower())
+            {
+                case "multiple_choice":
+                    return $"What is the main concept in: {atomContent}?";
+                case "fill_in_blank":
+                    return $"Complete the following statement based on: {atomContent}";
+                case "matching":
+                    return "Match the following terms with their descriptions";
+                case "expression":
+                    return $"In your own words, explain what you understand about: {atomContent}";
+                case "application":
+                    return $"Apply your knowledge in a practical scenario based on: {atomContent}";
+                case "true_false":
+                    return $"True or False: Based on the concept: {atomContent}";
+                default:
+                    return $"Question about: {atomContent}";
+            }
+        }
+
+        private async Task<string> GetAtomContentForQuestionGeneration(string atomId)
+        {
+            try
+            {
+                var getRequest = new GetItemRequest
+                {
+                    TableName = "Atoms",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        { "AtomId", new AttributeValue { S = atomId } }
+                    }
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item.ContainsKey("Content") && response.Item["Content"].S != null)
+                {
+                    var content = response.Item["Content"].S;
+                    // Truncate content if too long for question generation
+                    return content.Length > 100 ? content.Substring(0, 100) + "..." : content;
+                }
+
+                return "this concept";
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetAtomContentForQuestionGeneration for {atomId}: {ex.Message}");
+                return "this concept";
+            }
+        }
+
+        private (string, string, string) ExtractQuestionDataFromJson(string questionDataJson, string atomId, int level)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] ExtractQuestionDataFromJson: Parsing JSON for atom {atomId}, level {level}");
+
+                // Parse the JSON to extract the actual question data
+                var questionObj = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(questionDataJson);
+
+                string questionContent = "Question not available";
+                string correctAnswer = "Answer not available";
+
+                // Extract question text
+                if (questionObj.ContainsKey("Question"))
+                {
+                    questionContent = questionObj["Question"].ToString();
+                }
+
+                // Extract correct answer
+                if (questionObj.ContainsKey("CorrectAnswer"))
+                {
+                    correctAnswer = questionObj["CorrectAnswer"].ToString();
+                }
+
+                Console.WriteLine($"[DEBUG] ExtractQuestionDataFromJson: Successfully extracted - Question: {questionContent.Substring(0, Math.Min(50, questionContent.Length))}...");
+                return (questionContent, correctAnswer, questionDataJson);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] ExtractQuestionDataFromJson: Failed to parse JSON: {ex.Message}");
+                return ("Question not available", "Answer not available", questionDataJson);
+            }
         }
 
         private (string, string, string) ExtractQuestionData(Dictionary<string, AttributeValue> item, string atomId, int level)

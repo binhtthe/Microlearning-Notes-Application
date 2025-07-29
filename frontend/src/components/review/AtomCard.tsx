@@ -104,7 +104,7 @@ export default function AtomCard({ atom }: AtomCardProps) {
   const router = useRouter()
 
   const handleCardClick = () => {
-    router.push(`/atoms/${atom.id}`)
+    router.push(`/atoms/${atom.id}?sessionType=daily`)
   }
 
   const handleEditClick = (e: React.MouseEvent) => {

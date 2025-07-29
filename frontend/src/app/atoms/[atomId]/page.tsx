@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AttemptDetail } from "@/services/noteService";
 import {
@@ -201,7 +201,11 @@ const convertToAtomData = (
 export default function ProfessionalAtomDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const atomId = params.atomId as string;
+  
+  // Get sessionType from URL parameters
+  const sessionType = searchParams.get('sessionType') || 'daily';
 
   // Core data state
   const [atomData, setAtomData] = useState<AtomData | null>(null);
@@ -215,6 +219,18 @@ export default function ProfessionalAtomDetailPage() {
 
   // UI state management
   const [expandedLevel, setExpandedLevel] = useState<number | null>(null);
+
+  // Function to handle back navigation based on sessionType
+  const handleBackNavigation = () => {
+    if (sessionType === 'daily') {
+      router.push('/reviews/unified/atomDueReview');
+    } else if (sessionType === 'note-specific' && atomData?.noteId) {
+      router.push(`/notes/${atomData.noteId}/statistics`);
+    } else {
+      // Fallback to note statistics if no sessionType or note-specific without noteId
+      router.push(`/notes/${atomData?.noteId || ''}/statistics`);
+    }
+  };
 
   // Function to load note atoms for navigation
   const loadNoteAtoms = async (noteId: string) => {
@@ -315,14 +331,16 @@ export default function ProfessionalAtomDetailPage() {
   const navigateToPrevious = () => {
     if (currentAtomIndex > 0) {
       const previousAtom = noteAtoms[currentAtomIndex - 1];
-      router.push(`/atoms/${previousAtom.id}`);
+      const url = `/atoms/${previousAtom.id}${sessionType ? `?sessionType=${sessionType}` : ''}`;
+      router.push(url);
     }
   };
 
   const navigateToNext = () => {
     if (currentAtomIndex < noteAtoms.length - 1) {
       const nextAtom = noteAtoms[currentAtomIndex + 1];
-      router.push(`/atoms/${nextAtom.id}`);
+      const url = `/atoms/${nextAtom.id}${sessionType ? `?sessionType=${sessionType}` : ''}`;
+      router.push(url);
     }
   };
 
@@ -382,6 +400,7 @@ export default function ProfessionalAtomDetailPage() {
       return {
         question: parsed.question || parsed.questionText || parsed.Question || '',
         options: parsed.options || parsed.Options || [],
+        pairs: parsed.pairs || parsed.Pairs || [],
         correctAnswer: parsed.correctAnswer || parsed.CorrectAnswer || '',
         explanation: parsed.explanation || parsed.guidance || parsed.Explanation || parsed.Guidance || '',
         questionType: parsed.questionType || parsed.QuestionType || '',
@@ -395,6 +414,62 @@ export default function ProfessionalAtomDetailPage() {
     } catch (error) {
       console.warn('Failed to parse question data:', error);
       return {};
+    }
+  };
+
+  const formatUserAnswer = (userAnswer: string, questionType: string) => {
+    try {
+      // Handle matching questions with JSON answers
+      if (questionType === 'matching' && userAnswer.startsWith('{')) {
+        const matchingData = JSON.parse(userAnswer);
+        if (matchingData.matches && Array.isArray(matchingData.matches)) {
+          return (
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-gray-600">
+                {matchingData.summary || `${matchingData.correctMatches || 0}/${matchingData.totalPairs || 0} pairs matched correctly`}
+              </div>
+              {matchingData.matches.map((match: any, index: number) => (
+                <div key={index} className="bg-gray-50 rounded p-2 text-xs">
+                  <div className="font-medium text-gray-800">{match.term}</div>
+                  <div className="text-gray-600 mt-1">
+                    <span className="text-red-600">Your choice:</span> {match.selectedDescription}
+                  </div>
+                  {match.selectedDescription !== match.correctDescription && (
+                    <div className="text-gray-600 mt-1">
+                      <span className="text-green-600">Correct:</span> {match.correctDescription}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          );
+        }
+      }
+
+      // For all other question types, return the raw answer
+      return <div className="text-xs text-gray-700">{userAnswer}</div>;
+    } catch (error) {
+      // If parsing fails, return the raw answer
+      return <div className="text-xs text-gray-700">{userAnswer}</div>;
+    }
+  };
+
+  const generateQuestionTextByType = (questionType: string, atomContent: string) => {
+    switch (questionType?.toLowerCase()) {
+      case 'multiple_choice':
+        return `What is the main concept in: ${atomContent}?`;
+      case 'fill_in_blank':
+        return `Complete the following statement based on: ${atomContent}`;
+      case 'matching':
+        return 'Match the following terms with their descriptions';
+      case 'expression':
+        return `In your own words, explain what you understand about: ${atomContent}`;
+      case 'application':
+        return `Apply your knowledge in a practical scenario based on: ${atomContent}`;
+      case 'true_false':
+        return `True or False: Based on the concept: ${atomContent}`;
+      default:
+        return `Question about: ${atomContent}`;
     }
   };
 
@@ -421,7 +496,7 @@ export default function ProfessionalAtomDetailPage() {
           <p className="text-sm text-[var(--foreground-secondary)] mb-4">{error || 'The requested atom could not be loaded.'}</p>
           <div className="flex gap-3 justify-center">
             <button
-              onClick={() => router.push('/notes')}
+              onClick={handleBackNavigation}
               className="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm"
             >
               <ArrowLeft className="w-4 h-4 mr-1 inline" />
@@ -449,7 +524,7 @@ export default function ProfessionalAtomDetailPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <button
-                onClick={() => router.push(`/notes/${atomData.noteId}/statistics`)}
+                onClick={handleBackNavigation}
                 className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
               >
                 <ArrowLeft className="w-4 h-4 text-gray-600" />
@@ -948,14 +1023,58 @@ export default function ProfessionalAtomDetailPage() {
                             <div className="bg-white border border-gray-200 rounded-md p-2">
                               <div className="text-xs font-medium text-gray-800 mb-1">Question:</div>
                               <div className="text-xs text-gray-700">
-                                {questionData.question || attempt.questionContent || 'Question not available'}
+                                {(() => {
+                                  // If we have parsed question data with a different question, use it
+                                  if (questionData.question && questionData.question !== attempt.questionContent) {
+                                    return questionData.question;
+                                  }
+
+                                  // If the backend returned generic "Match the following..." but this isn't a matching question,
+                                  // generate appropriate question text based on the question type
+                                  if (attempt.questionContent === "Match the following terms with their descriptions" &&
+                                      attempt.questionType !== "matching") {
+                                    return generateQuestionTextByType(attempt.questionType, atomData?.content || "this concept");
+                                  }
+
+                                  // Otherwise use the original question content
+                                  return attempt.questionContent || 'Question not available';
+                                })()}
                               </div>
+
+                              {/* Show options for multiple choice questions */}
+                              {questionData.options && questionData.options.length > 0 && (
+                                <div className="mt-2">
+                                  <div className="text-xs font-medium text-gray-600 mb-1">Options:</div>
+                                  <ul className="text-xs text-gray-600 space-y-1">
+                                    {questionData.options.map((option: string, index: number) => (
+                                      <li key={index} className="flex items-start">
+                                        <span className="mr-2 text-gray-400">•</span>
+                                        <span>{option}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {/* Show pairs for matching questions */}
+                              {questionData.pairs && questionData.pairs.length > 0 && (
+                                <div className="mt-2">
+                                  <div className="text-xs font-medium text-gray-600 mb-1">Terms to match:</div>
+                                  <div className="text-xs text-gray-600 space-y-1">
+                                    {questionData.pairs.map((pair: any, index: number) => (
+                                      <div key={index} className="bg-gray-50 rounded p-1">
+                                        <span className="font-medium">{pair.Term || pair.term}:</span> {pair.Description || pair.description}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               <div className="bg-white border border-gray-200 rounded-md p-2">
                                 <div className="text-xs font-medium text-gray-800 mb-1">Your Answer:</div>
-                                <div className="text-xs text-gray-700">{attempt.userAnswer}</div>
+                                {formatUserAnswer(attempt.userAnswer, attempt.questionType)}
                               </div>
 
                               {(questionData.correctAnswer || attempt.correctAnswer) && (
