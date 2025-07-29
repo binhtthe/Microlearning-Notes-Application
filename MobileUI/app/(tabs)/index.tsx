@@ -1,20 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity, Dimensions } from 'react-native';
+import { StyleSheet, ScrollView, Pressable, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useColorScheme } from '@/src/hooks';
 import { reviewService, GetDueReviewsResponse, ReviewAtom } from '@/src/services/api/unifiedReviewService';
 import { notesService, Note, UserLearningStatistics } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
-import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { DraggableFAB } from '@/src/components/shared/ui';
+import { SizedAvatar } from '@/src/components/shared/ui';
 import { SimpleEnhancedAIFloatingButton, EnhancedChatModalWrapper } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { getReviewLevelColor } from '@/src/utils/unifiedReviewUtils';
-import { IconSymbol } from '@/src/components/shared/ui';
-import { FontAwesome5 } from '@expo/vector-icons';
 import { userService, UserProfile } from '@/src/services/api/userService';
 
 interface BackendAtom {
@@ -482,9 +478,13 @@ export default function HomeScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: currentColors.card }]}>
         <View style={styles.headerContent}>
           <View style={styles.userSection}>
-            <TouchableOpacity style={[styles.avatar, { backgroundColor: currentColors.primary }]}>
-              <Text style={styles.avatarText}>{userProfile?.fullName?.charAt(0) || 'U'}</Text>
-            </TouchableOpacity>
+            <SizedAvatar
+              size="medium"
+              uri={userProfile?.avatar}
+              fallbackText={userService.getUserInitials(userProfile)}
+              showVerifiedBadge={false}
+              onPress={() => router.push('/(tabs)/profile')}
+            />
             <View style={styles.greetingSection}>
               <Text style={[styles.greetingText, { color: currentColors.muted }]}>{getGreeting()}</Text>
               <Text style={[styles.userName, { color: currentColors.foreground }]}>{userProfile?.fullName || userName}</Text>
@@ -886,20 +886,9 @@ const styles = StyleSheet.create({
   userSection: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10, // Add space between avatar and greeting section
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  avatarText: {
-    color: 'white',
-    fontSize: 18,
-    fontWeight: '700',
-  },
+
   greetingSection: {
     justifyContent: 'center',
   },

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { SizedAvatar } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { userService, UserProfile, UserPreference } from '@/src/services/api/userService';
@@ -219,23 +220,12 @@ export default function ProfileScreen() {
       <ThemedView style={styles.userCard}>
         <TouchableOpacity style={styles.userInfo} onPress={handleViewProfile}>
           <View style={styles.avatarContainer}>
-            {userProfile.avatar ? (
-              <Image 
-                source={{ uri: userProfile.avatar }} 
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
-                <ThemedText style={styles.avatarText}>
-                  {userProfile.firstName?.charAt(0)?.toUpperCase() || 'U'}
-                </ThemedText>
-              </View>
-            )}
-            {userProfile.isVerified && (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
-              </View>
-            )}
+            <SizedAvatar
+              size="large"
+              uri={userProfile.avatar}
+              fallbackText={userService.getUserInitials(userProfile)}
+              showVerifiedBadge={false}
+            />
           </View>
           <View style={styles.userDetails}>
             <ThemedText type="subtitle">{userProfile.fullName}</ThemedText>
@@ -523,27 +513,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     marginRight: 16,
   },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-  },
-  avatarPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: 'white',
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  verifiedBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    backgroundColor: 'white',
-    borderRadius: 10,
-  },
+
   userDetails: {
     flex: 1,
   },

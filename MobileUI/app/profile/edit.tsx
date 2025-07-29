@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { Input, Button } from '@/src/components/shared/ui';
+import { Input, Button, SizedAvatar } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { userService } from '@/src/services/api/userService';
@@ -32,6 +33,7 @@ export default function EditProfileScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [isCancelModalVisible, setIsCancelModalVisible] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   // Fetch user data
   useEffect(() => {
@@ -232,6 +234,144 @@ export default function EditProfileScreen() {
     setIsDeleteModalVisible(true);
   };
 
+  // Handle avatar change
+  const handleChangeAvatar = async () => {
+    try {
+      // Show options for camera or photo library
+      Alert.alert(
+        'Change Avatar',
+        'Choose how you want to update your profile photo',
+        [
+          {
+            text: 'Camera',
+            onPress: () => openCamera(),
+          },
+          {
+            text: 'Photo Library',
+            onPress: () => openImagePicker(),
+          },
+          {
+            text: 'Cancel',
+            style: 'cancel',
+          },
+        ]
+      );
+    } catch (error) {
+      console.error('Error changing avatar:', error);
+      Alert.alert('Error', 'An error occurred while selecting an image');
+    }
+  };
+
+  // Open camera
+  const openCamera = async () => {
+    try {
+      // Request camera permission
+      const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (cameraPermission.granted === false) {
+        Alert.alert(
+          'Permission Required',
+          'Permission to access camera is required to take a new photo.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Launch camera
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1], // Square aspect ratio
+        quality: 0.8,
+        base64: false,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        await uploadAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      console.error('Error opening camera:', error);
+      Alert.alert('Error', 'An error occurred while opening the camera');
+    }
+  };
+
+  // Open image picker
+  const openImagePicker = async () => {
+    try {
+      // Request permission to access media library
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permissionResult.granted === false) {
+        Alert.alert(
+          'Permission Required',
+          'Permission to access photo library is required to change your avatar.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Launch image picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1], // Square aspect ratio
+        quality: 0.8,
+        base64: false,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        await uploadAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      console.error('Error opening image picker:', error);
+      Alert.alert('Error', 'An error occurred while selecting an image');
+    }
+  };
+
+  // Upload avatar helper
+  const uploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (!userProfile) {
+      Alert.alert('Error', 'User profile not loaded');
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+
+    try {
+      // Upload avatar
+      const uploadResponse = await userService.uploadUserAvatar(userProfile.userId, asset.uri);
+
+      if (uploadResponse.success && uploadResponse.data?.url) {
+        // Update local state
+        setUserProfile({
+          ...userProfile,
+          avatar: uploadResponse.data.url
+        });
+
+        // Update profile in backend
+        const updateResponse = await userService.updateUserProfile(userProfile.userId, {
+          ...userProfile,
+          avatar: uploadResponse.data.url
+        });
+
+        if (updateResponse.success) {
+          Alert.alert('Success', 'Avatar updated successfully!');
+        } else {
+          Alert.alert('Warning', 'Avatar uploaded but failed to save to profile. Please try saving your profile.');
+        }
+      } else {
+        Alert.alert('Error', uploadResponse.message || 'Failed to upload avatar');
+      }
+    } catch (error) {
+      console.error('Error uploading avatar:', error);
+      Alert.alert('Error', 'An error occurred while uploading your avatar');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+
+
   // Add handleConfirmDelete function
   const handleConfirmDelete = async () => {
     try {
@@ -384,22 +524,23 @@ export default function EditProfileScreen() {
           </ThemedText>
           
           <View style={styles.avatarSection}>
-            {userProfile?.avatar ? (
-              <Image 
-                source={{ uri: userProfile.avatar }} 
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
-                <ThemedText style={styles.avatarText}>
-                  {userProfile?.firstName?.charAt(0)?.toUpperCase() || 'U'}
-                </ThemedText>
-              </View>
-            )}
-            <TouchableOpacity style={[styles.changePhotoButton, { backgroundColor: currentColors.muted + '15' }]}>
-              <Ionicons name="camera-outline" size={20} color={currentColors.muted} />
+            <SizedAvatar
+              size="xlarge"
+              uri={userProfile?.avatar}
+              fallbackText={userService.getUserInitials(userProfile)}
+            />
+            <TouchableOpacity
+              style={[styles.changePhotoButton, { backgroundColor: currentColors.muted + '15' }]}
+              onPress={handleChangeAvatar}
+              disabled={isUploadingAvatar}
+            >
+              {isUploadingAvatar ? (
+                <ActivityIndicator size="small" color={currentColors.muted} />
+              ) : (
+                <Ionicons name="camera-outline" size={20} color={currentColors.muted} />
+              )}
               <ThemedText style={[styles.changePhotoText, { color: currentColors.muted }]}>
-                Change Photo
+                {isUploadingAvatar ? 'Uploading...' : 'Change Photo'}
               </ThemedText>
             </TouchableOpacity>
           </View>
@@ -619,20 +760,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-  },
-  avatarPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: 'white',
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
+
   changePhotoButton: {
     flexDirection: 'row',
     alignItems: 'center',

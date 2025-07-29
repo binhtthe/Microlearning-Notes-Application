@@ -114,7 +114,13 @@ export default function ForgotPasswordScreen() {
         </TouchableOpacity>
         
         <View style={styles.logoContainer}>
-          <Text style={styles.logoEmoji}>💫</Text>
+          <View style={styles.logoIconContainer}>
+            <Ionicons
+              name="book-outline"
+              size={32}
+              color="#3B82F6"
+            />
+          </View>
           <Text style={[styles.appName, { color: currentColors.primary }]}>
             MicroNotes
           </Text>
@@ -221,9 +227,18 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     marginTop: 24,
   },
-  logoEmoji: {
-    fontSize: 64,
+  logoIconContainer: {
+    backgroundColor: '#DBEAFE', // Light blue background
+    borderRadius: 20,
+    padding: 16,
     marginBottom: 16,
+    shadowColor: '#3B82F6',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   appName: {
     fontSize: 24,

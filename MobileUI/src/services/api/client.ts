@@ -289,21 +289,152 @@ export async function apiRequest<T>(
 }
 
 /**
+ * Makes a FormData API request (for file uploads)
+ */
+export async function apiFormDataRequest<T>(
+  endpoint: string,
+  formData: FormData,
+  options?: { headers?: Record<string, string>; timeout?: number }
+): Promise<ApiResponse<T>> {
+  const url = `${API_BASE_URL}${endpoint}`;
+
+  // Default headers for FormData (don't set Content-Type, let browser set it)
+  const baseHeaders = {
+    'Accept': 'application/json',
+    ...options?.headers,
+  };
+
+  // Add authentication token if available
+  const headers = await withAuthToken(baseHeaders);
+
+  // Request configuration
+  const config: RequestInit = {
+    method: 'POST',
+    headers,
+    body: formData,
+  };
+
+  try {
+    console.log('🌐 Making FormData API request:', {
+      method: 'POST',
+      url: url,
+      hasFormData: true,
+      headers: Object.keys(headers)
+    });
+
+    // Create AbortController for timeout handling
+    const controller = new AbortController();
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      options?.timeout || DEFAULT_TIMEOUT
+    );
+
+    config.signal = controller.signal;
+
+    // Make the request
+    const response = await fetch(url, config);
+
+    console.log('📡 FormData API response received:', {
+      status: response.status,
+      statusText: response.statusText,
+      ok: response.ok,
+    });
+
+    // Clear timeout
+    clearTimeout(timeoutId);
+
+    // Parse response
+    let data = null;
+    const responseText = await response.text();
+    console.log('📄 Raw FormData response text:', responseText.substring(0, 500) + (responseText.length > 500 ? '...' : ''));
+
+    try {
+      data = responseText ? JSON.parse(responseText) : null;
+      console.log('✅ Parsed FormData JSON data:', data);
+    } catch (e) {
+      console.error('❌ Failed to parse FormData JSON:', e);
+      console.log('Raw FormData response was:', responseText);
+    }
+
+    // Check for authentication errors and attempt token refresh
+    if (isAuthError(response.status) && !endpoint.includes('/auth/refresh')) {
+      console.warn('🔒 FormData Authentication error detected, attempting token refresh...');
+
+      try {
+        const refreshSuccess = await attemptTokenRefresh();
+        if (refreshSuccess) {
+          console.log('✅ Token refreshed, retrying FormData request...');
+          // Retry the original request with new token
+          const retryHeaders = await withAuthToken(baseHeaders);
+          const retryConfig = {
+            ...config,
+            headers: retryHeaders,
+          };
+
+          const retryResponse = await fetch(url, retryConfig);
+          console.log('🔄 FormData Retry response status:', retryResponse.status);
+
+          if (retryResponse.ok) {
+            const retryText = await retryResponse.text();
+            const retryData = retryText ? JSON.parse(retryText) : null;
+
+            return {
+              data: retryData,
+              error: null,
+              status: retryResponse.status,
+            };
+          }
+        }
+      } catch (refreshError) {
+        console.log('🧹 [API Client] FormData Token refresh error via AuthContext');
+      }
+    }
+
+    // Return formatted response
+    const result = {
+      data: response.ok ? data : null,
+      error: response.ok ? null : new Error(data?.message || `FormData API request failed with status ${response.status}`),
+      status: response.status,
+    };
+
+    console.log('🔄 Final FormData API result:', {
+      hasData: !!result.data,
+      hasError: !!result.error,
+      status: result.status,
+      errorMessage: result.error?.message
+    });
+
+    return result;
+  } catch (error) {
+    console.error('💥 FormData Network/fetch error:', error);
+    // Handle network errors or timeouts
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unknown FormData error occurred'),
+      status: 0,
+    };
+  }
+}
+
+/**
  * Convenience methods for different HTTP verbs
  */
 export const api = {
-  get: <T>(endpoint: string, options?: { headers?: Record<string, string> }) => 
+  get: <T>(endpoint: string, options?: { headers?: Record<string, string> }) =>
     apiRequest<T>(endpoint, { method: 'GET', headers: options?.headers }),
-    
-  post: <T>(endpoint: string, body: any, headers?: Record<string, string>) => 
+
+  post: <T>(endpoint: string, body: any, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'POST', body, headers }),
-    
-  put: <T>(endpoint: string, body: any, headers?: Record<string, string>) => 
+
+  put: <T>(endpoint: string, body: any, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'PUT', body, headers }),
-    
-  patch: <T>(endpoint: string, body: any, headers?: Record<string, string>) => 
+
+  patch: <T>(endpoint: string, body: any, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'PATCH', body, headers }),
-    
-  delete: <T>(endpoint: string, headers?: Record<string, string>) => 
+
+  delete: <T>(endpoint: string, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'DELETE', headers }),
+
+  postFormData: <T>(endpoint: string, formData: FormData, options?: { headers?: Record<string, string>; timeout?: number }) =>
+    apiFormDataRequest<T>(endpoint, formData, options),
 };
