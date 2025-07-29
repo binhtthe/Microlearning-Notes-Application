@@ -9,7 +9,7 @@ export default function NoteAtomDetailPageRedirect() {
   const router = useRouter();
   const noteId = params.noteId as string;
   const atomId = params.atomId as string;
-
+// test
   useEffect(() => {
     // Redirect to the ultimate page with note context preserved in URL params
     router.replace(`/atoms/${atomId}?noteId=${noteId}&context=note&sessionType=note-specific`);
