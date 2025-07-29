@@ -38,6 +38,7 @@ import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
 import { getCurrentUserId } from "@/utils/auth";
+import axiosInstance from "@/API/axiosInstance";
 
 const md = new MarkdownIt();
 
@@ -69,12 +70,12 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
   const [hoveredCell, setHoveredCell] = useState<HTMLElement | null>(null);
   // const [rowIndex, setRowIndex] = useState<number | null>(null);
   // const [colIndex, setColIndex] = useState<number | null>(null);
-  const [rowIconPos, setRowIconPos] = useState<{top: number, left: number} | null>(null);
-  const [colIconPos, setColIconPos] = useState<{top: number, left: number} | null>(null);
+  const [rowIconPos, setRowIconPos] = useState<{ top: number, left: number } | null>(null);
+  const [colIconPos, setColIconPos] = useState<{ top: number, left: number } | null>(null);
   const [showRowMenu, setShowRowMenu] = useState(false);
   const [showColMenu, setShowColMenu] = useState(false);
-  const [rowMenuCoords, setRowMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
-  const [colMenuCoords, setColMenuCoords] = useState<{top: number, left: number}>({top: 0, left: 0});
+  const [rowMenuCoords, setRowMenuCoords] = useState<{ top: number, left: number }>({ top: 0, left: 0 });
+  const [colMenuCoords, setColMenuCoords] = useState<{ top: number, left: number }>({ top: 0, left: 0 });
   const rowIconRef = useRef<HTMLDivElement>(null);
   const colIconRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -159,7 +160,7 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
     if (colIconRef.current) {
       const rect = colIconRef.current.getBoundingClientRect();
       setColMenuCoords({
-        top: rect.top -30,
+        top: rect.top - 30,
         left: rect.left + window.scrollX + rect.width / 2 - 60,
       });
       setShowColMenu(true);
@@ -276,9 +277,9 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
           onMouseLeave={() => setIsHoveringMenu(false)}
         >
           {[
-            { onClick: () => { editor?.chain().focus().addRowBefore().run(); setShowRowMenu(false); }, title: 'Add row above', content: (<><Plus size={16}/> Add row above</>) },
-            { onClick: () => { editor?.chain().focus().addRowAfter().run(); setShowRowMenu(false); }, title: 'Add row below', content: (<><Plus size={16}/> Add row below</>) },
-            { onClick: () => { editor?.chain().focus().deleteRow().run(); setShowRowMenu(false); }, title: 'Delete row', content: (<><Minus size={16}/> Delete row</>) },
+            { onClick: () => { editor?.chain().focus().addRowBefore().run(); setShowRowMenu(false); }, title: 'Add row above', content: (<><Plus size={16} /> Add row above</>) },
+            { onClick: () => { editor?.chain().focus().addRowAfter().run(); setShowRowMenu(false); }, title: 'Add row below', content: (<><Plus size={16} /> Add row below</>) },
+            { onClick: () => { editor?.chain().focus().deleteRow().run(); setShowRowMenu(false); }, title: 'Delete row', content: (<><Minus size={16} /> Delete row</>) },
           ].map((item, i, arr) => (
             <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
               {item.content}
@@ -308,9 +309,9 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
           onMouseLeave={() => setIsHoveringMenu(false)}
         >
           {[
-            { onClick: () => { editor?.chain().focus().addColumnBefore().run(); setShowColMenu(false); }, title: 'Add column left', content: (<><Plus size={16}/> Add column left</>) },
-            { onClick: () => { editor?.chain().focus().addColumnAfter().run(); setShowColMenu(false); }, title: 'Add column right', content: (<><Plus size={16}/> Add column right</>) },
-            { onClick: () => { editor?.chain().focus().deleteColumn().run(); setShowColMenu(false); }, title: 'Delete column', content: (<><Minus size={16}/> Delete column</>) },
+            { onClick: () => { editor?.chain().focus().addColumnBefore().run(); setShowColMenu(false); }, title: 'Add column left', content: (<><Plus size={16} /> Add column left</>) },
+            { onClick: () => { editor?.chain().focus().addColumnAfter().run(); setShowColMenu(false); }, title: 'Add column right', content: (<><Plus size={16} /> Add column right</>) },
+            { onClick: () => { editor?.chain().focus().deleteColumn().run(); setShowColMenu(false); }, title: 'Delete column', content: (<><Minus size={16} /> Delete column</>) },
           ].map((item, i, arr) => (
             <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
               {item.content}
@@ -528,7 +529,7 @@ function CreateNotePage() {
     }
   }, [editor, searchParams, initialContent]);
 
-  const handleMindmapClick = () => {
+  const handleMindmapClick = async () => {
     if (!savedNoteId) {
       showNotification(
         "Note Not Saved",
@@ -537,6 +538,25 @@ function CreateNotePage() {
       );
       return;
     }
+
+    // check if note has mindmap
+    try {
+      const res = await axiosInstance.get(`/notes/${savedNoteId}`);
+      const noteData = res.data?.data;
+      
+      if (noteData?.mindmap && noteData.mindmap.trim() !== '') {
+        showNotification(
+          "Mindmap Already Exists",
+          "This note already has a mindmap. Please create a new document to generate a mindmap for different content.",
+          "info"
+        );
+        return;
+      }
+    } catch (error) {
+      console.error("Error checking existing mindmap:", error);
+      // if error, continue to generate mindmap
+    }
+
     setShowMindmapModal(true);
   };
 
@@ -638,7 +658,7 @@ function CreateNotePage() {
   };
 
   // Export logic
-  const handleExport = async (type: 'docx'|'pdf'|'gdocs') => {
+  const handleExport = async (type: 'docx' | 'pdf' | 'gdocs') => {
     setExportLoading(true);
     setExportError("");
     setExportGdocsUrl("");
@@ -743,7 +763,7 @@ function CreateNotePage() {
       <div className="bg-white rounded-3xl shadow-2xl p-8 min-w-[340px] max-w-[90vw] flex flex-col items-center relative border border-gray-200">
         <div className="flex flex-col items-center mb-4">
           <div className="bg-green-100 rounded-full p-3 mb-2 shadow">
-            <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="green" strokeWidth="2"><circle cx="12" cy="12" r="10" stroke="green" strokeWidth="2" fill="#d1fae5"/><path strokeLinecap="round" strokeLinejoin="round" d="M7 13l3 3 7-7" /></svg>
+            <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="green" strokeWidth="2"><circle cx="12" cy="12" r="10" stroke="green" strokeWidth="2" fill="#d1fae5" /><path strokeLinecap="round" strokeLinejoin="round" d="M7 13l3 3 7-7" /></svg>
           </div>
           <h2 className="text-xl font-bold text-gray-800 text-center">Export to Google Docs successful!</h2>
         </div>
@@ -828,7 +848,7 @@ function CreateNotePage() {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
-      <NotificationSystem 
+      <NotificationSystem
         notifications={notifications}
         onRemoveNotification={removeNotification}
       />
@@ -850,10 +870,11 @@ function CreateNotePage() {
           isExtracting={isExtracting}
           hasExtractedCurrentContent={hasExtractedCurrentContent}
           autoSaveStatus={saveStatus}
+          isEditMode={false}
         />
 
         {/* Slide-out Menu */}
-        <SlideOutMenu 
+        <SlideOutMenu
           isOpen={isMenuOpen}
           onClose={() => setIsMenuOpen(false)}
           onImportClick={() => {
@@ -896,9 +917,10 @@ function CreateNotePage() {
                 onImageUpload={handleImageUpload}
               />
             </div>
-            
+
             {showMindmapModal && savedNoteId && (
               <MindmapModal
+                key={savedNoteId}
                 noteId={savedNoteId}
                 title={documentTitle}
                 content={editor?.getHTML() || ""}

@@ -616,7 +616,8 @@ function MindmapCanvas({
       />
       {/* Context Menu (React Portal) */}
       {contextMenu.visible && contextMenu.node && (() => {
-        console.log("Render context menu", contextMenu); return createPortal(
+        const isRootNode = !contextMenu.node.parentAtomId || contextMenu.node.parentAtomId === '';
+        return createPortal(
           <div
             id="context-menu"
             className="fixed z-[99999] min-w-[200px] bg-white border border-black rounded-xl shadow-md py-2"
@@ -660,28 +661,34 @@ function MindmapCanvas({
               <Plus size={20} /> Add child node
             </button>
             <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-            <button
-              className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
-              onClick={() => {
-                setChangeParentAtom(contextMenu.node!);
-                setShowChangeParent(true);
-                setContextMenu((m) => ({ ...m, visible: false }));
-              }}
-              role="menuitem"
-            >
-              <CornerDownRight size={20} /> Change parent node
-            </button>
+            {/* Nút Change parent node chỉ hiển thị nếu không phải root node */}
+            {!isRootNode && (
+              <button
+                className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
+                onClick={() => {
+                  setChangeParentAtom(contextMenu.node!);
+                  setShowChangeParent(true);
+                  setContextMenu((m) => ({ ...m, visible: false }));
+                }}
+                role="menuitem"
+              >
+                <CornerDownRight size={20} /> Change parent node
+              </button>
+            )}
             <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-            <button
-              className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
-              onClick={() => {
-                onNodeEdit?.(contextMenu.node!, 'delete');
-                setContextMenu((m) => ({ ...m, visible: false }));
-              }}
-              role="menuitem"
-            >
-              <Trash2 size={20} /> Delete node
-            </button>
+            {/* Nút Delete node chỉ hiển thị nếu không phải root node */}
+            {!isRootNode && (
+              <button
+                className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
+                onClick={() => {
+                  onNodeEdit?.(contextMenu.node!, 'delete');
+                  setContextMenu((m) => ({ ...m, visible: false }));
+                }}
+                role="menuitem"
+              >
+                <Trash2 size={20} /> Delete node
+              </button>
+            )}
           </div>,
           document.body
         );

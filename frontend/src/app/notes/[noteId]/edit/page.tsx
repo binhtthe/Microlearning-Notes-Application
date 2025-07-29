@@ -32,7 +32,6 @@ import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 // Utils and Services
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
-import { atomService } from "@/services/atomService";
 
 
 const md = new MarkdownIt();
@@ -146,9 +145,12 @@ function EditNotePage() {
 
         // Check if mindmap exists for this note
         try {
-          const mindmapResponse = await atomService.getAllAtomsByUser();
-          const noteAtoms = mindmapResponse.filter(atom => atom.noteId === noteData.id);
-          setHasExistingMindmap(noteAtoms.length > 0);
+          // Check if note has mindmap field populated
+          if (noteData.mindmap && noteData.mindmap.trim() !== '') {
+            setHasExistingMindmap(true);
+          } else {
+            setHasExistingMindmap(false);
+          }
         } catch {
           console.log('No existing mindmap found for this note');
           setHasExistingMindmap(false);
@@ -371,15 +373,9 @@ function EditNotePage() {
   };
 
   const handleMindmapClick = () => {
-    if (!savedNoteId) {
-      showNotification(
-        "Note Not Saved",
-        "Please save your note before generating a mindmap.",
-        "error"
-      );
-      return;
-    }
-    setShowMindmapModal(true);
+    // This function is kept for compatibility but the button is hidden in edit mode
+    // since we cannot generate new mindmaps for existing notes
+    console.log("Generate Mindmap clicked in edit mode - this should not happen");
   };
 
   const handleViewMindmap = () => {
@@ -437,6 +433,7 @@ function EditNotePage() {
               hasExtractedCurrentContent={hasExtractedCurrentContent}
               hasExistingMindmap={hasExistingMindmap}
               autoSaveStatus={saveStatus}
+              isEditMode={true}
             />
 
             {/* Slide-out Menu */}

@@ -1119,7 +1119,7 @@ export default function PublicNotePage() {
 
 
         {/* Main Content - dynamic layout based on comments */}
-        <main className={`pt-14 flex-1 p-6 sm:p-10 lg:p-16 max-w-7xl xl:max-w-8xl 2xl:max-w-[2000px] mx-auto transition-all duration-300 ease-in-out ${showSidebar ? 'mr-[24px]' : ''}`}>
+        <main className={`pt-8 flex-1 px-6 pb-6 sm:px-10 sm:pb-10 lg:px-16 lg:pb-16 max-w-7xl xl:max-w-8xl 2xl:max-w-[2000px] mx-auto transition-all duration-300 ease-in-out ${showSidebar ? 'mr-[24px]' : ''}`}>
           {/* Header with comment sidebar toggle (only if authenticated) */}
           <div className="flex items-center justify-between mb-8">
             <div />

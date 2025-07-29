@@ -672,7 +672,7 @@ export default function MindmapModal({
                       className="accent-[var(--primary)]"
                     />
                     <label className="text-[var(--foreground)]" htmlFor="crop">
-                      Crop tightly (no padding around mindmap)
+                      Mindmap only (no space around mindmap)
                     </label>
                   </div>
                   <div className="flex gap-3 pt-2">

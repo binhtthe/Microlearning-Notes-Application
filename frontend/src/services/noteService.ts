@@ -16,6 +16,7 @@ export interface Note {
   knowledgeDensity: number
   wordCount: number
   atomCount: number
+  mindmap?: string
 }
 
 export interface ApiResponse<T> {
@@ -39,6 +40,7 @@ export interface NoteResponse {
   knowledgeDensity: number
   wordCount: number
   atomCount: number
+  mindmap?: string
 }
 
 export interface NoteStatisticsResponse {
@@ -328,7 +330,8 @@ export const noteService = {
         qualityScore: noteData.qualityScore,
         knowledgeDensity: noteData.knowledgeDensity,
         wordCount: noteData.wordCount,
-        atomCount: noteData.atomCount
+        atomCount: noteData.atomCount,
+        mindmap: noteData.mindmap
       }
     } catch (error) {
       console.error('Error fetching note:', error)
@@ -383,7 +386,8 @@ export const noteService = {
         qualityScore: noteData.qualityScore,
         knowledgeDensity: noteData.knowledgeDensity,
         wordCount: noteData.wordCount,
-        atomCount: noteData.atomCount
+        atomCount: noteData.atomCount,
+        mindmap: noteData.mindmap
       }))
     } catch (error) {
       console.error('Error fetching notes:', error)
