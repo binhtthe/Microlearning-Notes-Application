@@ -27,6 +27,7 @@ namespace Common.Services
 
         /// <summary>
         /// Store a new question with enhanced metadata for multiple question support
+        /// CORRECTED: Now properly aligns with actual table schema (SessionId + AtomId_Level as primary key)
         /// </summary>
         public async Task<string> StoreQuestionAsync(
             string sessionId,
@@ -40,13 +41,15 @@ namespace Common.Services
             {
                 // Generate unique QuestionId
                 var questionId = Guid.NewGuid().ToString();
-                
+
+                // Create the correct primary key structure for the actual table schema
+                var atomIdLevel = $"{atomId}#{level}";
+
                 // Get next sequence number for this atom/level
                 var sequenceNumber = await GetNextSequenceNumberAsync(sessionId, atomId, level, context);
-                
-                // Create enhanced question key: SessionId#AtomId#Level#QuestionId
+
+                // Create enhanced question key for internal tracking (stored as attribute, not primary key)
                 var questionKey = $"{sessionId}#{atomId}#{level}#{questionId}";
-                var atomIdLevel = $"{atomId}#{level}";
 
                 // Deactivate previous active question if this is a replacement
                 if (generationReason != "initial")
@@ -56,12 +59,15 @@ namespace Common.Services
 
                 var item = new Dictionary<string, AttributeValue>
                 {
+                    // PRIMARY KEY: SessionId (Hash) + AtomId_Level (Range) - matches actual table schema
                     ["SessionId"] = new AttributeValue { S = sessionId },
-                    ["QuestionKey"] = new AttributeValue { S = questionKey },
+                    ["AtomId_Level"] = new AttributeValue { S = atomIdLevel },
+
+                    // Additional attributes
+                    ["QuestionKey"] = new AttributeValue { S = questionKey }, // Internal tracking only
                     ["QuestionId"] = new AttributeValue { S = questionId },
                     ["AtomId"] = new AttributeValue { S = atomId },
                     ["Level"] = new AttributeValue { N = level.ToString() },
-                    ["AtomId_Level"] = new AttributeValue { S = atomIdLevel },
                     ["QuestionType"] = new AttributeValue { S = questionData.QuestionType ?? "unknown" },
                     ["QuestionSequence"] = new AttributeValue { N = sequenceNumber.ToString() },
                     ["GenerationReason"] = new AttributeValue { S = generationReason },
@@ -71,7 +77,7 @@ namespace Common.Services
                     ["GeneratedAt"] = new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                     ["GeneratedBy"] = new AttributeValue { S = context?.FunctionName ?? "unknown" },
                     ["IsActive"] = new AttributeValue { BOOL = true },
-                    ["UsedInAttempts"] = new AttributeValue { SS = new List<string>() }, // Empty list initially
+                    ["UsedInAttempts"] = new AttributeValue { S = JsonConvert.SerializeObject(new List<string>()) },
                     ["IsAnswered"] = new AttributeValue { BOOL = false },
                     ["TTL"] = new AttributeValue { N = ((DateTimeOffset)DateTime.UtcNow.AddDays(30)).ToUnixTimeSeconds().ToString() }
                 };
@@ -83,9 +89,9 @@ namespace Common.Services
                 };
 
                 await _dynamoDbClient.PutItemAsync(request);
-                
+
                 context?.Logger.LogInformation($"[EnhancedQuestionStorage] Stored question {questionId} for atom {atomId}, level {level}, sequence {sequenceNumber}, reason: {generationReason}");
-                
+
                 return questionId;
             }
             catch (Exception ex)
@@ -97,6 +103,7 @@ namespace Common.Services
 
         /// <summary>
         /// Get the active question for a specific atom/level
+        /// CORRECTED: Now uses efficient GetItem with proper primary key structure
         /// </summary>
         public async Task<UnifiedSessionQuestion> GetActiveQuestionAsync(
             string sessionId,
@@ -106,29 +113,30 @@ namespace Common.Services
         {
             try
             {
-                var scanRequest = new ScanRequest
+                var atomIdLevel = $"{atomId}#{level}";
+
+                // Use efficient GetItem with the correct primary key structure
+                var getRequest = new GetItemRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "SessionId = :sessionId AND AtomId = :atomId AND #level = :level AND IsActive = :isActive",
-                    ExpressionAttributeNames = new Dictionary<string, string>
+                    Key = new Dictionary<string, AttributeValue>
                     {
-                        { "#level", "Level" }
-                    },
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":sessionId", new AttributeValue { S = sessionId } },
-                        { ":atomId", new AttributeValue { S = atomId } },
-                        { ":level", new AttributeValue { N = level.ToString() } },
-                        { ":isActive", new AttributeValue { BOOL = true } }
-                    },
-                    Limit = 1
+                        ["SessionId"] = new AttributeValue { S = sessionId },
+                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
+                    }
                 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                
-                if (response.Items.Count > 0)
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+
+                if (response.Item != null && response.Item.Count > 0)
                 {
-                    return ParseUnifiedSessionQuestion(response.Items[0]);
+                    var question = ParseUnifiedSessionQuestion(response.Item);
+
+                    // Check if the question is active (since we can only store one question per atom/level now)
+                    if (question.IsActive)
+                    {
+                        return question;
+                    }
                 }
 
                 context?.Logger.LogWarning($"[EnhancedQuestionStorage] No active question found for session {sessionId}, atom {atomId}, level {level}");
@@ -180,6 +188,7 @@ namespace Common.Services
 
         /// <summary>
         /// Get all questions for a specific atom/level (for statistics and review)
+        /// CORRECTED: With the actual table schema, there's only one question per atom/level
         /// </summary>
         public async Task<List<UnifiedSessionQuestion>> GetAllQuestionsForAtomLevelAsync(
             string sessionId,
@@ -189,28 +198,25 @@ namespace Common.Services
         {
             try
             {
-                var scanRequest = new ScanRequest
+                var atomIdLevel = $"{atomId}#{level}";
+                var questions = new List<UnifiedSessionQuestion>();
+
+                // Use efficient GetItem since there's only one question per atom/level
+                var getRequest = new GetItemRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "SessionId = :sessionId AND AtomId = :atomId AND #level = :level",
-                    ExpressionAttributeNames = new Dictionary<string, string>
+                    Key = new Dictionary<string, AttributeValue>
                     {
-                        { "#level", "Level" }
-                    },
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":sessionId", new AttributeValue { S = sessionId } },
-                        { ":atomId", new AttributeValue { S = atomId } },
-                        { ":level", new AttributeValue { N = level.ToString() } }
+                        ["SessionId"] = new AttributeValue { S = sessionId },
+                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
                     }
                 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                var questions = new List<UnifiedSessionQuestion>();
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
 
-                foreach (var item in response.Items)
+                if (response.Item != null && response.Item.Count > 0)
                 {
-                    questions.Add(ParseUnifiedSessionQuestion(item));
+                    questions.Add(ParseUnifiedSessionQuestion(response.Item));
                 }
 
                 return questions.OrderBy(q => q.QuestionSequence).ToList();
@@ -224,6 +230,7 @@ namespace Common.Services
 
         /// <summary>
         /// Mark a question as used by an attempt
+        /// CORRECTED: Now uses proper primary key structure for updates
         /// </summary>
         public async Task MarkQuestionAsUsedAsync(
             string questionId,
@@ -246,26 +253,26 @@ namespace Common.Services
                     question.UsedInAttempts.Add(attemptId);
                 }
 
-                // Update the question in database
+                // Update the question in database using CORRECT primary key structure
                 var updateRequest = new UpdateItemRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["SessionId"] = new AttributeValue { S = question.SessionId },
-                        ["QuestionKey"] = new AttributeValue { S = question.QuestionKey }
+                        ["AtomId_Level"] = new AttributeValue { S = question.AtomId_Level } // CORRECTED: Use AtomId_Level, not QuestionKey
                     },
                     UpdateExpression = "SET UsedInAttempts = :usedInAttempts, IsAnswered = :isAnswered, AnsweredAt = :answeredAt",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":usedInAttempts", new AttributeValue { SS = question.UsedInAttempts } },
+                        { ":usedInAttempts", new AttributeValue { S = JsonConvert.SerializeObject(question.UsedInAttempts) } },
                         { ":isAnswered", new AttributeValue { BOOL = true } },
                         { ":answeredAt", new AttributeValue { S = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") } }
                     }
                 };
 
                 await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                
+
                 context?.Logger.LogInformation($"[EnhancedQuestionStorage] Marked question {questionId} as used by attempt {attemptId}");
             }
             catch (Exception ex)
@@ -282,7 +289,16 @@ namespace Common.Services
             try
             {
                 var existingQuestions = await GetAllQuestionsForAtomLevelAsync(sessionId, atomId, level, context);
-                return existingQuestions.Count + 1;
+                // With the corrected schema, we can only have one question per atom/level
+                // So sequence number is either 1 (new) or increment existing
+                if (existingQuestions.Count == 0)
+                {
+                    return 1;
+                }
+                else
+                {
+                    return existingQuestions.Max(q => q.QuestionSequence) + 1;
+                }
             }
             catch
             {
@@ -294,26 +310,36 @@ namespace Common.Services
         {
             try
             {
-                var activeQuestions = await GetAllQuestionsForAtomLevelAsync(sessionId, atomId, level, context);
-                
-                foreach (var question in activeQuestions.Where(q => q.IsActive))
-                {
-                    var updateRequest = new UpdateItemRequest
-                    {
-                        TableName = _unifiedSessionQuestionsTableName,
-                        Key = new Dictionary<string, AttributeValue>
-                        {
-                            ["SessionId"] = new AttributeValue { S = question.SessionId },
-                            ["QuestionKey"] = new AttributeValue { S = question.QuestionKey }
-                        },
-                        UpdateExpression = "SET IsActive = :isActive",
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                        {
-                            { ":isActive", new AttributeValue { BOOL = false } }
-                        }
-                    };
+                // With the corrected schema, there's only one question per atom/level combination
+                // So we just need to deactivate the existing question for this specific atom/level
+                var atomIdLevel = $"{atomId}#{level}";
 
+                var updateRequest = new UpdateItemRequest
+                {
+                    TableName = _unifiedSessionQuestionsTableName,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue { S = sessionId },
+                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel } // CORRECTED: Use proper primary key
+                    },
+                    UpdateExpression = "SET IsActive = :isActive",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":isActive", new AttributeValue { BOOL = false } }
+                    },
+                    // Only update if the item exists
+                    ConditionExpression = "attribute_exists(SessionId)"
+                };
+
+                try
+                {
                     await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] Deactivated previous question for atom {atomId}, level {level}");
+                }
+                catch (ConditionalCheckFailedException)
+                {
+                    // No existing question to deactivate - this is fine
+                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] No previous question to deactivate for atom {atomId}, level {level}");
                 }
             }
             catch (Exception ex)
@@ -325,6 +351,30 @@ namespace Common.Services
 
         private UnifiedSessionQuestion ParseUnifiedSessionQuestion(Dictionary<string, AttributeValue> item)
         {
+            // Parse UsedInAttempts - handle both JSON string format (new) and string set format (legacy)
+            List<string> usedInAttempts = new List<string>();
+            if (item.ContainsKey("UsedInAttempts"))
+            {
+                var usedInAttemptsAttr = item["UsedInAttempts"];
+                if (usedInAttemptsAttr.S != null)
+                {
+                    // New JSON string format
+                    try
+                    {
+                        usedInAttempts = JsonConvert.DeserializeObject<List<string>>(usedInAttemptsAttr.S) ?? new List<string>();
+                    }
+                    catch
+                    {
+                        usedInAttempts = new List<string>();
+                    }
+                }
+                else if (usedInAttemptsAttr.SS != null)
+                {
+                    // Legacy string set format
+                    usedInAttempts = usedInAttemptsAttr.SS;
+                }
+            }
+
             return new UnifiedSessionQuestion
             {
                 SessionId = item.GetValueOrDefault("SessionId")?.S ?? "",
@@ -342,7 +392,7 @@ namespace Common.Services
                 GeneratedAt = item.ContainsKey("GeneratedAt") ? DateTime.Parse(item["GeneratedAt"].S) : DateTime.UtcNow,
                 GeneratedBy = item.GetValueOrDefault("GeneratedBy")?.S ?? "",
                 IsActive = item.GetValueOrDefault("IsActive")?.BOOL ?? false,
-                UsedInAttempts = item.GetValueOrDefault("UsedInAttempts")?.SS ?? new List<string>(),
+                UsedInAttempts = usedInAttempts,
                 IsAnswered = item.GetValueOrDefault("IsAnswered")?.BOOL ?? false,
                 AnsweredAt = item.ContainsKey("AnsweredAt") ? DateTime.Parse(item["AnsweredAt"].S) : null,
                 TTL = item.ContainsKey("TTL") ? long.Parse(item["TTL"].N) : 0
