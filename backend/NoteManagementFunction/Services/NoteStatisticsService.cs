@@ -241,6 +241,7 @@ namespace NoteManagementFunction.Services
                 var recentSessions = ProcessSessionsForStatistics(sessions);
                 var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, validAttempts);
                 var performanceMetrics = CalculatePerformanceMetrics(validAttempts);
+                var questionHistory = await GetQuestionHistoryForAtomAsync(atom.AtomId, sessionQuestions, validAttempts);
 
                 return new AtomStatisticsResponse
                 {
@@ -262,7 +263,8 @@ namespace NoteManagementFunction.Services
                     FailureDetails = failureDetails,
                     RecentSessions = recentSessions,
                     DetailedAttempts = detailedAttempts,
-                    Performance = performanceMetrics
+                    Performance = performanceMetrics,
+                    QuestionHistory = questionHistory
                 };
             }
             catch (Exception ex)
@@ -602,7 +604,7 @@ namespace NoteManagementFunction.Services
         }
 
         /// <summary>
-        /// Get optimized session questions for an atom
+        /// Get optimized session questions for an atom using GSI for better performance
         /// </summary>
         private async Task<List<UnifiedSessionQuestion>> GetOptimizedSessionQuestionsForAtomAsync(string atomId)
         {
@@ -611,33 +613,42 @@ namespace NoteManagementFunction.Services
 
             try
             {
-                var scanRequest = new ScanRequest
-                {
-                    TableName = _unifiedSessionQuestionsTableName,
-                    FilterExpression = "AtomId = :atomId",
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-                    {
-                        { ":atomId", new AttributeValue { S = atomId } }
-                    },
-                    Limit = 100 // Reasonable limit for questions
-                };
+                // Query each level separately using the AtomId_Level-QuestionSequence-index GSI
+                var levels = new[] { 1, 2, 3 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
-                Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Found {response.Items.Count} questions for atom {atomId}");
-
-                foreach (var item in response.Items)
+                foreach (var level in levels)
                 {
-                    try
+                    var atomLevelKey = $"{atomId}#{level}";
+
+                    var queryRequest = new QueryRequest
                     {
-                        var question = ParseUnifiedSessionQuestionFromDynamoItem(item);
-                        if (question != null)
+                        TableName = _unifiedSessionQuestionsTableName,
+                        IndexName = "AtomId_Level-QuestionSequence-index",
+                        KeyConditionExpression = "AtomId_Level = :atomLevel",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                         {
-                            questions.Add(question);
-                        }
-                    }
-                    catch (Exception itemEx)
+                            { ":atomLevel", new AttributeValue { S = atomLevelKey } }
+                        },
+                        ScanIndexForward = true // Order by QuestionSequence ascending
+                    };
+
+                    var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                    Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Found {response.Items.Count} questions for atom {atomId} level {level}");
+
+                    foreach (var item in response.Items)
                     {
-                        Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync: Error processing question item: {itemEx.Message}");
+                        try
+                        {
+                            var question = ParseUnifiedSessionQuestionFromDynamoItem(item);
+                            if (question != null)
+                            {
+                                questions.Add(question);
+                            }
+                        }
+                        catch (Exception itemEx)
+                        {
+                            Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync: Error processing question item: {itemEx.Message}");
+                        }
                     }
                 }
             }
@@ -646,6 +657,7 @@ namespace NoteManagementFunction.Services
                 Console.WriteLine($"[ERROR] GetOptimizedSessionQuestionsForAtomAsync for atom {atomId}: {ex.Message}");
             }
 
+            Console.WriteLine($"[DEBUG] GetOptimizedSessionQuestionsForAtomAsync: Total {questions.Count} questions retrieved for atom {atomId}");
             return questions;
         }
 
@@ -741,6 +753,9 @@ namespace NoteManagementFunction.Services
                 var userId = item.ContainsKey("UserId") ? item["UserId"].S : "";
                 var generatedBy = item.ContainsKey("GeneratedBy") ? item["GeneratedBy"].S : "";
                 var isAnswered = item.ContainsKey("IsAnswered") ? (item["IsAnswered"].BOOL ?? false) : false;
+                var questionSequence = item.ContainsKey("QuestionSequence") ? int.Parse(item["QuestionSequence"].N) : 0;
+                var generationReason = item.ContainsKey("GenerationReason") ? item["GenerationReason"].S : "";
+                var isActive = item.ContainsKey("IsActive") ? (item["IsActive"].BOOL ?? false) : false;
 
                 return new UnifiedSessionQuestion
                 {
@@ -756,7 +771,10 @@ namespace NoteManagementFunction.Services
                     GeneratedAt = generatedAt,
                     UserId = userId,
                     GeneratedBy = generatedBy,
-                    IsAnswered = isAnswered
+                    IsAnswered = isAnswered,
+                    QuestionSequence = questionSequence,
+                    GenerationReason = generationReason,
+                    IsActive = isActive
                 };
             }
             catch (Exception ex)
@@ -1545,6 +1563,74 @@ namespace NoteManagementFunction.Services
                 LongestStreak = longestStreak,
                 LevelPerformance = levelPerformance
             };
+        }
+
+        /// <summary>
+        /// Get comprehensive question history for an atom, including both answered and unanswered (swapped) questions
+        /// </summary>
+        private async Task<List<SessionQuestionHistoryItem>> GetQuestionHistoryForAtomAsync(
+            string atomId,
+            List<UnifiedSessionQuestion> sessionQuestions,
+            List<UnifiedAttempt> attempts)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Processing {sessionQuestions.Count} questions and {attempts.Count} attempts for atom {atomId}");
+
+                var questionHistory = new List<SessionQuestionHistoryItem>();
+
+                // Create a lookup dictionary for attempts by QuestionId for faster matching
+                var attemptsByQuestionId = attempts
+                    .Where(a => !string.IsNullOrEmpty(a.QuestionId))
+                    .GroupBy(a => a.QuestionId)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest attempt for each question
+
+                // Process all questions for this atom
+                foreach (var question in sessionQuestions.OrderByDescending(q => q.GeneratedAt))
+                {
+                    var historyItem = new SessionQuestionHistoryItem
+                    {
+                        QuestionId = question.QuestionId,
+                        SessionId = question.SessionId,
+                        Level = question.Level,
+                        QuestionType = question.QuestionType,
+                        QuestionContent = question.QuestionContent,
+                        CorrectAnswer = question.CorrectAnswer,
+                        QuestionData = question.QuestionData,
+                        GeneratedAt = question.GeneratedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                        IsActive = question.IsActive,
+                        QuestionSequence = question.QuestionSequence
+                    };
+
+                    // Check if this question was answered
+                    if (attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
+                    {
+                        historyItem.IsAnswered = true;
+                        historyItem.AttemptId = attempt.AttemptId;
+                        historyItem.UserAnswer = attempt.UserAnswer;
+                        historyItem.IsCorrect = attempt.IsCorrect;
+                        historyItem.Score = attempt.Score;
+                        historyItem.ResponseTimeMs = attempt.ResponseTimeMs;
+                        historyItem.AnsweredAt = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                    }
+                    else
+                    {
+                        historyItem.IsAnswered = false;
+                    }
+
+                    questionHistory.Add(historyItem);
+                }
+
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Created {questionHistory.Count} question history items for atom {atomId}");
+                Console.WriteLine($"[DEBUG] Answered questions: {questionHistory.Count(q => q.IsAnswered)}, Unanswered: {questionHistory.Count(q => !q.IsAnswered)}");
+
+                return questionHistory;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] GetQuestionHistoryForAtomAsync for atom {atomId}: {ex.Message}");
+                return new List<SessionQuestionHistoryItem>();
+            }
         }
     }
 

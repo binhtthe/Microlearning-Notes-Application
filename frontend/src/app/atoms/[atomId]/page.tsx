@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { AttemptDetail } from "@/services/noteService";
+import { AttemptDetail, SessionQuestionHistoryItem } from "@/services/noteService";
 import {
   ArrowLeft,
   CheckCircle,
@@ -22,11 +22,8 @@ import {
   BookOpen,
   Hash,
   Edit3,
-  Share2,
-  Bookmark,
-  TrendingUp,
   Archive,
-  Trash2,
+  Trash2
 } from "lucide-react";
 
 // Clean interfaces for scientific atom detail display
@@ -69,6 +66,7 @@ interface AtomData {
     level2: number[];
     level3: number[];
   };
+  questionHistory?: SessionQuestionHistoryItem[];
 }
 
 interface SessionSummary {
@@ -152,15 +150,17 @@ function ImportanceIndicator({ level }: { level: number }) {
 
 // Helper function to convert real data to AtomData interface
 const convertToAtomData = (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   atom: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reviewData: any
 ): AtomData | null => {
   if (!atom) return null;
 
   // Group attempts by level
-  const level1Attempts = reviewData?.detailedAttempts?.filter((a: any) => a.level === 1) || [];
-  const level2Attempts = reviewData?.detailedAttempts?.filter((a: any) => a.level === 2) || [];
-  const level3Attempts = reviewData?.detailedAttempts?.filter((a: any) => a.level === 3) || [];
+  const level1Attempts = reviewData?.detailedAttempts?.filter((a: AttemptDetail) => a.level === 1) || [];
+  const level2Attempts = reviewData?.detailedAttempts?.filter((a: AttemptDetail) => a.level === 2) || [];
+  const level3Attempts = reviewData?.detailedAttempts?.filter((a: AttemptDetail) => a.level === 3) || [];
 
   return {
     id: atom.id,
@@ -192,7 +192,8 @@ const convertToAtomData = (
       levelPerformance: reviewData?.performance?.levelPerformance || {}
     },
     failureDetails: reviewData?.failureDetails,
-    scores: reviewData?.scores || { level1: [], level2: [], level3: [] }
+    scores: reviewData?.scores || { level1: [], level2: [], level3: [] },
+    questionHistory: reviewData?.questionHistory || []
   };
 };
 
@@ -222,11 +223,14 @@ export default function ProfessionalAtomDetailPage() {
 
   // Function to handle back navigation based on sessionType
   const handleBackNavigation = () => {
-    // Always navigate to note statistics page
-    if (atomData?.noteId) {
+    if (sessionType === 'daily') {
+      // Navigate to daily review page
+      router.push('/reviews/unified/atomDueReview');
+    } else if (sessionType === 'note-specific' && atomData?.noteId) {
+      // Navigate to note statistics page
       router.push(`/notes/${atomData.noteId}/statistics`);
     } else {
-      // Fallback to notes page if no noteId
+      // Fallback to notes page if no noteId or unknown sessionType
       router.push('/notes');
     }
   };
@@ -253,6 +257,7 @@ export default function ProfessionalAtomDetailPage() {
         const atoms = data.data?.atoms || [];
 
         // Extract basic info for navigation
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const atomList = atoms.map((atom: any) => ({
           id: atom.atomId,
           title: atom.title
@@ -261,10 +266,12 @@ export default function ProfessionalAtomDetailPage() {
         setNoteAtoms(atomList);
 
         // Find current atom index
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const currentIndex = atomList.findIndex((atom: any) => atom.id === atomId);
         setCurrentAtomIndex(currentIndex);
 
         console.log(`✅ Loaded ${atomList.length} atoms from note, current index: ${currentIndex}`);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         console.log(`📋 Atoms in note:`, atomList.map((a: any) => `${a.title} (${a.id})`));
       } else {
         console.error('❌ Failed to load note atoms:', response.status, response.statusText);
@@ -346,6 +353,7 @@ export default function ProfessionalAtomDetailPage() {
   // Update current atom index when atomId changes (for direct URL navigation)
   useEffect(() => {
     if (noteAtoms.length > 0) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const newIndex = noteAtoms.findIndex((atom: any) => atom.id === atomId);
       if (newIndex !== currentAtomIndex) {
         setCurrentAtomIndex(newIndex);
@@ -421,13 +429,8 @@ export default function ProfessionalAtomDetailPage() {
     const feedback = feedbackText || 'Your response has been evaluated. Please review the content and try to provide more comprehensive answers in future attempts.';
 
     return (
-      <div className="text-xs text-gray-700 space-y-2">
-        <div className="bg-blue-50 border-l-4 border-blue-400 p-3 rounded">
-          <div className="font-medium text-blue-800 mb-2">📝 Evaluation Feedback:</div>
-          <div className="text-blue-700 leading-relaxed">
-            {feedback}
-          </div>
-        </div>
+      <div className="text-xs text-gray-700">
+        {feedback}
       </div>
     );
   };
@@ -447,6 +450,13 @@ export default function ProfessionalAtomDetailPage() {
       );
     }
 
+    // Handle true/false questions - capitalize the answer
+    if (questionType === 'true_false') {
+      const capitalizedAnswer = correctAnswer.toLowerCase() === 'true' ? 'True' :
+                               correctAnswer.toLowerCase() === 'false' ? 'False' : correctAnswer;
+      return capitalizedAnswer;
+    }
+
     // For other question types, return as-is
     return correctAnswer;
   };
@@ -462,6 +472,7 @@ export default function ProfessionalAtomDetailPage() {
               <div className="text-xs font-medium text-gray-600">
                 {matchingData.summary || `${matchingData.correctMatches || 0}/${matchingData.totalPairs || 0} pairs matched correctly`}
               </div>
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {matchingData.matches.map((match: any, index: number) => (
                 <div key={index} className="bg-gray-50 rounded p-2 text-xs border-l-4 border-gray-300">
                   <div className="font-medium text-gray-800 mb-2">{match.term}</div>
@@ -486,9 +497,16 @@ export default function ProfessionalAtomDetailPage() {
         }
       }
 
+      // Handle true/false questions - capitalize the answer
+      if (questionType === 'true_false') {
+        const capitalizedAnswer = userAnswer.toLowerCase() === 'true' ? 'True' :
+                                 userAnswer.toLowerCase() === 'false' ? 'False' : userAnswer;
+        return <div className="text-xs text-gray-700">{capitalizedAnswer}</div>;
+      }
+
       // For all other question types, return the raw answer
       return <div className="text-xs text-gray-700">{userAnswer}</div>;
-    } catch (error) {
+    } catch {
       // If parsing fails, return the raw answer
       return <div className="text-xs text-gray-700">{userAnswer}</div>;
     }
@@ -1101,6 +1119,7 @@ export default function ProfessionalAtomDetailPage() {
                                 <div className="mt-2">
                                   <div className="text-xs font-medium text-gray-600 mb-1">Terms to match:</div>
                                   <div className="text-xs text-gray-600 space-y-1">
+                                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                                     {questionData.pairs.map((pair: any, index: number) => (
                                       <div key={index} className="bg-gray-50 rounded p-1">
                                         <span className="font-medium">{pair.Term || pair.term}:</span> {pair.Description || pair.description}
@@ -1117,9 +1136,9 @@ export default function ProfessionalAtomDetailPage() {
                                 {formatUserAnswer(attempt.userAnswer, attempt.questionType)}
                               </div>
 
-                              {/* Show Feedback for Level 2, Correct Answer for Level 1 and 3 */}
-                              {attempt.level === 2 ? (
-                                // Level 2: Show Feedback instead of Correct Answer
+                              {/* Show Feedback for Level 2 and 3, Correct Answer for Level 1 */}
+                              {attempt.level === 2 || attempt.level === 3 ? (
+                                // Level 2 and 3: Show Feedback instead of Correct Answer
                                 <div className="bg-white border border-gray-200 rounded-md p-2">
                                   <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
                                   <div className="text-xs text-gray-700">
@@ -1127,7 +1146,7 @@ export default function ProfessionalAtomDetailPage() {
                                   </div>
                                 </div>
                               ) : (
-                                // Level 1 and 3: Show Correct Answer
+                                // Level 1: Show Correct Answer
                                 (questionData.correctAnswer || attempt.correctAnswer) && (
                                   <div className="bg-white border border-gray-200 rounded-md p-2">
                                     <div className="text-xs font-medium text-gray-800 mb-1">Correct Answer:</div>
@@ -1151,6 +1170,97 @@ export default function ProfessionalAtomDetailPage() {
                     });
                   })()}
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Question History Section - Show all questions including swapped ones for Level 3 */}
+        {expandedLevel === 3 && atomData?.questionHistory && (
+          <div className="mt-4 border border-gray-200 rounded-lg">
+            <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
+              <h3 className="text-sm font-medium text-gray-900">Question History</h3>
+              <p className="text-xs text-gray-600 mt-1">
+                All questions generated for this atom, including swapped questions that weren&apos;t answered
+              </p>
+            </div>
+            <div className="p-4">
+              <div className="space-y-3">
+                {atomData.questionHistory
+                  .filter((q: SessionQuestionHistoryItem) => q.level === 3)
+                  .sort((a: SessionQuestionHistoryItem, b: SessionQuestionHistoryItem) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime())
+                  .map((question: SessionQuestionHistoryItem) => {
+
+                    return (
+                      <div key={question.questionId} className={`border rounded-lg p-3 ${
+                        question.isAnswered ? 'border-green-200 bg-green-50' : 'border-orange-200 bg-orange-50'
+                      }`}>
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="flex items-center space-x-2">
+                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                              question.isAnswered ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
+                            }`}>
+                              {question.isAnswered ? '✅ Answered' : '🔄 Swapped'}
+                            </span>
+                            <span className="text-xs text-gray-500">
+                              {question.questionType}
+                            </span>
+                            <span className="text-xs text-gray-500">
+                              #{question.questionSequence}
+                            </span>
+                          </div>
+                          <span className="text-xs text-gray-500">
+                            {new Date(question.generatedAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <div className="mb-3">
+                          <div className="text-sm font-medium text-gray-900 mb-2">Question:</div>
+                          <div className="text-sm text-gray-700 bg-white border border-gray-200 rounded-md p-2">
+                            {question.questionContent}
+                          </div>
+                        </div>
+
+                        {question.isAnswered && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+                            <div className="bg-white border border-gray-200 rounded-md p-2">
+                              <div className="text-xs font-medium text-gray-800 mb-1">Your Answer:</div>
+                              <div className="text-xs text-gray-700">
+                                {formatUserAnswer(question.userAnswer || '', question.questionType)}
+                              </div>
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-md p-2">
+                              <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
+                              <div className="text-xs text-gray-700">
+                                {formatLevel2Feedback(question.correctAnswer)}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {question.isAnswered && (
+                          <div className="flex items-center justify-between text-xs text-gray-600">
+                            <div className="flex items-center space-x-4">
+                              <span className={`font-medium ${question.isCorrect ? 'text-green-600' : 'text-red-600'}`}>
+                                {question.isCorrect ? '✓ Correct' : '✗ Incorrect'}
+                              </span>
+                              <span>Score: {question.score}/100</span>
+                              <span>Time: {Math.round((question.responseTimeMs || 0) / 1000)}s</span>
+                            </div>
+                            <span>
+                              Answered: {question.answeredAt ? new Date(question.answeredAt).toLocaleString() : 'Unknown'}
+                            </span>
+                          </div>
+                        )}
+
+                        {!question.isAnswered && (
+                          <div className="text-xs text-gray-600">
+                            This question was generated but swapped out before being answered.
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           </div>

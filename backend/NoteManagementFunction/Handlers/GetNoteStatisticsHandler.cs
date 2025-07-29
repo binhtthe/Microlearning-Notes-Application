@@ -133,6 +133,9 @@ namespace NoteManagementFunction.Handlers
         public List<ReviewSessionSummary> RecentSessions { get; set; } = new List<ReviewSessionSummary>();
         public List<AttemptDetail> DetailedAttempts { get; set; } = new List<AttemptDetail>();
         public PerformanceMetrics Performance { get; set; } = new PerformanceMetrics();
+
+        // Question history including both answered and unanswered (swapped) questions
+        public List<SessionQuestionHistoryItem> QuestionHistory { get; set; } = new List<SessionQuestionHistoryItem>();
     }
 
     public class AtomScoresResponse
@@ -178,6 +181,32 @@ namespace NoteManagementFunction.Handlers
         public string QuestionContent { get; set; }
         public string CorrectAnswer { get; set; }
         public string QuestionData { get; set; } // JSON string with additional question data (options, hints, etc.)
+    }
+
+    /// <summary>
+    /// Represents a question in the session question history, including both answered and unanswered (swapped) questions
+    /// </summary>
+    public class SessionQuestionHistoryItem
+    {
+        public string QuestionId { get; set; }
+        public string SessionId { get; set; }
+        public int Level { get; set; }
+        public string QuestionType { get; set; }
+        public string QuestionContent { get; set; }
+        public string CorrectAnswer { get; set; }
+        public string QuestionData { get; set; } // JSON string with additional question data
+        public string GeneratedAt { get; set; }
+        public bool IsAnswered { get; set; }
+        public bool IsActive { get; set; } // Whether this was the active question when generated
+        public int QuestionSequence { get; set; } // Order in which questions were generated
+
+        // If answered, include attempt details
+        public string AttemptId { get; set; }
+        public string UserAnswer { get; set; }
+        public bool? IsCorrect { get; set; }
+        public int? Score { get; set; }
+        public int? ResponseTimeMs { get; set; }
+        public string AnsweredAt { get; set; }
     }
 
     public class PerformanceMetrics

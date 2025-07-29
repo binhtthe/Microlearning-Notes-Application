@@ -78,6 +78,9 @@ export interface AtomStatisticsResponse {
   recentSessions: ReviewSessionSummary[]
   detailedAttempts: AttemptDetail[]
   performance: PerformanceMetrics
+
+  // Question history including both answered and unanswered (swapped) questions
+  questionHistory: SessionQuestionHistoryItem[]
 }
 
 export interface ReviewSessionSummary {
@@ -106,6 +109,28 @@ export interface AttemptDetail {
   questionContent: string
   correctAnswer: string
   questionData?: string // JSON string with additional question data (options, hints, etc.)
+}
+
+export interface SessionQuestionHistoryItem {
+  questionId: string
+  sessionId: string
+  level: number
+  questionType: string
+  questionContent: string
+  correctAnswer: string
+  questionData?: string // JSON string with additional question data
+  generatedAt: string
+  isAnswered: boolean
+  isActive: boolean // Whether this was the active question when generated
+  questionSequence: number // Order in which questions were generated
+
+  // If answered, include attempt details
+  attemptId?: string
+  userAnswer?: string
+  isCorrect?: boolean
+  score?: number
+  responseTimeMs?: number
+  answeredAt?: string
 }
 
 export interface PerformanceMetrics {
@@ -514,7 +539,7 @@ export const noteService = {
    * Clear all review data (attempts and questions) for a specific note
    * This is a destructive operation that permanently removes all review progress
    */
-  async clearNoteReviewData(noteId: string): Promise<{ success: boolean; message: string; data?: any }> {
+  async clearNoteReviewData(noteId: string): Promise<{ success: boolean; message: string; data?: unknown }> {
     try {
       console.log(`Clearing review data for note: ${noteId}`);
 

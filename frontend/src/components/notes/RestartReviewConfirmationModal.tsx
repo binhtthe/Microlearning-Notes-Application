@@ -31,7 +31,7 @@ export default function RestartReviewConfirmationModal({
         {/* Note Title */}
         <div className="text-center mb-6">
           <div className="bg-gray-50 p-4 rounded-lg border-l-4 border-blue-500">
-            <p className="font-semibold text-gray-900 text-lg">"{noteTitle}"</p>
+            <p className="font-semibold text-gray-900 text-lg">&quot;{noteTitle}&quot;</p>
           </div>
         </div>
 
@@ -98,7 +98,7 @@ export default function RestartReviewConfirmationModal({
           <div className="mt-4 text-center">
             <div className="bg-red-50 p-3 rounded-lg border border-red-200">
               <p className="text-red-800 text-xs">
-                <strong>⚠️ Warning:</strong> "Clear All Progress" will permanently delete all your review data, scores, and learning progress for this note.
+                <strong>⚠️ Warning:</strong> &quot;Clear All Progress&quot; will permanently delete all your review data, scores, and learning progress for this note.
               </p>
             </div>
           </div>
