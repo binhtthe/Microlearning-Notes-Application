@@ -169,7 +169,101 @@ namespace ReviewSystemFunction.Services
         }
 
         /// <summary>
+        /// Get the active question for a specific atom and level
+        /// Uses GSI to query by AtomId_Level and filters for IsActive = true
+        /// </summary>
+        public async Task<UnifiedSessionQuestion> GetActiveQuestionAsync(string sessionId, string atomId, int level, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[QuestionService] Getting active question for session {sessionId}, atom {atomId}, level {level}");
+
+                var atomIdLevel = $"{atomId}#{level}";
+
+                // Use GSI to query by AtomId_Level and filter for active questions
+                var queryRequest = new QueryRequest
+                {
+                    TableName = _tableName,
+                    IndexName = "AtomId_Level-QuestionSequence-index",
+                    KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                    FilterExpression = "IsActive = :isActive AND SessionId = :sessionId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } },
+                        { ":isActive", new AttributeValue { BOOL = true } },
+                        { ":sessionId", new AttributeValue { S = sessionId } }
+                    },
+                    ScanIndexForward = false, // Get most recent first
+                    Limit = 1
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+
+                if (response.Items == null || response.Items.Count == 0)
+                {
+                    context.Logger.LogInformation($"[QuestionService] No active question found for session {sessionId}, atom {atomId}, level {level}");
+                    return null;
+                }
+
+                var item = response.Items[0];
+                var question = new UnifiedSessionQuestion
+                {
+                    QuestionKey = item.ContainsKey("QuestionKey") ? item["QuestionKey"].S : atomIdLevel,
+                    SessionId = item["SessionId"].S,
+                    AtomId = item["AtomId"].S,
+                    Level = int.Parse(item["Level"].N),
+                    QuestionId = item["QuestionId"].S,
+                    QuestionType = item["QuestionType"].S,
+                    QuestionContent = item["QuestionContent"].S,
+                    CorrectAnswer = item["CorrectAnswer"].S,
+                    QuestionData = item["QuestionData"].S,
+                    GeneratedAt = DateTime.Parse(item["GeneratedAt"].S),
+                    UserId = item.ContainsKey("UserId") ? item["UserId"].S : "unknown",
+                    GeneratedBy = item.ContainsKey("GeneratedBy") ? item["GeneratedBy"].S : "unknown",
+                    TTL = item.ContainsKey("TTL") ? long.Parse(item["TTL"].N) : 0,
+                    IsAnswered = item.ContainsKey("IsAnswered") ? (item["IsAnswered"].BOOL ?? false) : false,
+                    QuestionSequence = item.ContainsKey("QuestionSequence") ? int.Parse(item["QuestionSequence"].N) : 1
+                };
+
+                // Check for optional answered fields
+                if (item.ContainsKey("AnsweredAt") && !string.IsNullOrEmpty(item["AnsweredAt"].S))
+                {
+                    question.AnsweredAt = DateTime.Parse(item["AnsweredAt"].S);
+                }
+
+                if (item.ContainsKey("UserAnswer"))
+                {
+                    question.UserAnswer = item["UserAnswer"].S;
+                }
+
+                if (item.ContainsKey("WasCorrect"))
+                {
+                    question.WasCorrect = item["WasCorrect"].BOOL;
+                }
+
+                if (item.ContainsKey("Score"))
+                {
+                    question.Score = int.Parse(item["Score"].N);
+                }
+
+                if (item.ContainsKey("ResponseTimeMs"))
+                {
+                    question.ResponseTimeMs = int.Parse(item["ResponseTimeMs"].N);
+                }
+
+                context.Logger.LogInformation($"[QuestionService] Found active question {question.QuestionId} for session {sessionId}, atom {atomId}, level {level}");
+                return question;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[QuestionService] Error getting active question: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Update a question with the user's answer and evaluation result
+        /// FIXED: Now uses correct primary key (SessionId + QuestionId) instead of (SessionId + AtomId_Level)
         /// </summary>
         public async Task<bool> StoreAnswerAsync(StoreQuestionAnswerRequest request, ILambdaContext context)
         {
@@ -177,15 +271,22 @@ namespace ReviewSystemFunction.Services
             {
                 context.Logger.LogInformation($"[QuestionService] Storing answer for session {request.SessionId}, atom {request.AtomId}, level {request.Level}");
 
-                var atomIdLevel = $"{request.AtomId}#{request.Level}";
+                // First, find the active question for this atom/level to get the QuestionId
+                var activeQuestion = await GetActiveQuestionAsync(request.SessionId, request.AtomId, request.Level, context);
+                if (activeQuestion == null)
+                {
+                    context.Logger.LogError($"[QuestionService] No active question found for session {request.SessionId}, atom {request.AtomId}, level {request.Level}");
+                    return false;
+                }
 
+                // Use the correct primary key: SessionId + QuestionId
                 var updateRequest = new UpdateItemRequest
                 {
                     TableName = _tableName,
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["SessionId"] = new AttributeValue { S = request.SessionId },
-                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
+                        ["QuestionId"] = new AttributeValue { S = activeQuestion.QuestionId }
                     },
                     UpdateExpression = "SET IsAnswered = :answered, AnsweredAt = :answeredAt, UserAnswer = :userAnswer, WasCorrect = :wasCorrect, Score = :score, ResponseTimeMs = :responseTime",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -200,7 +301,7 @@ namespace ReviewSystemFunction.Services
                 };
 
                 await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                context.Logger.LogInformation($"[QuestionService] Successfully stored answer for session {request.SessionId}, atom {request.AtomId}, level {request.Level}");
+                context.Logger.LogInformation($"[QuestionService] Successfully stored answer for question {activeQuestion.QuestionId} in session {request.SessionId}");
                 return true;
             }
             catch (Exception ex)

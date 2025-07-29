@@ -103,7 +103,7 @@ namespace Common.Services
 
         /// <summary>
         /// Get the active question for a specific atom/level
-        /// CORRECTED: Now uses efficient GetItem with proper primary key structure
+        /// FIXED: Now uses GSI to query by AtomId_Level and filters for IsActive = true
         /// </summary>
         public async Task<UnifiedSessionQuestion> GetActiveQuestionAsync(
             string sessionId,
@@ -115,28 +115,30 @@ namespace Common.Services
             {
                 var atomIdLevel = $"{atomId}#{level}";
 
-                // Use efficient GetItem with the correct primary key structure
-                var getRequest = new GetItemRequest
+                // Use GSI to query by AtomId_Level and filter for active questions
+                var queryRequest = new QueryRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    Key = new Dictionary<string, AttributeValue>
+                    IndexName = "AtomId_Level-QuestionSequence-index",
+                    KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                    FilterExpression = "IsActive = :isActive AND SessionId = :sessionId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        ["SessionId"] = new AttributeValue { S = sessionId },
-                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
-                    }
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } },
+                        { ":isActive", new AttributeValue { BOOL = true } },
+                        { ":sessionId", new AttributeValue { S = sessionId } }
+                    },
+                    ScanIndexForward = false, // Get most recent first
+                    Limit = 1
                 };
 
-                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
 
-                if (response.Item != null && response.Item.Count > 0)
+                if (response.Items != null && response.Items.Count > 0)
                 {
-                    var question = ParseUnifiedSessionQuestion(response.Item);
-
-                    // Check if the question is active (since we can only store one question per atom/level now)
-                    if (question.IsActive)
-                    {
-                        return question;
-                    }
+                    var question = ParseUnifiedSessionQuestion(response.Items[0]);
+                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] Found active question {question.QuestionId} for session {sessionId}, atom {atomId}, level {level}");
+                    return question;
                 }
 
                 context?.Logger.LogWarning($"[EnhancedQuestionStorage] No active question found for session {sessionId}, atom {atomId}, level {level}");
@@ -188,7 +190,7 @@ namespace Common.Services
 
         /// <summary>
         /// Get all questions for a specific atom/level (for statistics and review)
-        /// CORRECTED: With the actual table schema, there's only one question per atom/level
+        /// FIXED: Now uses GSI to query by AtomId_Level to support multiple questions per atom/level
         /// </summary>
         public async Task<List<UnifiedSessionQuestion>> GetAllQuestionsForAtomLevelAsync(
             string sessionId,
@@ -199,26 +201,33 @@ namespace Common.Services
             try
             {
                 var atomIdLevel = $"{atomId}#{level}";
-                var questions = new List<UnifiedSessionQuestion>();
 
-                // Use efficient GetItem since there's only one question per atom/level
-                var getRequest = new GetItemRequest
+                // Use GSI to query all questions for this atom/level combination
+                var queryRequest = new QueryRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    Key = new Dictionary<string, AttributeValue>
+                    IndexName = "AtomId_Level-QuestionSequence-index",
+                    KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                    FilterExpression = "SessionId = :sessionId", // Filter by session
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        ["SessionId"] = new AttributeValue { S = sessionId },
-                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } },
+                        { ":sessionId", new AttributeValue { S = sessionId } }
                     }
                 };
 
-                var response = await _dynamoDbClient.GetItemAsync(getRequest);
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+                var questions = new List<UnifiedSessionQuestion>();
 
-                if (response.Item != null && response.Item.Count > 0)
+                if (response.Items != null)
                 {
-                    questions.Add(ParseUnifiedSessionQuestion(response.Item));
+                    foreach (var item in response.Items)
+                    {
+                        questions.Add(ParseUnifiedSessionQuestion(item));
+                    }
                 }
 
+                context?.Logger.LogInformation($"[EnhancedQuestionStorage] Found {questions.Count} questions for atom {atomId}, level {level}");
                 return questions.OrderBy(q => q.QuestionSequence).ToList();
             }
             catch (Exception ex)
@@ -291,20 +300,46 @@ namespace Common.Services
         {
             try
             {
-                var existingQuestions = await GetAllQuestionsForAtomLevelAsync(sessionId, atomId, level, context);
-                // With the corrected schema, we can only have one question per atom/level
-                // So sequence number is either 1 (new) or increment existing
-                if (existingQuestions.Count == 0)
+                var atomIdLevel = $"{atomId}#{level}";
+
+                // Use GSI to query all questions for this atom/level combination
+                var queryRequest = new QueryRequest
                 {
+                    TableName = _unifiedSessionQuestionsTableName,
+                    IndexName = "AtomId_Level-QuestionSequence-index",
+                    KeyConditionExpression = "AtomId_Level = :atomIdLevel",
+                    FilterExpression = "SessionId = :sessionId", // Filter by session
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } },
+                        { ":sessionId", new AttributeValue { S = sessionId } }
+                    },
+                    ProjectionExpression = "QuestionSequence"
+                };
+
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+
+                if (response.Items == null || response.Items.Count == 0)
+                {
+                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] No existing questions found for {atomIdLevel}, starting with sequence 1");
                     return 1;
                 }
-                else
-                {
-                    return existingQuestions.Max(q => q.QuestionSequence) + 1;
-                }
+
+                // Find the maximum sequence number and increment
+                var maxSequence = response.Items
+                    .Where(item => item.ContainsKey("QuestionSequence"))
+                    .Select(item => int.Parse(item["QuestionSequence"].N))
+                    .DefaultIfEmpty(0)
+                    .Max();
+
+                var nextSequence = maxSequence + 1;
+                context?.Logger.LogInformation($"[EnhancedQuestionStorage] Found {response.Items.Count} existing questions for {atomIdLevel}, next sequence: {nextSequence}");
+
+                return nextSequence;
             }
-            catch
+            catch (Exception ex)
             {
+                context?.Logger.LogError($"[EnhancedQuestionStorage] Error getting next sequence number: {ex.Message}");
                 return 1; // Default to 1 if error occurs
             }
         }

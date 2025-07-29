@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json;
+using Newtonsoft.Json;
 
 namespace NoteManagementFunction.Services
 {
@@ -508,6 +509,20 @@ namespace NoteManagementFunction.Services
                 var userAnswer = item.ContainsKey("UserAnswer") ? item["UserAnswer"].S : "";
                 var responseTimeMs = item.ContainsKey("ResponseTimeMs") ? int.Parse(item["ResponseTimeMs"].N) : 0;
 
+                // Parse EvaluationResult for Level 2 questions to extract feedback
+                UnifiedEvaluationResult evaluationResult = null;
+                if (level == 2 && item.ContainsKey("EvaluationResult") && !string.IsNullOrEmpty(item["EvaluationResult"].S))
+                {
+                    try
+                    {
+                        evaluationResult = JsonConvert.DeserializeObject<UnifiedEvaluationResult>(item["EvaluationResult"].S);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[WARNING] Failed to parse EvaluationResult for Level 2 attempt {attemptId}: {ex.Message}");
+                    }
+                }
+
                 return new UnifiedAttempt
                 {
                     AttemptId = attemptId,
@@ -520,7 +535,7 @@ namespace NoteManagementFunction.Services
                     QuestionType = questionType,
                     UserAnswer = userAnswer,
                     ResponseTimeMs = responseTimeMs,
-                    EvaluationResult = null // We'll skip parsing the complex evaluation result for statistics
+                    EvaluationResult = evaluationResult // Include evaluation result for Level 2
                 };
             }
             catch (Exception ex)
@@ -1127,6 +1142,14 @@ namespace NoteManagementFunction.Services
                     // Get question details from UnifiedSessionQuestions table
                     var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level, attempt.QuestionId);
 
+                    // For Level 2 questions, include evaluation feedback in CorrectAnswer field
+                    string correctAnswerOrFeedback = questionContent.Item2;
+                    if (attempt.Level == 2 && attempt.EvaluationResult != null)
+                    {
+                        // Use the detailed feedback from evaluation result for Level 2
+                        correctAnswerOrFeedback = attempt.EvaluationResult.DetailedFeedback ?? attempt.EvaluationResult.Feedback ?? questionContent.Item2;
+                    }
+
                     var detail = new AttemptDetail
                     {
                         AttemptId = attempt.AttemptId,
@@ -1141,7 +1164,7 @@ namespace NoteManagementFunction.Services
                         Score = attempt.Score,
                         ResponseTimeMs = attempt.ResponseTimeMs,
                         QuestionContent = questionContent.Item1,
-                        CorrectAnswer = questionContent.Item2,
+                        CorrectAnswer = correctAnswerOrFeedback, // Use feedback for Level 2, correct answer for others
                         QuestionData = questionContent.Item3 // Include the rich question data JSON
                     };
 

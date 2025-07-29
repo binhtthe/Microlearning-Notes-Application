@@ -222,13 +222,12 @@ export default function ProfessionalAtomDetailPage() {
 
   // Function to handle back navigation based on sessionType
   const handleBackNavigation = () => {
-    if (sessionType === 'daily') {
-      router.push('/reviews/unified/atomDueReview');
-    } else if (sessionType === 'note-specific' && atomData?.noteId) {
+    // Always navigate to note statistics page
+    if (atomData?.noteId) {
       router.push(`/notes/${atomData.noteId}/statistics`);
     } else {
-      // Fallback to note statistics if no sessionType or note-specific without noteId
-      router.push(`/notes/${atomData?.noteId || ''}/statistics`);
+      // Fallback to notes page if no noteId
+      router.push('/notes');
     }
   };
 
@@ -417,6 +416,41 @@ export default function ProfessionalAtomDetailPage() {
     }
   };
 
+  const formatLevel2Feedback = (feedbackText: string) => {
+    // For Level 2, the backend now puts the evaluation feedback in the correctAnswer field
+    const feedback = feedbackText || 'Your response has been evaluated. Please review the content and try to provide more comprehensive answers in future attempts.';
+
+    return (
+      <div className="text-xs text-gray-700 space-y-2">
+        <div className="bg-blue-50 border-l-4 border-blue-400 p-3 rounded">
+          <div className="font-medium text-blue-800 mb-2">📝 Evaluation Feedback:</div>
+          <div className="text-blue-700 leading-relaxed">
+            {feedback}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const formatCorrectAnswer = (correctAnswer: string, questionType: string) => {
+    // Handle matching questions - format with line breaks instead of semicolons
+    if (questionType === 'matching' && correctAnswer.includes('→')) {
+      const pairs = correctAnswer.split(';').map(pair => pair.trim()).filter(pair => pair.length > 0);
+      return (
+        <div className="space-y-1">
+          {pairs.map((pair, index) => (
+            <div key={index} className="text-xs">
+              {pair}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // For other question types, return as-is
+    return correctAnswer;
+  };
+
   const formatUserAnswer = (userAnswer: string, questionType: string) => {
     try {
       // Handle matching questions with JSON answers
@@ -429,16 +463,22 @@ export default function ProfessionalAtomDetailPage() {
                 {matchingData.summary || `${matchingData.correctMatches || 0}/${matchingData.totalPairs || 0} pairs matched correctly`}
               </div>
               {matchingData.matches.map((match: any, index: number) => (
-                <div key={index} className="bg-gray-50 rounded p-2 text-xs">
-                  <div className="font-medium text-gray-800">{match.term}</div>
-                  <div className="text-gray-600 mt-1">
-                    <span className="text-red-600">Your choice:</span> {match.selectedDescription}
-                  </div>
-                  {match.selectedDescription !== match.correctDescription && (
-                    <div className="text-gray-600 mt-1">
-                      <span className="text-green-600">Correct:</span> {match.correctDescription}
+                <div key={index} className="bg-gray-50 rounded p-2 text-xs border-l-4 border-gray-300">
+                  <div className="font-medium text-gray-800 mb-2">{match.term}</div>
+                  <div className="space-y-1">
+                    <div className="text-gray-600">
+                      <span className="font-medium text-blue-600">Your choice:</span> {match.selectedDescription}
                     </div>
-                  )}
+                    <div className="text-gray-600">
+                      <span className="font-medium text-green-600">Correct:</span> {match.correctDescription}
+                    </div>
+                    {match.isCorrect && (
+                      <div className="text-green-500 text-xs font-medium">✓ Correct match</div>
+                    )}
+                    {!match.isCorrect && (
+                      <div className="text-red-500 text-xs font-medium">✗ Incorrect match</div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1077,13 +1117,25 @@ export default function ProfessionalAtomDetailPage() {
                                 {formatUserAnswer(attempt.userAnswer, attempt.questionType)}
                               </div>
 
-                              {(questionData.correctAnswer || attempt.correctAnswer) && (
+                              {/* Show Feedback for Level 2, Correct Answer for Level 1 and 3 */}
+                              {attempt.level === 2 ? (
+                                // Level 2: Show Feedback instead of Correct Answer
                                 <div className="bg-white border border-gray-200 rounded-md p-2">
-                                  <div className="text-xs font-medium text-gray-800 mb-1">Correct Answer:</div>
+                                  <div className="text-xs font-medium text-gray-800 mb-1">Feedback:</div>
                                   <div className="text-xs text-gray-700">
-                                    {questionData.correctAnswer || attempt.correctAnswer}
+                                    {formatLevel2Feedback(attempt.correctAnswer)}
                                   </div>
                                 </div>
+                              ) : (
+                                // Level 1 and 3: Show Correct Answer
+                                (questionData.correctAnswer || attempt.correctAnswer) && (
+                                  <div className="bg-white border border-gray-200 rounded-md p-2">
+                                    <div className="text-xs font-medium text-gray-800 mb-1">Correct Answer:</div>
+                                    <div className="text-xs text-gray-700">
+                                      {formatCorrectAnswer(questionData.correctAnswer || attempt.correctAnswer, attempt.questionType)}
+                                    </div>
+                                  </div>
+                                )
                               )}
                             </div>
 
