@@ -1295,23 +1295,21 @@ namespace NoteManagementFunction.Services
             {
                 Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Getting attempt data for {attemptId}");
 
-                // Get the attempt data to find the question type
-                var scanRequest = new ScanRequest
+                // Get the attempt data to find the question type using efficient GetItem
+                var getRequest = new GetItemRequest
                 {
                     TableName = "UnifiedAttempts",
-                    FilterExpression = "AttemptId = :attemptId",
-                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    Key = new Dictionary<string, AttributeValue>
                     {
-                        { ":attemptId", new AttributeValue { S = attemptId } }
-                    },
-                    Limit = 1
+                        { "AttemptId", new AttributeValue { S = attemptId } }
+                    }
                 };
 
-                var response = await _dynamoDbClient.ScanAsync(scanRequest);
+                var response = await _dynamoDbClient.GetItemAsync(getRequest);
 
-                if (response.Items.Count > 0)
+                if (response.Item.Count > 0)
                 {
-                    var attemptItem = response.Items[0];
+                    var attemptItem = response.Item;
                     var questionType = attemptItem.ContainsKey("QuestionType") ? attemptItem["QuestionType"].S : "unknown";
 
                     Console.WriteLine($"[DEBUG] GenerateQuestionContentFromAttemptData: Found question type: {questionType}");

@@ -27,7 +27,7 @@ namespace Common.Services
 
         /// <summary>
         /// Store a new question with enhanced metadata for multiple question support
-        /// CORRECTED: Now properly aligns with actual table schema (SessionId + AtomId_Level as primary key)
+        /// FIXED: Now uses the QuestionId from the question data to maintain consistency
         /// </summary>
         public async Task<string> StoreQuestionAsync(
             string sessionId,
@@ -39,8 +39,8 @@ namespace Common.Services
         {
             try
             {
-                // Generate unique QuestionId
-                var questionId = Guid.NewGuid().ToString();
+                // Use the QuestionId from the question data to maintain consistency
+                var questionId = questionData.QuestionId;
 
                 // Create the correct primary key structure for the actual table schema
                 var atomIdLevel = $"{atomId}#{level}";
@@ -59,13 +59,13 @@ namespace Common.Services
 
                 var item = new Dictionary<string, AttributeValue>
                 {
-                    // PRIMARY KEY: SessionId (Hash) + AtomId_Level (Range) - matches actual table schema
+                    // PRIMARY KEY: SessionId (Hash) + QuestionId (Range) - NEW schema for multi-question support
                     ["SessionId"] = new AttributeValue { S = sessionId },
-                    ["AtomId_Level"] = new AttributeValue { S = atomIdLevel },
+                    ["QuestionId"] = new AttributeValue { S = questionId },
 
                     // Additional attributes
                     ["QuestionKey"] = new AttributeValue { S = questionKey }, // Internal tracking only
-                    ["QuestionId"] = new AttributeValue { S = questionId },
+                    ["AtomId_Level"] = new AttributeValue { S = atomIdLevel }, // For GSI queries
                     ["AtomId"] = new AttributeValue { S = atomId },
                     ["Level"] = new AttributeValue { N = level.ToString() },
                     ["QuestionType"] = new AttributeValue { S = questionData.QuestionType ?? "unknown" },
@@ -229,8 +229,11 @@ namespace Common.Services
         }
 
         /// <summary>
-        /// Mark a question as used by an attempt
-        /// CORRECTED: Now uses proper primary key structure for updates
+        /// Mark a question as used by an attempt and set IsAnswered = true
+        /// IMPORTANT: IsAnswered is set to true whenever a user provides ANY answer,
+        /// regardless of whether the answer is correct, incorrect, or partially correct.
+        /// This field indicates "user has attempted the question", not "user answered correctly".
+        /// FIXED: Now uses proper primary key structure (SessionId + QuestionId) for updates
         /// </summary>
         public async Task MarkQuestionAsUsedAsync(
             string questionId,
@@ -260,7 +263,7 @@ namespace Common.Services
                     Key = new Dictionary<string, AttributeValue>
                     {
                         ["SessionId"] = new AttributeValue { S = question.SessionId },
-                        ["AtomId_Level"] = new AttributeValue { S = question.AtomId_Level } // CORRECTED: Use AtomId_Level, not QuestionKey
+                        ["QuestionId"] = new AttributeValue { S = questionId } // FIXED: Use SessionId + QuestionId primary key
                     },
                     UpdateExpression = "SET UsedInAttempts = :usedInAttempts, IsAnswered = :isAnswered, AnsweredAt = :answeredAt",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
@@ -310,36 +313,56 @@ namespace Common.Services
         {
             try
             {
-                // With the corrected schema, there's only one question per atom/level combination
-                // So we just need to deactivate the existing question for this specific atom/level
+                // With the NEW schema, we have multiple questions per atom/level combination
+                // We need to query by GSI to find all questions for this atom/level and deactivate them
                 var atomIdLevel = $"{atomId}#{level}";
 
-                var updateRequest = new UpdateItemRequest
+                var queryRequest = new QueryRequest
                 {
                     TableName = _unifiedSessionQuestionsTableName,
-                    Key = new Dictionary<string, AttributeValue>
-                    {
-                        ["SessionId"] = new AttributeValue { S = sessionId },
-                        ["AtomId_Level"] = new AttributeValue { S = atomIdLevel } // CORRECTED: Use proper primary key
-                    },
-                    UpdateExpression = "SET IsActive = :isActive",
+                    IndexName = "AtomId_Level-QuestionSequence-index",
+                    KeyConditionExpression = "AtomId_Level = :atomIdLevel",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":isActive", new AttributeValue { BOOL = false } }
+                        { ":atomIdLevel", new AttributeValue { S = atomIdLevel } }
                     },
-                    // Only update if the item exists
-                    ConditionExpression = "attribute_exists(SessionId)"
+                    ProjectionExpression = "SessionId, QuestionId"
                 };
 
-                try
+                var response = await _dynamoDbClient.QueryAsync(queryRequest);
+
+                // Deactivate each question found
+                foreach (var item in response.Items)
                 {
-                    await _dynamoDbClient.UpdateItemAsync(updateRequest);
-                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] Deactivated previous question for atom {atomId}, level {level}");
-                }
-                catch (ConditionalCheckFailedException)
-                {
-                    // No existing question to deactivate - this is fine
-                    context?.Logger.LogInformation($"[EnhancedQuestionStorage] No previous question to deactivate for atom {atomId}, level {level}");
+                    var questionSessionId = item["SessionId"].S;
+                    var questionId = item["QuestionId"].S;
+
+                    var updateRequest = new UpdateItemRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName,
+                        Key = new Dictionary<string, AttributeValue>
+                        {
+                            ["SessionId"] = new AttributeValue { S = questionSessionId },
+                            ["QuestionId"] = new AttributeValue { S = questionId } // NEW primary key structure
+                        },
+                        UpdateExpression = "SET IsActive = :isActive",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":isActive", new AttributeValue { BOOL = false } }
+                        },
+                        ConditionExpression = "attribute_exists(SessionId)"
+                    };
+
+                    try
+                    {
+                        await _dynamoDbClient.UpdateItemAsync(updateRequest);
+                        context?.Logger.LogInformation($"[EnhancedQuestionStorage] Deactivated question {questionId} for atom {atomId}, level {level}");
+                    }
+                    catch (ConditionalCheckFailedException)
+                    {
+                        // Question doesn't exist - this is fine
+                        context?.Logger.LogInformation($"[EnhancedQuestionStorage] Question {questionId} already removed");
+                    }
                 }
             }
             catch (Exception ex)

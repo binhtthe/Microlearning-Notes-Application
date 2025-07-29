@@ -108,7 +108,10 @@ namespace Common.Models
         public long TTL { get; set; }
 
         /// <summary>
-        /// Whether this question has been answered
+        /// Whether this question has been attempted by a user
+        /// TRUE = User has provided any answer (correct, incorrect, or partial)
+        /// FALSE = No attempt has been made yet
+        /// NOTE: This field indicates attempt status, not answer correctness
         /// </summary>
         [JsonPropertyName("isAnswered")]
         public bool IsAnswered { get; set; }
