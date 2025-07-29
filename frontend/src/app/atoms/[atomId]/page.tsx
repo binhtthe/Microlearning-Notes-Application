@@ -970,12 +970,18 @@ export default function ProfessionalAtomDetailPage() {
                     <span>{atomData.currentLevel}/3</span>
                   </div>
                   <div className="flex space-x-1">
-                    {[1, 2, 3].map(level => (
-                      <div key={level} className={`flex-1 h-1.5 rounded-full ${
-                        level < atomData.currentLevel ? 'bg-green-500' :
-                        level === atomData.currentLevel ? 'bg-blue-500' : 'bg-gray-200'
-                      }`} />
-                    ))}
+                    {[1, 2, 3].map(level => {
+                      // Check if this level is completed
+                      const isLevelCompleted = level < atomData.currentLevel ||
+                        (level === atomData.currentLevel && atomData.reviewStatus === 'completed');
+
+                      return (
+                        <div key={level} className={`flex-1 h-1.5 rounded-full ${
+                          isLevelCompleted ? 'bg-green-500' :
+                          level === atomData.currentLevel ? 'bg-blue-500' : 'bg-gray-200'
+                        }`} />
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1021,36 +1027,100 @@ export default function ProfessionalAtomDetailPage() {
                   const attempts = level === 1 ? atomData.level1Attempts :
                                  level === 2 ? atomData.level2Attempts : atomData.level3Attempts;
                   const isUnlocked = level === 1 || (level === 2 && atomData.currentLevel >= 2) || (level === 3 && atomData.currentLevel >= 3);
-                  const isCurrent = level === atomData.currentLevel && atomData.reviewStatus !== 'completed';
 
                   // Check if level is completed by looking at attempts and success
-                  const hasSuccessfulAttempt = attempts.some(a => a.isCorrect);
+                  // For Level 3, check score >= 50 instead of just isCorrect
+                  const hasSuccessfulAttempt = level === 3
+                    ? attempts.some(a => a.score >= 50)
+                    : attempts.some(a => a.isCorrect);
+
+                  // Check if level is completed - consider nextReviewLevel for true completion
                   const isCompleted = level < atomData.currentLevel ||
-                                    (level === atomData.currentLevel && atomData.reviewStatus === 'completed' && hasSuccessfulAttempt);
+                                    (level === atomData.currentLevel && atomData.reviewStatus === 'completed' && hasSuccessfulAttempt) ||
+                                    (level === 3 && atomData.nextReviewLevel > 3 && hasSuccessfulAttempt);
+
+                  // A level is current if it's the current level and not yet completed
+                  const isCurrent = level === atomData.currentLevel && !isCompleted;
 
                   const LevelIcon = levelConfig.icon;
-                  const allFailed = attempts.length > 0 && attempts.every(a => !a.isCorrect);
+                  // For Level 3, check if all attempts have score < 50, otherwise use isCorrect
+                  const allFailed = attempts.length > 0 && (level === 3
+                    ? attempts.every(a => a.score < 50)
+                    : attempts.every(a => !a.isCorrect));
+
+                  // Debug logging for all levels to understand the issue
+                  console.log(`Level ${level} Debug:`, {
+                    level,
+                    currentLevel: atomData.currentLevel,
+                    nextReviewLevel: atomData.nextReviewLevel,
+                    reviewStatus: atomData.reviewStatus,
+                    attempts: attempts.length,
+                    attemptScores: attempts.map(a => ({ score: a.score, isCorrect: a.isCorrect })),
+                    hasSuccessfulAttempt,
+                    isCompleted,
+                    isCurrent,
+                    allFailed,
+                    condition1: level < atomData.currentLevel,
+                    condition2: level === atomData.currentLevel,
+                    condition3: atomData.reviewStatus === 'completed',
+                    condition4: hasSuccessfulAttempt
+                  });
+
+                  // Determine the CSS classes explicitly
+                  let borderClass, bgClass, iconBgClass, iconColorClass;
+
+                  if (allFailed) {
+                    borderClass = 'border-red-200';
+                    bgClass = 'bg-red-50';
+                    iconBgClass = 'bg-red-100';
+                    iconColorClass = 'text-red-600';
+                  } else if (isCompleted) {
+                    borderClass = 'border-green-200';
+                    bgClass = 'bg-green-50';
+                    iconBgClass = 'bg-green-100';
+                    iconColorClass = 'text-green-600';
+                  } else if (isCurrent) {
+                    borderClass = 'border-blue-200';
+                    bgClass = 'bg-blue-50';
+                    iconBgClass = 'bg-blue-100';
+                    iconColorClass = 'text-blue-600';
+                  } else {
+                    borderClass = 'border-gray-200';
+                    bgClass = 'bg-gray-50';
+                    iconBgClass = 'bg-gray-100';
+                    iconColorClass = 'text-gray-500';
+                  }
+
+                  // Debug the CSS classes being applied
+                  if (level === 3) {
+                    console.log(`Level 3 CSS Debug:`, {
+                      allFailed,
+                      isCompleted,
+                      isCurrent,
+                      borderClass,
+                      bgClass,
+                      iconBgClass,
+                      iconColorClass
+                    });
+                  }
 
                   return (
-                    <div key={level} className={`border rounded-lg p-3 ${
-                      allFailed ? 'border-red-200 bg-red-50' :
-                      isCompleted ? 'border-green-200 bg-green-50' :
-                      isCurrent && !isCompleted ? 'border-blue-200 bg-blue-50' :
-                      'border-gray-200 bg-gray-50'
-                    } ${!isUnlocked ? 'opacity-60' : ''}`}>
+                    <div
+                      key={level}
+                      className={`border rounded-lg p-3 ${borderClass} ${bgClass} ${!isUnlocked ? 'opacity-60' : ''}`}
+
+                    >
 
                       {/* Level Header */}
                       <div className="flex items-center space-x-2 mb-2">
-                        <div className={`p-1.5 rounded-md ${
-                          allFailed ? 'bg-red-100' :
-                          isCompleted ? 'bg-green-100' :
-                          isCurrent && !isCompleted ? 'bg-blue-100' : 'bg-gray-100'
-                        }`}>
-                          <LevelIcon className={`w-3 h-3 ${
-                            allFailed ? 'text-red-600' :
-                            isCompleted ? 'text-green-600' :
-                            isCurrent && !isCompleted ? 'text-blue-600' : 'text-gray-500'
-                          }`} />
+                        <div
+                          className={`p-1.5 rounded-md ${iconBgClass}`}
+                          style={level === 3 && isCompleted ? { backgroundColor: '#dcfce7' } : {}}
+                        >
+                          <LevelIcon
+                            className={`w-3 h-3 ${iconColorClass}`}
+                            style={level === 3 && isCompleted ? { color: '#16a34a' } : {}}
+                          />
                         </div>
                         <div>
                           <h3 className="text-xs font-semibold text-gray-900">
