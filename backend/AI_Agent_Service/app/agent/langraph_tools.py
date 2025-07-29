@@ -276,7 +276,7 @@ def extract_atoms_action_tool(suggestion_data: str, user_id: str = "default") ->
         response = requests.post(
             "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract",
             json=extract_payload,
-            timeout=25
+            timeout=35
         )
         
         if response.status_code in [200, 201]:

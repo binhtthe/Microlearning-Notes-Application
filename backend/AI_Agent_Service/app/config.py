@@ -18,16 +18,16 @@ if not OPENAI_API_KEY:
 
 # ✅ KEEP OLD FORMAT for backward compatibility
 TIMEOUTS = {
-    "openai_api": 8,
-    "dynamodb": 5,
-    "external_api": 5,
-    "total_request": 20,
+    "openai_api": 15,
+    "dynamodb": 10,
+    "external_api": 10,
+    "total_request": 40,
 }
 
 # ✅ ALSO PROVIDE SIMPLE VARIABLES
-OPENAI_TIMEOUT = 8
-DYNAMODB_TIMEOUT = 5
-REQUEST_TIMEOUT = 20
+OPENAI_TIMEOUT = 15
+DYNAMODB_TIMEOUT = 10
+REQUEST_TIMEOUT = 40
 
 # Centralized OpenAI client configuration
 def create_openai_client():
