@@ -13,7 +13,7 @@ namespace Common.Helpers
             PropertyNameCaseInsensitive = true,
             WriteIndented = false,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never, // Always include all fields, even null ones
             Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 
@@ -25,7 +25,7 @@ namespace Common.Helpers
             PropertyNameCaseInsensitive = true,
             WriteIndented = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never, // Always include all fields, even null ones
             Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 

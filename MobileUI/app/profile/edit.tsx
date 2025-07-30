@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+// Import ImagePicker with error handling
+let ImagePicker: any = null;
+try {
+  ImagePicker = require('expo-image-picker');
+} catch (error) {
+  console.warn('ImagePicker not available:', error);
+}
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,9 +19,13 @@ import { userService } from '@/src/services/api/userService';
 import type { UserProfile, UserPreference, UserUpdateRequest } from '@/src/services/api/userService';
 
 export default function EditProfileScreen() {
+  console.log('🔧 [EDIT_PROFILE] Screen component loaded');
   const insets = useSafeAreaInsets();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const { getToken, user, logout } = useAuth();
+
+  console.log('🔧 [EDIT_PROFILE] Params userId:', userId);
+  console.log('🔧 [EDIT_PROFILE] Auth user:', user?.userid);
   
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
@@ -27,8 +37,6 @@ export default function EditProfileScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
-  const [timezone, setTimezone] = useState('UTC');
-  const [language, setLanguage] = useState('en-US');
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
@@ -65,8 +73,6 @@ export default function EditProfileScreen() {
           setFirstName(profile.firstName || '');
           setLastName(profile.lastName || '');
           setBio(profile.bio || '');
-          setTimezone(profile.timezone || 'UTC');
-          setLanguage(profile.language || 'en-US');
         } else {
           setError(profileResponse.message || 'Failed to load user profile');
         }
@@ -94,8 +100,6 @@ export default function EditProfileScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         bio: bio.trim(),
-        timezone,
-        language,
       };
 
       console.log('📡 Updating profile for user:', userProfile.userId);
@@ -237,6 +241,16 @@ export default function EditProfileScreen() {
   // Handle avatar change
   const handleChangeAvatar = async () => {
     try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert(
+          'Feature Unavailable',
+          'Image picker is not available. Please restart the app or reinstall to use this feature.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
       // Show options for camera or photo library
       Alert.alert(
         'Change Avatar',
@@ -265,6 +279,12 @@ export default function EditProfileScreen() {
   // Open camera
   const openCamera = async () => {
     try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert('Error', 'Image picker is not available');
+        return;
+      }
+
       // Request camera permission
       const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
 
@@ -279,7 +299,7 @@ export default function EditProfileScreen() {
 
       // Launch camera
       const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images || 'Images',
         allowsEditing: true,
         aspect: [1, 1], // Square aspect ratio
         quality: 0.8,
@@ -298,6 +318,12 @@ export default function EditProfileScreen() {
   // Open image picker
   const openImagePicker = async () => {
     try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert('Error', 'Image picker is not available');
+        return;
+      }
+
       // Request permission to access media library
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -312,7 +338,7 @@ export default function EditProfileScreen() {
 
       // Launch image picker
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images || 'Images',
         allowsEditing: true,
         aspect: [1, 1], // Square aspect ratio
         quality: 0.8,
@@ -329,7 +355,7 @@ export default function EditProfileScreen() {
   };
 
   // Upload avatar helper
-  const uploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
+  const uploadAvatar = async (asset: any) => {
     if (!userProfile) {
       Alert.alert('Error', 'User profile not loaded');
       return;
@@ -530,9 +556,15 @@ export default function EditProfileScreen() {
               fallbackText={userService.getUserInitials(userProfile)}
             />
             <TouchableOpacity
-              style={[styles.changePhotoButton, { backgroundColor: currentColors.muted + '15' }]}
+              style={[
+                styles.changePhotoButton,
+                {
+                  backgroundColor: currentColors.muted + '15',
+                  opacity: (!ImagePicker || isUploadingAvatar) ? 0.5 : 1
+                }
+              ]}
               onPress={handleChangeAvatar}
-              disabled={isUploadingAvatar}
+              disabled={isUploadingAvatar || !ImagePicker}
             >
               {isUploadingAvatar ? (
                 <ActivityIndicator size="small" color={currentColors.muted} />
@@ -540,7 +572,7 @@ export default function EditProfileScreen() {
                 <Ionicons name="camera-outline" size={20} color={currentColors.muted} />
               )}
               <ThemedText style={[styles.changePhotoText, { color: currentColors.muted }]}>
-                {isUploadingAvatar ? 'Uploading...' : 'Change Photo'}
+                {isUploadingAvatar ? 'Uploading...' : !ImagePicker ? 'Photo Unavailable' : 'Change Photo'}
               </ThemedText>
             </TouchableOpacity>
           </View>
@@ -585,26 +617,7 @@ export default function EditProfileScreen() {
             />
           </View>
 
-          <View style={styles.formRow}>
-            <View style={styles.halfWidth}>
-              <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Timezone</ThemedText>
-              <Input
-                value={timezone}
-                onChangeText={setTimezone}
-                placeholder="UTC"
-                style={styles.input}
-              />
-            </View>
-            <View style={styles.halfWidth}>
-              <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Language</ThemedText>
-              <Input
-                value={language}
-                onChangeText={setLanguage}
-                placeholder="en-US"
-                style={styles.input}
-              />
-            </View>
-          </View>
+
         </View>
 
         {/* Change Password Button */}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { SizedAvatar } from '@/src/components/shared/ui';
@@ -119,19 +119,7 @@ export default function ProfileScreen() {
     }
   };
 
-  // Handle edit profile
-  const handleEditProfile = () => {
-    if (userProfile) {
-      router.push(`/profile/edit?userId=${userProfile.userId}`);
-    }
-  };
-
-  // Handle view full profile
-  const handleViewProfile = () => {
-    if (userProfile) {
-      router.push(`/profile/details?userId=${userProfile.userId}`);
-    }
-  };
+  // Navigation is now handled by Link components
 
   // Mock data for stats that aren't yet available from backend
   const mockStats = {
@@ -218,7 +206,8 @@ export default function ProfileScreen() {
       
       {/* User Info Card */}
       <ThemedView style={styles.userCard}>
-        <TouchableOpacity style={styles.userInfo} onPress={handleViewProfile}>
+        <Link href="/profile/details" asChild>
+          <TouchableOpacity style={styles.userInfo}>
           <View style={styles.avatarContainer}>
             <SizedAvatar
               size="large"
@@ -240,12 +229,12 @@ export default function ProfileScreen() {
             </View>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity 
-          style={styles.editProfileButton} 
-          onPress={handleEditProfile}
-        >
-          <Ionicons name="create-outline" size={20} color={currentColors.primary} />
-        </TouchableOpacity>
+        </Link>
+        <Link href="/profile/edit" asChild>
+          <TouchableOpacity style={styles.editProfileButton}>
+            <Ionicons name="create-outline" size={20} color={currentColors.primary} />
+          </TouchableOpacity>
+        </Link>
       </ThemedView>
       
       {/* Stats Card */}
