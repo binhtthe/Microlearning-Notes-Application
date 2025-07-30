@@ -34,12 +34,22 @@ interface NoteCardProps {
 
 // Utility function to format relative time
 const formatRelativeTime = (dateString: string): string => {
+  console.log('🔍 NoteCard formatRelativeTime - Input:', dateString, typeof dateString);
+
   const now = new Date();
   const date = new Date(dateString);
+
+  console.log('🔍 NoteCard formatRelativeTime - Parsed date:', date);
+  console.log('🔍 NoteCard formatRelativeTime - Date valid?', !isNaN(date.getTime()));
+  console.log('🔍 NoteCard formatRelativeTime - Now:', now);
+
   const diffInMs = now.getTime() - date.getTime();
   const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
   const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
   const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
+
+  console.log('🔍 NoteCard formatRelativeTime - Diff (ms):', diffInMs);
+  console.log('🔍 NoteCard formatRelativeTime - Diff (days):', diffInDays);
 
   if (diffInDays > 0) {
     return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;

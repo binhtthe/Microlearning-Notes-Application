@@ -15,7 +15,7 @@ export interface Note {
   format: string;
   tags: string[];
   createdAt: string;
-  updatedAt: string;
+  updatedAt: string; // Always has value - backend now ensures this is never null
   isArchived: boolean;
   isDeleted?: boolean;
   deletedAt?: string;

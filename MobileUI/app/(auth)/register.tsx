@@ -385,16 +385,20 @@ export default function RegisterScreen() {
       >
         <View style={styles.header}>
           <View style={styles.logoContainer}>
-            <Animated.Text 
+            <Animated.View
               style={[
-                styles.logoEmoji, 
-                { 
+                styles.logoIconContainer,
+                {
                   transform: [{ scale: heartbeatAnimation }]
                 }
               ]}
             >
-              💫
-            </Animated.Text>
+              <Ionicons
+                name="book-outline"
+                size={32}
+                color="#3B82F6"
+              />
+            </Animated.View>
             <Text style={[styles.appName, { color: currentColors.primary }]}>
               MicroNotes
             </Text>
@@ -615,13 +619,18 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 0,
   },
-  logoEmoji: {
-    fontSize: 48,
+  logoIconContainer: {
+    backgroundColor: '#DBEAFE', // Light blue background
+    borderRadius: 20,
+    padding: 16,
     marginBottom: 8,
-    color: '#E879F9',
-    textShadowColor: 'rgba(236, 72, 153, 0.4)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 12,
+    shadowColor: '#3B82F6',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   appName: {
     fontSize: 24,

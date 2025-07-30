@@ -155,10 +155,14 @@ namespace NoteManagementFunction.Handlers
                     ? item["Tags"].SS.ToHashSet()
                     : new HashSet<string>(),
                 CreatedAt = item.ContainsKey("CreatedAt")
-                    ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime
+                    ? (item["CreatedAt"].S != null
+                        ? DateTime.Parse(item["CreatedAt"].S)
+                        : DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["CreatedAt"].N)).DateTime)
                     : DateTime.UtcNow,
                 UpdatedAt = item.ContainsKey("UpdatedAt")
-                    ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime
+                    ? (item["UpdatedAt"].S != null
+                        ? DateTime.Parse(item["UpdatedAt"].S)
+                        : DateTimeOffset.FromUnixTimeSeconds(long.Parse(item["UpdatedAt"].N)).DateTime)
                     : DateTime.UtcNow,
                 IsArchived = item.ContainsKey("IsArchived") && (item["IsArchived"].BOOL ?? false),
                 SourceType = item.ContainsKey("SourceType") ? item["SourceType"].S : "manual",

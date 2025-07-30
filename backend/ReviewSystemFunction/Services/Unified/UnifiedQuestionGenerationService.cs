@@ -1107,14 +1107,25 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {questionResponse.questionType}");
             context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {questionResponse.pairs != null}");
 
+            var questionType = questionResponse.questionType?.ToString() ?? "multiple_choice";
+            var correctAnswer = questionResponse.correctAnswer?.ToString() ?? "";
+
+            // Special handling for flashcard questions - set correct answer to "correct"
+            // so that when users click "Remembered" (which sends "correct"), it matches
+            if (questionType == "flashcard")
+            {
+                correctAnswer = "correct";
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Setting flashcard correct answer to 'correct' for proper evaluation");
+            }
+
             var questionData = new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
-                QuestionType = questionResponse.questionType?.ToString() ?? "multiple_choice",
+                QuestionType = questionType,
                 Question = questionResponse.questionText?.ToString() ?? "",
                 Options = questionResponse.options?.ToObject<List<string>>() ?? new List<string>(),
-                CorrectAnswer = questionResponse.correctAnswer?.ToString() ?? "",
+                CorrectAnswer = correctAnswer,
                 Hint = questionResponse.hint?.ToString() ?? "", // Python returns single hint as string
                 Guidance = questionResponse.guidance?.ToString() ?? ""
             };
@@ -1148,6 +1159,7 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 questionData.Front = questionResponse.front.ToString();
                 questionData.Back = questionResponse.back.ToString();
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Set flashcard front: '{questionData.Front}' and back: '{questionData.Back}'");
             }
 
             return questionData;
@@ -1890,6 +1902,9 @@ Focus on finding content that would help create better educational questions abo
         // Fallback question generation methods
         private UnifiedQuestionData GenerateLevel1FallbackQuestion(string atomId, string atomContent, string lastQuestionType, ILambdaContext context)
         {
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Generating Level 1 fallback flashcard question");
+
+            var atomSummary = atomContent.Split('.')[0];
             return new UnifiedQuestionData
             {
                 QuestionId = Guid.NewGuid().ToString(),
@@ -1897,7 +1912,9 @@ Focus on finding content that would help create better educational questions abo
                 Level = 1,
                 QuestionType = "flashcard",
                 Question = $"What is the main concept in: {atomContent}?",
-                CorrectAnswer = atomContent.Split('.')[0],
+                CorrectAnswer = "correct", // Set to "correct" for flashcard evaluation
+                Front = "What is the main concept?",
+                Back = atomSummary,
                 GeneratedAt = DateTime.UtcNow
             };
         }

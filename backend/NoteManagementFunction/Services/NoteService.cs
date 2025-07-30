@@ -32,20 +32,21 @@ namespace NoteManagementFunction.Services
 
         public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request, string userId)
         {
+            // Strip HTML tags from content before saving
+            var cleanContent = StripHtmlTags(request.Content);
+
             var note = new Note
             {
                 UserId = userId,
                 Title = request.Title,
-                Content = request.Content,
+                Content = cleanContent,
                 Format = request.Format,
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
                 SourceType = request.SourceType,
                 SourceUrl = request.SourceUrl,
-                WordCount = CountWords(request.Content),
-                QualityScore = CalculateQualityScore(request.Content),
-                KnowledgeDensity = CalculateKnowledgeDensity(request.Content),
-                CreatedAt = DateTime.UtcNow.AddHours(7)
-
+                WordCount = CountWords(cleanContent),
+                QualityScore = CalculateQualityScore(cleanContent),
+                KnowledgeDensity = CalculateKnowledgeDensity(cleanContent)
             };
 
             var createdNote = await _noteRepository.CreateAsync(note);
@@ -55,18 +56,21 @@ namespace NoteManagementFunction.Services
 
         public async Task<NoteResponse> CreateNoteAsync(CreateNoteRequest request)
         {
+            // Strip HTML tags from content before saving
+            var cleanContent = StripHtmlTags(request.Content);
+
             var note = new Note
             {
                 UserId = request.UserId ?? "anonymous", // Use userId from request or default to "anonymous"
                 Title = request.Title,
-                Content = request.Content,
+                Content = cleanContent,
                 Format = request.Format,
                 Tags = request.Tags?.ToHashSet() ?? new HashSet<string>(),
                 SourceType = request.SourceType,
                 SourceUrl = request.SourceUrl,
-                WordCount = CountWords(request.Content),
-                QualityScore = CalculateQualityScore(request.Content),
-                KnowledgeDensity = CalculateKnowledgeDensity(request.Content)
+                WordCount = CountWords(cleanContent),
+                QualityScore = CalculateQualityScore(cleanContent),
+                KnowledgeDensity = CalculateKnowledgeDensity(cleanContent)
             };
 
             var createdNote = await _noteRepository.CreateAsync(note);
@@ -200,7 +204,13 @@ namespace NoteManagementFunction.Services
                 return null;
 
             existingNote.Title = request.Title ?? existingNote.Title;
-            existingNote.Content = request.Content ?? existingNote.Content;
+
+            // Strip HTML tags from content before saving if content is being updated
+            if (request.Content != null)
+            {
+                existingNote.Content = StripHtmlTags(request.Content);
+            }
+
             existingNote.Format = request.Format ?? existingNote.Format;
             existingNote.Tags = request.Tags?.ToHashSet() ?? existingNote.Tags;
             existingNote.Mindmap = request.Mindmap ?? existingNote.Mindmap;
@@ -220,7 +230,13 @@ namespace NoteManagementFunction.Services
                 return null;
 
             existingNote.Title = request.Title ?? existingNote.Title;
-            existingNote.Content = request.Content ?? existingNote.Content;
+
+            // Strip HTML tags from content before saving if content is being updated
+            if (request.Content != null)
+            {
+                existingNote.Content = StripHtmlTags(request.Content);
+            }
+
             existingNote.Format = request.Format ?? existingNote.Format;
             existingNote.Tags = request.Tags?.ToHashSet() ?? existingNote.Tags;
             existingNote.WordCount = CountWords(existingNote.Content);
@@ -449,6 +465,22 @@ namespace NoteManagementFunction.Services
             var density = Math.Min(1.0, estimatedConcepts / wordCount);
 
             return Math.Round(density, 2);
+        }
+
+        private string StripHtmlTags(string content)
+        {
+            if (string.IsNullOrWhiteSpace(content))
+                return content;
+
+            // Remove HTML tags using regex
+            var htmlTagPattern = @"<[^>]*>";
+            var strippedContent = System.Text.RegularExpressions.Regex.Replace(content, htmlTagPattern, "");
+
+            // Clean up extra whitespace and normalize line breaks
+            strippedContent = System.Text.RegularExpressions.Regex.Replace(strippedContent, @"\s+", " ");
+            strippedContent = strippedContent.Trim();
+
+            return strippedContent;
         }
 
         // Soft delete - move to trash

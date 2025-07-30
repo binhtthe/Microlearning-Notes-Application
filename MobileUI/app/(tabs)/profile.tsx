@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, Link } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import { SizedAvatar } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { userService, UserProfile, UserPreference } from '@/src/services/api/userService';
@@ -118,19 +119,7 @@ export default function ProfileScreen() {
     }
   };
 
-  // Handle edit profile
-  const handleEditProfile = () => {
-    if (userProfile) {
-      router.push(`/profile/edit?userId=${userProfile.userId}`);
-    }
-  };
-
-  // Handle view full profile
-  const handleViewProfile = () => {
-    if (userProfile) {
-      router.push(`/profile/details?userId=${userProfile.userId}`);
-    }
-  };
+  // Navigation is now handled by Link components
 
   // Mock data for stats that aren't yet available from backend
   const mockStats = {
@@ -217,25 +206,15 @@ export default function ProfileScreen() {
       
       {/* User Info Card */}
       <ThemedView style={styles.userCard}>
-        <TouchableOpacity style={styles.userInfo} onPress={handleViewProfile}>
+        <Link href="/profile/details" asChild>
+          <TouchableOpacity style={styles.userInfo}>
           <View style={styles.avatarContainer}>
-            {userProfile.avatar ? (
-              <Image 
-                source={{ uri: userProfile.avatar }} 
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
-                <ThemedText style={styles.avatarText}>
-                  {userProfile.firstName?.charAt(0)?.toUpperCase() || 'U'}
-                </ThemedText>
-              </View>
-            )}
-            {userProfile.isVerified && (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
-              </View>
-            )}
+            <SizedAvatar
+              size="large"
+              uri={userProfile.avatar}
+              fallbackText={userService.getUserInitials(userProfile)}
+              showVerifiedBadge={false}
+            />
           </View>
           <View style={styles.userDetails}>
             <ThemedText type="subtitle">{userProfile.fullName}</ThemedText>
@@ -250,12 +229,12 @@ export default function ProfileScreen() {
             </View>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity 
-          style={styles.editProfileButton} 
-          onPress={handleEditProfile}
-        >
-          <Ionicons name="create-outline" size={20} color={currentColors.primary} />
-        </TouchableOpacity>
+        </Link>
+        <Link href="/profile/edit" asChild>
+          <TouchableOpacity style={styles.editProfileButton}>
+            <Ionicons name="create-outline" size={20} color={currentColors.primary} />
+          </TouchableOpacity>
+        </Link>
       </ThemedView>
       
       {/* Stats Card */}
@@ -523,27 +502,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     marginRight: 16,
   },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-  },
-  avatarPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: 'white',
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  verifiedBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    backgroundColor: 'white',
-    borderRadius: 10,
-  },
+
   userDetails: {
     flex: 1,
   },

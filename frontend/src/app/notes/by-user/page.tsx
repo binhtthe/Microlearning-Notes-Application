@@ -171,6 +171,12 @@ export default function NotesListPage() {
       console.log('🔍 DEBUG: Raw notes from API:', notes);
       console.log('🔍 DEBUG: Number of notes:', notes.length);
 
+      // Debug first note's createdAt format
+      if (notes.length > 0) {
+        console.log('🔍 DEBUG: First note createdAt:', notes[0].createdAt, typeof notes[0].createdAt);
+        console.log('🔍 DEBUG: First note createdAt parsed:', new Date(notes[0].createdAt));
+      }
+
       const mapped = notes.map((note: ApiNote & { atoms?: Array<{ atomId: string; title: string; content: string }> }) => ({
         id: note.noteId,
         title: note.title,

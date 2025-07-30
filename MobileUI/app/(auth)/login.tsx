@@ -315,16 +315,20 @@ export default function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoContainer}>
-          <Animated.Text 
+          <Animated.View
             style={[
-              styles.logoEmoji, 
-              { 
+              styles.logoIconContainer,
+              {
                 transform: [{ scale: heartbeatAnimation }]
               }
             ]}
           >
-            💫
-          </Animated.Text>
+            <Ionicons
+              name="book-outline"
+              size={32}
+              color="#3B82F6"
+            />
+          </Animated.View>
           <Text style={[styles.appName, { color: currentColors.primary }]}>
             MicroNotes
           </Text>
@@ -427,13 +431,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
-  logoEmoji: {
-    fontSize: 56,
+  logoIconContainer: {
+    backgroundColor: '#DBEAFE', // Light blue background
+    borderRadius: 20,
+    padding: 16,
     marginBottom: 12,
-    color: '#E879F9', // Bright pink-purple
-    textShadowColor: 'rgba(236, 72, 153, 0.4)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 12,
+    shadowColor: '#3B82F6',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   appName: {
     fontSize: 26,

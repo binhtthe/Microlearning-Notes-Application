@@ -1,20 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, TouchableOpacity, Image, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
+// Import ImagePicker with error handling
+let ImagePicker: any = null;
+try {
+  ImagePicker = require('expo-image-picker');
+} catch (error) {
+  console.warn('ImagePicker not available:', error);
+}
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { Input, Button } from '@/src/components/shared/ui';
+import { Input, Button, SizedAvatar } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { userService } from '@/src/services/api/userService';
 import type { UserProfile, UserPreference, UserUpdateRequest } from '@/src/services/api/userService';
 
 export default function EditProfileScreen() {
+  console.log('🔧 [EDIT_PROFILE] Screen component loaded');
   const insets = useSafeAreaInsets();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const { getToken, user, logout } = useAuth();
+
+  console.log('🔧 [EDIT_PROFILE] Params userId:', userId);
+  console.log('🔧 [EDIT_PROFILE] Auth user:', user?.userid);
   
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userPreferences, setUserPreferences] = useState<UserPreference | null>(null);
@@ -26,12 +37,11 @@ export default function EditProfileScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
-  const [timezone, setTimezone] = useState('UTC');
-  const [language, setLanguage] = useState('en-US');
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [isCancelModalVisible, setIsCancelModalVisible] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   // Fetch user data
   useEffect(() => {
@@ -63,8 +73,6 @@ export default function EditProfileScreen() {
           setFirstName(profile.firstName || '');
           setLastName(profile.lastName || '');
           setBio(profile.bio || '');
-          setTimezone(profile.timezone || 'UTC');
-          setLanguage(profile.language || 'en-US');
         } else {
           setError(profileResponse.message || 'Failed to load user profile');
         }
@@ -92,8 +100,6 @@ export default function EditProfileScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         bio: bio.trim(),
-        timezone,
-        language,
       };
 
       console.log('📡 Updating profile for user:', userProfile.userId);
@@ -231,6 +237,166 @@ export default function EditProfileScreen() {
   const handleDeleteAccount = () => {
     setIsDeleteModalVisible(true);
   };
+
+  // Handle avatar change
+  const handleChangeAvatar = async () => {
+    try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert(
+          'Feature Unavailable',
+          'Image picker is not available. Please restart the app or reinstall to use this feature.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Show options for camera or photo library
+      Alert.alert(
+        'Change Avatar',
+        'Choose how you want to update your profile photo',
+        [
+          {
+            text: 'Camera',
+            onPress: () => openCamera(),
+          },
+          {
+            text: 'Photo Library',
+            onPress: () => openImagePicker(),
+          },
+          {
+            text: 'Cancel',
+            style: 'cancel',
+          },
+        ]
+      );
+    } catch (error) {
+      console.error('Error changing avatar:', error);
+      Alert.alert('Error', 'An error occurred while selecting an image');
+    }
+  };
+
+  // Open camera
+  const openCamera = async () => {
+    try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert('Error', 'Image picker is not available');
+        return;
+      }
+
+      // Request camera permission
+      const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (cameraPermission.granted === false) {
+        Alert.alert(
+          'Permission Required',
+          'Permission to access camera is required to take a new photo.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Launch camera
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images || 'Images',
+        allowsEditing: true,
+        aspect: [1, 1], // Square aspect ratio
+        quality: 0.8,
+        base64: false,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        await uploadAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      console.error('Error opening camera:', error);
+      Alert.alert('Error', 'An error occurred while opening the camera');
+    }
+  };
+
+  // Open image picker
+  const openImagePicker = async () => {
+    try {
+      // Check if ImagePicker is available
+      if (!ImagePicker) {
+        Alert.alert('Error', 'Image picker is not available');
+        return;
+      }
+
+      // Request permission to access media library
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permissionResult.granted === false) {
+        Alert.alert(
+          'Permission Required',
+          'Permission to access photo library is required to change your avatar.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      // Launch image picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images || 'Images',
+        allowsEditing: true,
+        aspect: [1, 1], // Square aspect ratio
+        quality: 0.8,
+        base64: false,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        await uploadAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      console.error('Error opening image picker:', error);
+      Alert.alert('Error', 'An error occurred while selecting an image');
+    }
+  };
+
+  // Upload avatar helper
+  const uploadAvatar = async (asset: any) => {
+    if (!userProfile) {
+      Alert.alert('Error', 'User profile not loaded');
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+
+    try {
+      // Upload avatar
+      const uploadResponse = await userService.uploadUserAvatar(userProfile.userId, asset.uri);
+
+      if (uploadResponse.success && uploadResponse.data?.url) {
+        // Update local state
+        setUserProfile({
+          ...userProfile,
+          avatar: uploadResponse.data.url
+        });
+
+        // Update profile in backend
+        const updateResponse = await userService.updateUserProfile(userProfile.userId, {
+          ...userProfile,
+          avatar: uploadResponse.data.url
+        });
+
+        if (updateResponse.success) {
+          Alert.alert('Success', 'Avatar updated successfully!');
+        } else {
+          Alert.alert('Warning', 'Avatar uploaded but failed to save to profile. Please try saving your profile.');
+        }
+      } else {
+        Alert.alert('Error', uploadResponse.message || 'Failed to upload avatar');
+      }
+    } catch (error) {
+      console.error('Error uploading avatar:', error);
+      Alert.alert('Error', 'An error occurred while uploading your avatar');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+
 
   // Add handleConfirmDelete function
   const handleConfirmDelete = async () => {
@@ -384,22 +550,29 @@ export default function EditProfileScreen() {
           </ThemedText>
           
           <View style={styles.avatarSection}>
-            {userProfile?.avatar ? (
-              <Image 
-                source={{ uri: userProfile.avatar }} 
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: currentColors.primary }]}>
-                <ThemedText style={styles.avatarText}>
-                  {userProfile?.firstName?.charAt(0)?.toUpperCase() || 'U'}
-                </ThemedText>
-              </View>
-            )}
-            <TouchableOpacity style={[styles.changePhotoButton, { backgroundColor: currentColors.muted + '15' }]}>
-              <Ionicons name="camera-outline" size={20} color={currentColors.muted} />
+            <SizedAvatar
+              size="xlarge"
+              uri={userProfile?.avatar}
+              fallbackText={userService.getUserInitials(userProfile)}
+            />
+            <TouchableOpacity
+              style={[
+                styles.changePhotoButton,
+                {
+                  backgroundColor: currentColors.muted + '15',
+                  opacity: (!ImagePicker || isUploadingAvatar) ? 0.5 : 1
+                }
+              ]}
+              onPress={handleChangeAvatar}
+              disabled={isUploadingAvatar || !ImagePicker}
+            >
+              {isUploadingAvatar ? (
+                <ActivityIndicator size="small" color={currentColors.muted} />
+              ) : (
+                <Ionicons name="camera-outline" size={20} color={currentColors.muted} />
+              )}
               <ThemedText style={[styles.changePhotoText, { color: currentColors.muted }]}>
-                Change Photo
+                {isUploadingAvatar ? 'Uploading...' : !ImagePicker ? 'Photo Unavailable' : 'Change Photo'}
               </ThemedText>
             </TouchableOpacity>
           </View>
@@ -444,26 +617,7 @@ export default function EditProfileScreen() {
             />
           </View>
 
-          <View style={styles.formRow}>
-            <View style={styles.halfWidth}>
-              <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Timezone</ThemedText>
-              <Input
-                value={timezone}
-                onChangeText={setTimezone}
-                placeholder="UTC"
-                style={styles.input}
-              />
-            </View>
-            <View style={styles.halfWidth}>
-              <ThemedText style={[styles.fieldLabel, { color: currentColors.muted }]}>Language</ThemedText>
-              <Input
-                value={language}
-                onChangeText={setLanguage}
-                placeholder="en-US"
-                style={styles.input}
-              />
-            </View>
-          </View>
+
         </View>
 
         {/* Change Password Button */}
@@ -619,20 +773,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-  },
-  avatarPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: 'white',
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
+
   changePhotoButton: {
     flexDirection: 'row',
     alignItems: 'center',

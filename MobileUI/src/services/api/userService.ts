@@ -7,6 +7,37 @@
 
 import { api } from './client';
 
+// API Configuration
+const API_BASE_URL = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
+const DEFAULT_AVATAR = '/images/default-avatar.png';
+
+/**
+ * Process avatar URL to handle different formats (S3 keys, full URLs, etc.)
+ * @param avatarUrl - Raw avatar URL from backend
+ * @returns Processed avatar URL or null if invalid
+ */
+const processAvatarUrl = (avatarUrl: string | undefined): string | null => {
+  if (!avatarUrl || avatarUrl.trim() === '') return null;
+
+  // If it's already a full URL, return as-is
+  if (avatarUrl.startsWith('http')) {
+    return avatarUrl;
+  }
+
+  // If it's an S3 key (starts with 'avatars/'), construct full URL
+  if (avatarUrl.startsWith('avatars/')) {
+    return `${API_BASE_URL}/images/${avatarUrl}`;
+  }
+
+  // If it's a relative path, construct full URL
+  if (avatarUrl.startsWith('/')) {
+    return `${API_BASE_URL}${avatarUrl}`;
+  }
+
+  // For any other format, treat as S3 key
+  return `${API_BASE_URL}/images/avatars/${avatarUrl}`;
+};
+
 // Backend response formats (camelCase with backend configured)
 export interface UserProfileResponse {
   userId: string;
@@ -302,7 +333,7 @@ export class UserService {
       isVerified: backendProfile.isVerified,
       subscriptionTier: backendProfile.subscriptionTier,
       subscriptionExpiry: backendProfile.subscriptionExpiry,
-      avatar: backendProfile.avatar,
+      avatar: processAvatarUrl(backendProfile.avatar) || '',
       timezone: backendProfile.timezone,
       language: backendProfile.language,
       bio: backendProfile.bio,
@@ -388,6 +419,103 @@ export class UserService {
     }
 
     return { status: 'Active', color: '#10B981', message: `Active until ${expiry.toLocaleDateString()}` };
+  }
+
+  /**
+   * Get user initials from profile
+   * @param profile - User profile object
+   * @returns User initials (e.g., "JD" for John Doe)
+   */
+  getUserInitials(profile: UserProfile | null): string {
+    if (!profile) return 'U';
+
+    const firstName = profile.firstName?.trim() || '';
+    const lastName = profile.lastName?.trim() || '';
+
+    if (firstName && lastName) {
+      return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
+    }
+
+    if (firstName) {
+      return firstName.charAt(0).toUpperCase();
+    }
+
+    if (lastName) {
+      return lastName.charAt(0).toUpperCase();
+    }
+
+    // Fallback to email or fullName
+    const email = profile.email?.trim() || '';
+    const fullName = profile.fullName?.trim() || '';
+
+    if (fullName) {
+      const nameParts = fullName.split(' ').filter(part => part.length > 0);
+      if (nameParts.length >= 2) {
+        return `${nameParts[0].charAt(0)}${nameParts[nameParts.length - 1].charAt(0)}`.toUpperCase();
+      }
+      return nameParts[0].charAt(0).toUpperCase();
+    }
+
+    if (email) {
+      return email.charAt(0).toUpperCase();
+    }
+
+    return 'U';
+  }
+
+  /**
+   * Upload user avatar
+   * @param userId - The user ID to upload avatar for
+   * @param imageUri - Local image URI from image picker
+   * @returns Promise with uploaded avatar URL
+   */
+  async uploadUserAvatar(userId: string, imageUri: string): Promise<ApiResponse<{ url: string }>> {
+    try {
+      const endpoint = `/users/profile/${encodeURIComponent(userId)}/avatar`;
+
+      // Create FormData for file upload
+      const formData = new FormData();
+
+      // Get file extension from URI
+      const fileExtension = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
+      const fileName = `avatar_${Date.now()}.${fileExtension}`;
+
+      // Add file to FormData
+      formData.append('file', {
+        uri: imageUri,
+        type: `image/${fileExtension === 'jpg' ? 'jpeg' : fileExtension}`,
+        name: fileName,
+      } as any);
+
+      console.log('📡 Uploading avatar:', endpoint);
+      console.log('📡 File info:', { fileName, fileExtension, imageUri });
+
+      const response = await api.postFormData<ApiResponse<{ url: string }>>(endpoint, formData);
+
+      console.log('📥 Avatar upload response:', response);
+
+      if (response.error) {
+        console.error('❌ API Error:', response.error.message);
+        return {
+          success: false,
+          message: response.error.message || 'Failed to upload avatar'
+        };
+      }
+
+      if (!response.data) {
+        console.error('❌ No data received from API');
+        return { success: false, message: 'No data received from server' };
+      }
+
+      console.log('✅ Avatar uploaded successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Network error uploading avatar:', error);
+      return {
+        success: false,
+        message: 'Network error occurred while uploading avatar'
+      };
+    }
   }
 
   /**

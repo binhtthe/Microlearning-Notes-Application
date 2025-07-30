@@ -274,24 +274,86 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private bool EvaluateLevel1Answer(UnifiedQuestionData question, string userAnswer, ILambdaContext context)
         {
-            if (string.IsNullOrWhiteSpace(userAnswer) || string.IsNullOrWhiteSpace(question.CorrectAnswer))
+            if (string.IsNullOrWhiteSpace(userAnswer))
             {
                 return false;
             }
 
             var normalizedUserAnswer = userAnswer.Trim().ToLowerInvariant();
-            var normalizedCorrectAnswer = question.CorrectAnswer.Trim().ToLowerInvariant();
 
             return question.QuestionType switch
             {
-                "multiple_choice" => normalizedUserAnswer == normalizedCorrectAnswer,
-                "true_false" => normalizedUserAnswer == normalizedCorrectAnswer,
-                "fill_in_the_blank" => normalizedUserAnswer.Contains(normalizedCorrectAnswer) ||
-                                      normalizedCorrectAnswer.Contains(normalizedUserAnswer),
-                "flashcard" => normalizedUserAnswer == normalizedCorrectAnswer,
+                "multiple_choice" => EvaluateMultipleChoiceAnswer(question, normalizedUserAnswer),
+                "true_false" => EvaluateTrueFalseAnswer(question, normalizedUserAnswer),
+                "fill_in_the_blank" => EvaluateFillInBlankAnswer(question, normalizedUserAnswer),
+                "flashcard" => EvaluateFlashcardAnswer(normalizedUserAnswer, context),
                 "matching" => EvaluateMatchingAnswer(userAnswer, question, context),
-                _ => normalizedUserAnswer == normalizedCorrectAnswer
+                _ => EvaluateDefaultAnswer(question, normalizedUserAnswer)
             };
+        }
+
+        /// <summary>
+        /// Evaluate multiple choice answer
+        /// </summary>
+        private bool EvaluateMultipleChoiceAnswer(UnifiedQuestionData question, string normalizedUserAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(question.CorrectAnswer))
+                return false;
+
+            var normalizedCorrectAnswer = question.CorrectAnswer.Trim().ToLowerInvariant();
+            return normalizedUserAnswer == normalizedCorrectAnswer;
+        }
+
+        /// <summary>
+        /// Evaluate true/false answer
+        /// </summary>
+        private bool EvaluateTrueFalseAnswer(UnifiedQuestionData question, string normalizedUserAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(question.CorrectAnswer))
+                return false;
+
+            var normalizedCorrectAnswer = question.CorrectAnswer.Trim().ToLowerInvariant();
+            return normalizedUserAnswer == normalizedCorrectAnswer;
+        }
+
+        /// <summary>
+        /// Evaluate fill in the blank answer
+        /// </summary>
+        private bool EvaluateFillInBlankAnswer(UnifiedQuestionData question, string normalizedUserAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(question.CorrectAnswer))
+                return false;
+
+            var normalizedCorrectAnswer = question.CorrectAnswer.Trim().ToLowerInvariant();
+            return normalizedUserAnswer.Contains(normalizedCorrectAnswer) ||
+                   normalizedCorrectAnswer.Contains(normalizedUserAnswer);
+        }
+
+        /// <summary>
+        /// Evaluate flashcard answer - special handling for "Remembered" vs "Didn't Remember"
+        /// </summary>
+        private bool EvaluateFlashcardAnswer(string normalizedUserAnswer, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedEval] Evaluating flashcard answer: '{normalizedUserAnswer}'");
+
+            // For flashcard questions, "correct" means the user remembered the answer
+            // "incorrect" means the user didn't remember the answer
+            bool isCorrect = normalizedUserAnswer == "correct";
+
+            context.Logger.LogInformation($"[UnifiedEval] Flashcard evaluation result: {isCorrect}");
+            return isCorrect;
+        }
+
+        /// <summary>
+        /// Evaluate default answer type
+        /// </summary>
+        private bool EvaluateDefaultAnswer(UnifiedQuestionData question, string normalizedUserAnswer)
+        {
+            if (string.IsNullOrWhiteSpace(question.CorrectAnswer))
+                return false;
+
+            var normalizedCorrectAnswer = question.CorrectAnswer.Trim().ToLowerInvariant();
+            return normalizedUserAnswer == normalizedCorrectAnswer;
         }
 
         /// <summary>

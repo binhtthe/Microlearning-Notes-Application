@@ -841,27 +841,51 @@ namespace Common.Repositories
                     return defaultValue;
                 }
 
-                // Helper function to safely get DateTime value
+                // Helper function to safely get DateTime value (handles both ISO string and Unix timestamp)
                 DateTime GetDateTimeValue(string key, DateTime defaultValue)
                 {
-                    if (item.ContainsKey(key) && item[key].S != null)
+                    if (item.ContainsKey(key))
                     {
-                        if (DateTime.TryParse(item[key].S, out DateTime result))
+                        // Try ISO string format first (new format)
+                        if (item[key].S != null)
                         {
-                            return result;
+                            if (DateTime.TryParse(item[key].S, out DateTime result))
+                            {
+                                return result;
+                            }
+                        }
+                        // Fallback to Unix timestamp format (legacy format)
+                        else if (item[key].N != null)
+                        {
+                            if (long.TryParse(item[key].N, out long unixTimestamp))
+                            {
+                                return DateTimeOffset.FromUnixTimeSeconds(unixTimestamp).DateTime;
+                            }
                         }
                     }
                     return defaultValue;
                 }
 
-                // Helper function to safely get nullable DateTime value
+                // Helper function to safely get nullable DateTime value (handles both ISO string and Unix timestamp)
                 DateTime? GetNullableDateTimeValue(string key)
                 {
-                    if (item.ContainsKey(key) && item[key].S != null)
+                    if (item.ContainsKey(key))
                     {
-                        if (DateTime.TryParse(item[key].S, out DateTime result))
+                        // Try ISO string format first (new format)
+                        if (item[key].S != null)
                         {
-                            return result;
+                            if (DateTime.TryParse(item[key].S, out DateTime result))
+                            {
+                                return result;
+                            }
+                        }
+                        // Fallback to Unix timestamp format (legacy format)
+                        else if (item[key].N != null)
+                        {
+                            if (long.TryParse(item[key].N, out long unixTimestamp))
+                            {
+                                return DateTimeOffset.FromUnixTimeSeconds(unixTimestamp).DateTime;
+                            }
                         }
                     }
                     return null; // Return null if key doesn't exist or parsing fails
