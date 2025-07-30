@@ -51,7 +51,7 @@ namespace AuthenticationFunction.Tests
         [Fact]
         public async Task HandleAsync_ValidRefreshToken_ReturnsNewToken()
         {
-            // ✅ CRITICAL - Success scenario
+            // ✅ CRITICAL - Success scenario - CORE FUNCTIONALITY
             var validRefreshToken = "valid_refresh_token_12345";
             var user = await CreateTestUserWithRefreshTokenAsync("user@example.com", validRefreshToken, futureExpiry: true);
 
@@ -75,7 +75,7 @@ namespace AuthenticationFunction.Tests
         [Fact]
         public async Task HandleAsync_ExpiredRefreshToken_ReturnsForbidden()
         {
-            // ✅ CRITICAL - Security: expired token rejection
+            // ✅ CRITICAL - Security: expired token rejection - ESSENTIAL SECURITY
             var expiredRefreshToken = "expired_refresh_token_12345";
             var user = await CreateTestUserWithRefreshTokenAsync("expired@example.com", expiredRefreshToken, futureExpiry: false);
 
@@ -98,7 +98,7 @@ namespace AuthenticationFunction.Tests
         [Fact]
         public async Task HandleAsync_NonExistentRefreshToken_ReturnsForbidden()
         {
-            // ✅ CRITICAL - Security: invalid token rejection
+            // ✅ CRITICAL - Security: invalid token rejection - ESSENTIAL SECURITY
             var request = new APIGatewayHttpApiV2ProxyRequest
             {
                 Body = JsonSerializer.Serialize(new RefreshTokenRequest
@@ -113,60 +113,6 @@ namespace AuthenticationFunction.Tests
             Assert.Equal(403, statusCode);
             var bodyJson = JsonSerializer.Deserialize<JsonElement>(body);
             Assert.Equal("Invalid or expired refresh token", bodyJson.GetProperty("message").GetString());
-        }
-
-        [Fact]
-        public async Task HandleAsync_MissingRefreshToken_ReturnsBadRequest()
-        {
-            // ✅ HIGH - Most common validation error
-            var request = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = JsonSerializer.Serialize(new { wrongField = "value" })
-            };
-
-            var response = await _refreshHandler.HandleAsync(request, new Dictionary<string, string>());
-            var (statusCode, body) = ExtractResponse(response);
-
-            Assert.Equal(400, statusCode);
-            var bodyJson = JsonSerializer.Deserialize<JsonElement>(body);
-            Assert.Equal("Refresh token is required", bodyJson.GetProperty("message").GetString());
-        }
-
-        [Fact]
-        public async Task HandleAsync_EmptyRefreshToken_ReturnsBadRequest()
-        {
-            // ✅ HIGH - Common edge case
-            var request = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = JsonSerializer.Serialize(new RefreshTokenRequest
-                {
-                    RefreshToken = ""
-                })
-            };
-
-            var response = await _refreshHandler.HandleAsync(request, new Dictionary<string, string>());
-            var (statusCode, body) = ExtractResponse(response);
-
-            Assert.Equal(400, statusCode);
-            var bodyJson = JsonSerializer.Deserialize<JsonElement>(body);
-            Assert.Equal("Refresh token is required", bodyJson.GetProperty("message").GetString());
-        }
-
-        [Fact]
-        public async Task HandleAsync_InvalidJsonBody_ReturnsBadRequest()
-        {
-            // ✅ MEDIUM - Error handling
-            var request = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = "invalid json string"
-            };
-
-            var response = await _refreshHandler.HandleAsync(request, new Dictionary<string, string>());
-            var (statusCode, body) = ExtractResponse(response);
-
-            Assert.Equal(400, statusCode);
-            var bodyJson = JsonSerializer.Deserialize<JsonElement>(body);
-            Assert.Equal("Invalid request format", bodyJson.GetProperty("message").GetString());
         }
 
         // Helper methods

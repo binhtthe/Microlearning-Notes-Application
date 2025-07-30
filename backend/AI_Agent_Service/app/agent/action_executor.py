@@ -116,15 +116,37 @@ class ActionExecutor:
             
             if response.status_code in [200, 201]:
                 # ✅ FIXED: Proper indentation and null checks
-                note_id = str(uuid.uuid4())  # Default fallback
+                note_id = None
                 try:
                     if response.content:  # ✅ Fixed indentation
                         response_data = response.json()  # ✅ Fixed indentation
+                        print(f"🔍 DEBUG: API Response: {response_data}")
                         if response_data and isinstance(response_data, dict):
-                            note_id = response_data.get("noteId", note_id)
+                            if "data" in response_data and isinstance(response_data["data"], dict):
+                                note_id = response_data["data"].get("noteId")
+                                print(f"✅ Found noteId in data: {note_id}")
+                            else:
+                                note_id = response_data.get("noteId")
+                                print(f"✅ Found noteId in response: {note_id}")
+                                
+                                
+                        
+                            
+                                        
                 except Exception as json_error:
                     print(f"⚠️ JSON parse error: {json_error}")
+                    print(f"🔍 Raw response text: {response.text}")
                     # Continue with default note_id
+                if not note_id:
+                    print(f"❌ CRITICAL: Could not extract noteId from API response")
+                    print(f"🔍 Response status: {response.status_code}")
+                    print(f"🔍 Response content: {response.text}")
+                    return {
+                        "note_creation_result": "❌ **Note creation failed**\n\nServer did not return a valid note ID. The note may not have been saved properly.",
+                        "action_completed": False,
+                        "error": "missing_note_id_from_api"
+                    }
+                print(f"✅ Note created successfully with ID: {note_id}")
                 
                 # ✅ FIXED: Proper follow-up suggestions logic
                 follow_up_suggestions = []
@@ -234,8 +256,15 @@ class ActionExecutor:
                     
                     if note_response.status_code == 200:
                         note_data = note_response.json()
-                        content = note_data.get("content", "")
-                        print(f"✅ Fetched note content from DB: {len(content)} characters")
+                        print("📄 Note API response:", note_data)
+                        if isinstance(note_data, dict):
+                            content = note_data.get("data", {}).get("content", "")
+                            print(f"✅ Fetched note content from DB: {len(content)} characters")
+                        else:
+                            content = ""
+                            print("⚠️ Invalid note data format")
+                        
+                        
                     else:
                         print(f"⚠️ Failed to fetch note (HTTP {note_response.status_code}), using fallback content")
                         content = data.get("content", "")
@@ -266,8 +295,11 @@ class ActionExecutor:
                 "userId": user_id,
                 "content": content,
                 "chunkSize": 250,
-                "chunkOverlap": 50
+                "chunkOverlap": 50,
+                "noteId": note_id
             }
+            print(f"🔄 Calling atoms extraction API with noteId: {note_id}")
+            print(f"📦 Extract payload: userId={user_id}, noteId={note_id}, content_length={len(content)}")
             
             print(f"🔄 Calling atoms extraction API...")
             
@@ -301,12 +333,21 @@ class ActionExecutor:
                                     "content": atom.get("content", ""),
                                     "type": atom.get("type", "concept"),
                                     "title": atom.get("title", ""),
-                                    "noteId": note_id if note_id else None,
+                                    "noteId": note_id,
                                     "tags": atom.get("tags", [])
                                 }
                                 for atom in extracted_atoms
                             ]
                         }
+                        print(f"🔍 DEBUG: Save payload preview:")
+                        print(f"   - userId: {save_payload['userId']}")
+                        print(f"   - atoms count: {len(save_payload['atoms'])}")
+                        if save_payload['atoms']:
+                            first_atom = save_payload['atoms'][0]
+                            print(f"   - first atom noteId: '{first_atom.get('noteId')}'")
+                            print(f"   - first atom title: '{first_atom.get('title')}'")
+                            print(f"   - first atom content preview: '{first_atom.get('content', '')[:50]}...'")
+                            
                         
                         print(f"🔗 Calling save atoms API: /atoms/save-extracted")
                         print(f"📦 Save payload preview: userId={user_id}, atoms_count={len(save_payload['atoms'])}")
