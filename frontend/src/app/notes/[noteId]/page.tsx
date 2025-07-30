@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Share2,
   BarChart3,
+  Network,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
@@ -251,7 +252,7 @@ export default function NoteDetailPage() {
                     className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
                   >
                     <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
-                      🧠
+                    <Network className="w-4 h-4" />
                     </div>
                     <span className="text-sm">View Mindmap</span>
                   </Button>

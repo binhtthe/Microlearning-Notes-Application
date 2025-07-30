@@ -62,6 +62,22 @@ function MindmapCanvas({
   }>({ visible: false, x: 0, y: 0, node: null });
   const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
 
+  // Tooltip state
+  const [tooltip, setTooltip] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    content: string;
+    title: string;
+  }>({ visible: false, x: 0, y: 0, content: '', title: '' });
+
+  // Double-click modal state
+  const [showContentModal, setShowContentModal] = useState(false);
+  const [selectedAtomForModal, setSelectedAtomForModal] = useState<Atom | null>(null);
+
+  // Tooltip timeout ref
+  const tooltipTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   // Lưu trạng thái graph trước khi dispose để khôi phục sau khi change parent
   const prevNodeCountRef = useRef<number>(atoms.length);
   const prevAtomsRef = useRef<Atom[]>(atoms);
@@ -547,6 +563,48 @@ function MindmapCanvas({
       onNodeClick?.(data);
     });
 
+    // Add hover tooltip functionality
+    graph.on("node:mouseenter", ({ node, e }) => {
+      const data = node.getData<Atom>();
+      const content = data.content || "No content available";
+      
+      // Clear existing timeout
+      if (tooltipTimeoutRef.current) {
+        clearTimeout(tooltipTimeoutRef.current);
+      }
+      
+      // Show tooltip after 500ms delay
+      tooltipTimeoutRef.current = setTimeout(() => {
+        // Use mouse position but offset slightly below the cursor
+        const tooltipX = e.clientX;
+        const tooltipY = e.clientY + 20; // 20px below cursor
+        
+        setTooltip({
+          visible: true,
+          x: tooltipX,
+          y: tooltipY,
+          content: content.length > 200 ? content.substring(0, 200) + "..." : content,
+          title: data.title
+        });
+      }, 500);
+    });
+
+    graph.on("node:mouseleave", () => {
+      // Clear timeout and hide tooltip
+      if (tooltipTimeoutRef.current) {
+        clearTimeout(tooltipTimeoutRef.current);
+        tooltipTimeoutRef.current = null;
+      }
+      setTooltip(prev => ({ ...prev, visible: false }));
+    });
+
+    // Add double-click functionality
+    graph.on("node:dblclick", ({ node }) => {
+      const data = node.getData<Atom>();
+      setSelectedAtomForModal(data);
+      setShowContentModal(true);
+    });
+
     // Gửi graph cho parent nếu cần
     onGraphReady?.(graph);
 
@@ -606,6 +664,15 @@ function MindmapCanvas({
       document.removeEventListener('keydown', handleEsc);
     };
   }, [readOnly, contextMenu.visible]);
+
+  // Cleanup tooltip timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (tooltipTimeoutRef.current) {
+        clearTimeout(tooltipTimeoutRef.current);
+      }
+    };
+  }, []);
 
   return (
     <>
@@ -711,8 +778,10 @@ function MindmapCanvas({
                 currentAtom={changeParentAtom}
                 onClose={() => setShowChangeParent(false)}
                 onSuccess={() => {
-                  setShowChangeParent(false);
-                  onNodeUpdated?.(); // trigger mindmap refresh
+                  // Refresh atoms to show updated positions
+                  if (onNodeUpdated) {
+                    onNodeUpdated();
+                  }
                 }}
               />
             </div>
@@ -726,6 +795,72 @@ function MindmapCanvas({
           type={notification.type}
           onClose={() => setNotification(null)}
         />
+      )}
+
+      {/* Tooltip */}
+      {tooltip.visible && (
+        <div
+          className="fixed z-[99998] max-w-sm bg-white border border-gray-300 rounded-lg shadow-lg p-3 pointer-events-none transition-opacity duration-200"
+          style={{ 
+            left: Math.min(tooltip.x, window.innerWidth - 320), // Prevent going off right edge
+            top: Math.max(tooltip.y, 10), // Prevent going off top edge
+          }}
+        >
+          <div className="font-semibold text-sm text-gray-800 mb-1">
+            {tooltip.title}
+          </div>
+          <div className="text-xs text-gray-600 leading-relaxed">
+            {tooltip.content}
+          </div>
+        </div>
+      )}
+
+      {/* Content Modal */}
+      {showContentModal && selectedAtomForModal && (
+        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
+          <div className={`${theme === 'dark' ? 'bg-gray-900 text-white' : 'bg-white'} rounded-xl shadow-2xl p-6 relative max-w-2xl w-full mx-4 max-h-[80vh] overflow-hidden border border-black`}>
+            <button
+              className="absolute top-3 right-3 p-2 rounded-full hover:bg-[var(--accent)] transition-colors"
+              onClick={() => setShowContentModal(false)}
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
+            
+            <div className="flex flex-col h-full">
+              <h2 className="text-xl font-semibold text-[var(--foreground)] mb-4 pr-8">
+                {selectedAtomForModal.title}
+              </h2>
+              
+              <div className="flex-1 overflow-y-auto">
+                <div>
+                  <h3 className="text-sm font-medium text-gray-600 mb-2">Content</h3>
+                  <div className={`text-sm ${theme === 'dark' ? 'text-gray-200 bg-gray-800' : 'text-gray-800 bg-gray-50'} p-3 rounded-lg whitespace-pre-wrap`}>
+                    {selectedAtomForModal.content}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-gray-200">
+                <button
+                  className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
+                  onClick={() => setShowContentModal(false)}
+                >
+                  Close
+                </button>
+                <button
+                  className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  onClick={() => {
+                    onNodeEdit?.(selectedAtomForModal, 'edit');
+                    setShowContentModal(false);
+                  }}
+                >
+                  Edit Node
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

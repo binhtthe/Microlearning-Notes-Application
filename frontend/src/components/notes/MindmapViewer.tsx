@@ -39,14 +39,19 @@ function MindmapViewer({ noteId, readOnly = true }: MindmapViewerProps) {
   }
 
   return (
-    <MindmapCanvas
-      atoms={atoms}
-      readOnly={readOnly}
-      autoZoomToFit={true}
-      onGraphReady={(graph) => {
-        graphRef.current = graph;
-      }}
-    />
+    <div className="w-full h-full flex flex-col">
+      {/* Mindmap content */}
+      <div className="flex-1">
+        <MindmapCanvas
+          atoms={atoms}
+          readOnly={readOnly}
+          autoZoomToFit={true}
+          onGraphReady={(graph) => {
+            graphRef.current = graph;
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
