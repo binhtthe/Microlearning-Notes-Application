@@ -1341,9 +1341,9 @@ export const notesService = {
         return true;
       }
       
-      const response = await api.post<ApiResponse<any>>(`${NOTES_ENDPOINT}/permanent-delete`, {
-        noteId,
-        userId
+      const response = await api.delete<ApiResponse<any>>(`${NOTES_ENDPOINT}/permanent-delete`, {
+        NoteId: noteId,
+        UserId: userId
       });
       
       if (response.error) {

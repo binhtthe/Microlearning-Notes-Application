@@ -437,8 +437,8 @@ export const api = {
   patch: <T>(endpoint: string, body: any, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'PATCH', body, headers }),
 
-  delete: <T>(endpoint: string, headers?: Record<string, string>) =>
-    apiRequest<T>(endpoint, { method: 'DELETE', headers }),
+  delete: <T>(endpoint: string, body?: any, headers?: Record<string, string>) =>
+    apiRequest<T>(endpoint, { method: 'DELETE', body, headers }),
 
   postFormData: <T>(endpoint: string, formData: FormData, options?: { headers?: Record<string, string>; timeout?: number }) =>
     apiFormDataRequest<T>(endpoint, formData, options),

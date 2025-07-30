@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 // Services
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { currentColors } from '@/src/constants';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 interface EnhancedPermanentDeleteModalProps {
   visible: boolean;
@@ -37,43 +38,16 @@ const AtomItem: React.FC<AtomItemProps> = ({ atom, isSelected, onToggle }) => {
       onPress={() => onToggle(atom.atomId)}
       activeOpacity={0.7}
     >
-      <View style={styles.atomItemContent}>
-        <View style={styles.atomHeader}>
-          <Text style={styles.atomTitle} numberOfLines={2}>
-            {atom.title || 'Untitled Atom'}
-          </Text>
-          <View style={styles.checkbox}>
-            {isSelected && (
-              <Ionicons name="checkmark" size={16} color={currentColors.card} />
-            )}
-          </View>
-        </View>
-        
-        {atom.content && (
-          <Text style={styles.atomContent} numberOfLines={3}>
-            {atom.content}
-          </Text>
-        )}
-        
-        <View style={styles.atomMeta}>
-          {atom.tags && atom.tags.length > 0 && (
-            <View style={styles.tagsContainer}>
-              {atom.tags.slice(0, 2).map((tag, index) => (
-                <View key={index} style={styles.tag}>
-                  <Text style={styles.tagText}>{tag}</Text>
-                </View>
-              ))}
-              {atom.tags.length > 2 && (
-                <Text style={styles.moreTagsText}>+{atom.tags.length - 2}</Text>
-              )}
-            </View>
-          )}
-          
-          <Text style={styles.atomDate}>
-            Deleted: {atom.deletedAt ? new Date(atom.deletedAt).toLocaleDateString() : 'Unknown'}
-          </Text>
-        </View>
+      <View style={styles.checkboxContainer}>
+        <Ionicons
+          name={isSelected ? "checkbox" : "square-outline"}
+          size={20}
+          color={isSelected ? currentColors.error : '#9CA3AF'}
+        />
       </View>
+      <Text style={[styles.atomTitle, isSelected && styles.atomTitleSelected]} numberOfLines={2}>
+        {atom.title || 'Untitled Atom'}
+      </Text>
     </TouchableOpacity>
   );
 };
@@ -86,6 +60,7 @@ export const EnhancedPermanentDeleteModal: React.FC<EnhancedPermanentDeleteModal
   onCancel,
   isLoading = false,
 }) => {
+  const toast = useToastContext();
   const [trashedAtoms, setTrashedAtoms] = useState<UIAtom[]>([]);
   const [selectedAtomIds, setSelectedAtomIds] = useState<string[]>([]);
   const [loadingAtoms, setLoadingAtoms] = useState(false);
@@ -112,10 +87,12 @@ export const EnhancedPermanentDeleteModal: React.FC<EnhancedPermanentDeleteModal
       const atoms = await atomService.getTrashedAtomsByNoteId(noteId);
       
       console.log('✅ [ENHANCED DELETE MODAL] Found trashed atoms:', atoms.length);
+      console.log('✅ [ENHANCED DELETE MODAL] Atom details:', atoms.map(a => ({ id: a.atomId, title: a.title, isDeleted: a.isDeleted })));
       setTrashedAtoms(atoms);
-      
+
       // Initially select all trashed atoms
       const atomIds = atoms.map(atom => atom.atomId);
+      console.log('✅ [ENHANCED DELETE MODAL] Selected atom IDs:', atomIds);
       setSelectedAtomIds(atomIds);
       setSelectionMode('all');
       
@@ -128,13 +105,38 @@ export const EnhancedPermanentDeleteModal: React.FC<EnhancedPermanentDeleteModal
     }
   };
 
+  const handleSelectionModeChange = (mode: 'all' | 'none' | 'toggle') => {
+    if (mode === 'all') {
+      const allAtomIds = trashedAtoms.map(atom => atom.atomId);
+      setSelectedAtomIds(allAtomIds);
+      setSelectionMode('all');
+    } else if (mode === 'none') {
+      setSelectedAtomIds([]);
+      setSelectionMode('none');
+    } else if (mode === 'toggle') {
+      // Invert current selection
+      const allAtomIds = trashedAtoms.map(atom => atom.atomId);
+      const newSelected = allAtomIds.filter(id => !selectedAtomIds.includes(id));
+      setSelectedAtomIds(newSelected);
+
+      // Update selection mode based on new selection
+      if (newSelected.length === 0) {
+        setSelectionMode('none');
+      } else if (newSelected.length === trashedAtoms.length) {
+        setSelectionMode('all');
+      } else {
+        setSelectionMode('custom');
+      }
+    }
+  };
+
   const handleAtomToggle = (atomId: string) => {
     const newSelected = selectedAtomIds.includes(atomId)
       ? selectedAtomIds.filter(id => id !== atomId)
       : [...selectedAtomIds, atomId];
-    
+
     setSelectedAtomIds(newSelected);
-    
+
     // Update selection mode
     if (newSelected.length === 0) {
       setSelectionMode('none');
@@ -145,18 +147,13 @@ export const EnhancedPermanentDeleteModal: React.FC<EnhancedPermanentDeleteModal
     }
   };
 
-  const handleSelectAll = () => {
-    if (selectionMode === 'all') {
-      setSelectedAtomIds([]);
-      setSelectionMode('none');
-    } else {
-      const allAtomIds = trashedAtoms.map(atom => atom.atomId);
-      setSelectedAtomIds(allAtomIds);
-      setSelectionMode('all');
-    }
-  };
-
   const handleConfirm = () => {
+    console.log('🗑️ [ENHANCED DELETE MODAL] Confirming deletion with selected atoms:', selectedAtomIds);
+    console.log('🗑️ [ENHANCED DELETE MODAL] Available trashed atoms:', trashedAtoms.map(a => a.atomId));
+    console.log('🗑️ [ENHANCED DELETE MODAL] Selected atoms details:', selectedAtomIds.map(id => {
+      const atom = trashedAtoms.find(a => a.atomId === id);
+      return { id, found: !!atom, title: atom?.title, isDeleted: atom?.isDeleted };
+    }));
     onConfirm(selectedAtomIds);
   };
 
@@ -194,24 +191,71 @@ export const EnhancedPermanentDeleteModal: React.FC<EnhancedPermanentDeleteModal
               "{noteTitle}"
             </Text>
             <Text style={styles.warningText}>
-              This action cannot be undone. The note and selected atoms will be permanently deleted.
+              This action cannot be undone.
             </Text>
           </View>
 
           {/* Selection Controls */}
           {trashedAtoms.length > 0 && (
-            <View style={styles.selectionControls}>
-              <Text style={styles.sectionTitle}>
-                Atoms in Trash ({trashedAtoms.length})
-              </Text>
-              <TouchableOpacity onPress={handleSelectAll} style={styles.selectAllButton}>
-                <Text style={[styles.selectAllText, {
-                  color: selectionMode === 'all' ? currentColors.error : currentColors.primary
-                }]}>
-                  {selectionMode === 'all' ? 'Deselect All' : 'Select All'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <>
+
+              {/* Selection Mode Buttons */}
+              <View style={styles.selectionModeContainer}>
+                <TouchableOpacity
+                  style={[
+                    styles.deleteSelectionModeButton,
+                    selectionMode === 'all' && styles.deleteSelectionModeButtonActive
+                  ]}
+                  onPress={() => handleSelectionModeChange('all')}
+                >
+                  <Ionicons
+                    name="checkmark-done"
+                    size={16}
+                    color={selectionMode === 'all' ? '#FFFFFF' : currentColors.error}
+                  />
+                  <Text style={[
+                    styles.deleteSelectionModeText,
+                    selectionMode === 'all' && styles.selectionModeTextActive
+                  ]}>All</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.deleteSelectionModeButton,
+                    selectionMode === 'none' && styles.deleteSelectionModeButtonActive
+                  ]}
+                  onPress={() => handleSelectionModeChange('none')}
+                >
+                  <Ionicons
+                    name="close"
+                    size={16}
+                    color={selectionMode === 'none' ? '#FFFFFF' : currentColors.error}
+                  />
+                  <Text style={[
+                    styles.deleteSelectionModeText,
+                    selectionMode === 'none' && styles.selectionModeTextActive
+                  ]}>None</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.deleteSelectionModeButton,
+                    selectionMode === 'custom' && styles.deleteSelectionModeButtonActive
+                  ]}
+                  onPress={() => handleSelectionModeChange('toggle')}
+                >
+                  <Ionicons
+                    name="options"
+                    size={16}
+                    color={selectionMode === 'custom' ? '#FFFFFF' : currentColors.error}
+                  />
+                  <Text style={[
+                    styles.deleteSelectionModeText,
+                    selectionMode === 'custom' && styles.selectionModeTextActive
+                  ]}>Toggle</Text>
+                </TouchableOpacity>
+              </View>
+            </>
           )}
 
           {/* Content */}
@@ -341,6 +385,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: currentColors.text,
     marginBottom: 8,
+    textAlign: 'center',
   },
   warningText: {
     fontSize: 14,
@@ -348,24 +393,44 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   selectionControls: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingVertical: 12,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
     color: currentColors.text,
   },
-  selectAllButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+  selectionModeContainer: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 12,
+    gap: 6,
   },
-  selectAllText: {
+  deleteSelectionModeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: currentColors.error,
+    backgroundColor: 'transparent',
+    gap: 4,
+  },
+  deleteSelectionModeButtonActive: {
+    backgroundColor: currentColors.error,
+    borderColor: currentColors.error,
+  },
+  deleteSelectionModeText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: currentColors.error,
+  },
+  selectionModeTextActive: {
+    color: '#FFFFFF',
   },
   modalContent: {
     flex: 1,
@@ -407,78 +472,32 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   atomItem: {
-    backgroundColor: currentColors.background,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    marginBottom: 8,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   atomItemSelected: {
-    borderColor: currentColors.error,
-    backgroundColor: `${currentColors.error}08`,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E5E7EB',
+    borderWidth: 1,
   },
-  atomItemContent: {
-    padding: 16,
-  },
-  atomHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  atomTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: currentColors.text,
-    flex: 1,
+  checkboxContainer: {
     marginRight: 12,
   },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: currentColors.error,
-    backgroundColor: currentColors.error,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  atomContent: {
+  atomTitle: {
     fontSize: 14,
-    color: currentColors.muted,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  atomMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  tagsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    color: '#374151',
     flex: 1,
+    fontWeight: '400',
   },
-  tag: {
-    backgroundColor: `${currentColors.primary}15`,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 6,
-  },
-  tagText: {
-    fontSize: 12,
-    color: currentColors.primary,
+  atomTitleSelected: {
+    color: '#1F2937',
     fontWeight: '500',
-  },
-  moreTagsText: {
-    fontSize: 12,
-    color: currentColors.muted,
-    fontStyle: 'italic',
-  },
-  atomDate: {
-    fontSize: 12,
-    color: currentColors.muted,
   },
   summary: {
     backgroundColor: `${currentColors.error}08`,

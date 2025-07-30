@@ -1125,6 +1125,11 @@ namespace AtomManagementFunction.Services
             Console.WriteLine($"[DEBUG] GetTrashedAtomsByNoteIdAsync - Found {atoms.Count} total atoms for note {noteId}");
             Console.WriteLine($"[DEBUG] GetTrashedAtomsByNoteIdAsync - Found {trashAtoms.Count} trashed atoms for note {noteId}");
 
+            foreach (var atom in trashAtoms)
+            {
+                Console.WriteLine($"[DEBUG] GetTrashedAtomsByNoteIdAsync - Trashed atom: {atom.AtomId}, Title='{atom.Title}', IsDeleted={atom.IsDeleted}");
+            }
+
             return trashAtoms.Select(atom => new AtomResponse
             {
                 AtomId = atom.AtomId,
@@ -1240,13 +1245,16 @@ namespace AtomManagementFunction.Services
                 try
                 {
                     // Verify atom exists and belongs to user
+                    Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Looking up atom {atomId}");
                     var atom = await _atomRepository.GetByIdAsync(atomId);
                     if (atom == null)
                     {
                         result.Errors.Add($"Atom {atomId} not found");
-                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Atom {atomId} not found");
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Atom {atomId} not found in database");
                         continue;
                     }
+
+                    Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Found atom {atomId}: UserId={atom.UserId}, IsDeleted={atom.IsDeleted}, Title='{atom.Title}'");
 
                     if (atom.UserId != userId)
                     {

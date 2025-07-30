@@ -3,7 +3,6 @@ import {
   StyleSheet,
   View,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -50,25 +49,15 @@ export function TrashNoteCard({
   };
 
   const handleRestore = () => {
-    Alert.alert(
-      'Restore Note',
-      'Are you sure you want to restore this note?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Restore', onPress: onRestore }
-      ]
-    );
+    // Call the enhanced restore function directly
+    // The parent component will handle showing the enhanced modal
+    onRestore();
   };
 
   const handlePermanentDelete = () => {
-    Alert.alert(
-      'Permanent Delete',
-      'Are you sure you want to permanently delete this note? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete Forever', style: 'destructive', onPress: onPermanentDelete }
-      ]
-    );
+    // Call the enhanced permanent delete function directly
+    // The parent component will handle showing the enhanced modal
+    onPermanentDelete();
   };
 
   const formatDate = (dateString: string) => {

@@ -142,6 +142,11 @@ public class Function
                     response = await _getAllAtomsHandler.HandleAsync(request, context);
                 }
             }
+            else if (method == "GET" && path == "/atoms/trashed-by-note")
+            {
+                context.Logger.LogInformation($"Routing to GetTrashedAtomsByNoteHandler for path: {path}");
+                response = await _getTrashedAtomsByNoteHandler.HandleAsync(request);
+            }
             else if (method == "GET" && path.StartsWith("/atoms/") && path.EndsWith("/tags") && path.Split('/').Length == 4)
             {
                 // This is for getting tags for a specific atom: /atoms/{atomId}/tags
@@ -200,6 +205,11 @@ public class Function
             {
                 response = await _permanentlyDeleteAtomHandler.HandleAsync(request);
             }
+            else if (method == "DELETE" && path == "/atoms/batch-permanent-delete")
+            {
+                context.Logger.LogInformation($"Routing to BatchPermanentlyDeleteAtomsHandler for path: {path}");
+                response = await _batchPermanentlyDeleteAtomsHandler.HandleAsync(request);
+            }
             else if (method == "DELETE" && path.StartsWith("/atoms/") && path.Split('/').Length == 3)
             {
                 // This is for deleting a single atom by ID using path parameter: /atoms/{atomId}
@@ -238,16 +248,6 @@ public class Function
             else if (method == "POST" && path == "/atoms/batch-soft-delete")
             {
                 response = await _batchSoftDeleteAtomsHandler.HandleAsync(request);
-            }
-            else if (method == "GET" && path == "/atoms/trashed-by-note")
-            {
-                context.Logger.LogInformation($"Routing to GetTrashedAtomsByNoteHandler for path: {path}");
-                response = await _getTrashedAtomsByNoteHandler.HandleAsync(request);
-            }
-            else if (method == "DELETE" && path == "/atoms/batch-permanent-delete")
-            {
-                context.Logger.LogInformation($"Routing to BatchPermanentlyDeleteAtomsHandler for path: {path}");
-                response = await _batchPermanentlyDeleteAtomsHandler.HandleAsync(request);
             }
             else if (method == "POST" && path == "/atoms/batch-restore-from-trash")
             {

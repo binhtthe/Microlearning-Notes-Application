@@ -28,6 +28,7 @@ import { useTrashNotes } from '@/src/hooks/notes/useTrashNotes';
 
 // Context
 import { useAuth } from '@/src/context/AuthContext';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 // Services
 import { TrashNoteResponse } from '@/src/services/api/notesService';
@@ -36,6 +37,7 @@ import { currentColors } from '@/src/constants';
 
 export default function TrashScreen() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const toast = useToastContext();
   console.log('TrashScreen user:', user, 'isAuthenticated:', isAuthenticated, 'isLoading:', isLoading);
   const insets = useSafeAreaInsets();
   
@@ -173,9 +175,9 @@ export default function TrashScreen() {
               setIsSelectMode(false);
               
               if (successCount === selectedIds.length) {
-                Alert.alert('Success', `${successCount} atom(s) restored successfully`);
+                toast.success(`${successCount} atom${successCount === 1 ? '' : 's'} restored successfully`);
               } else {
-                Alert.alert('Partial Success', `${successCount} of ${selectedIds.length} atom(s) restored`);
+                toast.warning(`${successCount} of ${selectedIds.length} atom(s) restored`);
               }
             }
           }
@@ -204,9 +206,9 @@ export default function TrashScreen() {
               setIsSelectMode(false);
               
               if (successCount === selectedIds.length) {
-                Alert.alert('Success', `${successCount} note(s) restored successfully`);
+                toast.success(`${successCount} note${successCount === 1 ? '' : 's'} restored successfully`);
               } else {
-                Alert.alert('Partial Success', `${successCount} of ${selectedIds.length} note(s) restored`);
+                toast.warning(`${successCount} of ${selectedIds.length} note(s) restored`);
               }
             }
           }
@@ -240,9 +242,9 @@ export default function TrashScreen() {
               setIsSelectMode(false);
               
               if (successCount === selectedIds.length) {
-                Alert.alert('Success', `${successCount} atom(s) permanently deleted`);
+                toast.success(`${successCount} atom${successCount === 1 ? '' : 's'} permanently deleted`);
               } else {
-                Alert.alert('Partial Success', `${successCount} of ${selectedIds.length} atom(s) deleted`);
+                toast.warning(`${successCount} of ${selectedIds.length} atom(s) deleted`);
               }
             }
           }
@@ -272,9 +274,9 @@ export default function TrashScreen() {
               setIsSelectMode(false);
               
               if (successCount === selectedIds.length) {
-                Alert.alert('Success', `${successCount} note(s) permanently deleted`);
+                toast.success(`${successCount} note${successCount === 1 ? '' : 's'} permanently deleted`);
               } else {
-                Alert.alert('Partial Success', `${successCount} of ${selectedIds.length} note(s) deleted`);
+                toast.warning(`${successCount} of ${selectedIds.length} note(s) deleted`);
               }
             }
           }
@@ -299,12 +301,12 @@ export default function TrashScreen() {
     setShowEmptyTrashModal(false);
     
     if (success) {
-      Alert.alert('Success', `${activeTab === 'atoms' ? 'Atoms' : 'Notes'} trash emptied successfully`);
+      toast.success(`${activeTab === 'atoms' ? 'Atoms' : 'Notes'} trash emptied successfully`);
       setSelectedAtoms(new Set());
       setSelectedNotes(new Set());
       setIsSelectMode(false);
     } else {
-      Alert.alert('Error', 'Failed to empty trash');
+      toast.error('Failed to empty trash');
     }
   };
 
@@ -340,7 +342,7 @@ export default function TrashScreen() {
     // Find the note to get its title
     const note = trashNotes.find(n => n.noteId === noteId);
     if (!note) {
-      Alert.alert('Error', 'Note not found');
+      toast.error('Note not found');
       return;
     }
 
@@ -354,7 +356,7 @@ export default function TrashScreen() {
 
   const handleEnhancedRestoreConfirm = async (selectedAtomIds: string[]) => {
     if (!selectedNoteForEnhancedRestore || !userId) {
-      Alert.alert('Error', 'Missing required information');
+      toast.error('Missing required information');
       return;
     }
 
@@ -372,8 +374,7 @@ export default function TrashScreen() {
 
         if (!atomRestoreResult.success) {
           console.error('❌ [ENHANCED RESTORE] Failed to restore some atoms:', atomRestoreResult.errors);
-          Alert.alert(
-            'Partial Success',
+          toast.warning(
             `${atomRestoreResult.restoredCount} atoms restored successfully. ${atomRestoreResult.errors.length} errors occurred.`
           );
         } else {
@@ -387,18 +388,18 @@ export default function TrashScreen() {
 
       if (noteRestoreSuccess) {
         console.log('✅ [ENHANCED RESTORE] Note restored successfully');
-        Alert.alert(
-          'Success',
-          `Note and ${selectedAtomIds.length} atom(s) restored successfully`
-        );
+        const message = selectedAtomIds.length > 0
+          ? `"${selectedNoteForEnhancedRestore.title}" and ${selectedAtomIds.length} atom${selectedAtomIds.length === 1 ? '' : 's'} restored successfully`
+          : `"${selectedNoteForEnhancedRestore.title}" restored successfully`;
+        toast.success(message);
       } else {
         console.error('❌ [ENHANCED RESTORE] Failed to restore note');
-        Alert.alert('Error', 'Failed to restore note');
+        toast.error('Failed to restore note');
       }
 
     } catch (error) {
       console.error('💥 [ENHANCED RESTORE] Error during enhanced restoration:', error);
-      Alert.alert('Error', 'An error occurred during restoration');
+      toast.error('An error occurred during restoration');
     } finally {
       setIsEnhancedRestoring(false);
       setShowEnhancedRestoreModal(false);
@@ -415,7 +416,7 @@ export default function TrashScreen() {
     // Find the note to get its title
     const note = trashNotes.find(n => n.noteId === noteId);
     if (!note) {
-      Alert.alert('Error', 'Note not found');
+      toast.error('Note not found');
       return;
     }
 
@@ -429,7 +430,7 @@ export default function TrashScreen() {
 
   const handleEnhancedDeleteConfirm = async (selectedAtomIds: string[]) => {
     if (!selectedNoteForEnhancedDelete || !userId) {
-      Alert.alert('Error', 'Missing required information');
+      toast.error('Missing required information');
       return;
     }
 
@@ -443,12 +444,13 @@ export default function TrashScreen() {
       // First, permanently delete selected atoms if any
       if (selectedAtomIds.length > 0) {
         console.log('🗑️ [ENHANCED DELETE] Permanently deleting atoms...');
+        console.log('🗑️ [ENHANCED DELETE] Selected atom IDs for deletion:', selectedAtomIds);
+        console.log('🗑️ [ENHANCED DELETE] User ID:', userId);
         const atomDeleteResult = await atomService.batchPermanentlyDeleteAtoms(selectedAtomIds, userId);
 
         if (!atomDeleteResult.success) {
           console.error('❌ [ENHANCED DELETE] Failed to delete some atoms:', atomDeleteResult.errors);
-          Alert.alert(
-            'Partial Success',
+          toast.warning(
             `${atomDeleteResult.deletedCount} atoms deleted successfully. ${atomDeleteResult.errors.length} errors occurred.`
           );
         } else {
@@ -462,18 +464,18 @@ export default function TrashScreen() {
 
       if (noteDeleteSuccess) {
         console.log('✅ [ENHANCED DELETE] Note deleted successfully');
-        Alert.alert(
-          'Success',
-          `Note and ${selectedAtomIds.length} atom(s) permanently deleted`
-        );
+        const message = selectedAtomIds.length > 0
+          ? `"${selectedNoteForEnhancedDelete.title}" and ${selectedAtomIds.length} atom${selectedAtomIds.length === 1 ? '' : 's'} permanently deleted`
+          : `"${selectedNoteForEnhancedDelete.title}" permanently deleted`;
+        toast.success(message);
       } else {
         console.error('❌ [ENHANCED DELETE] Failed to delete note');
-        Alert.alert('Error', 'Failed to permanently delete note');
+        toast.error('Failed to permanently delete note');
       }
 
     } catch (error) {
       console.error('💥 [ENHANCED DELETE] Error during enhanced deletion:', error);
-      Alert.alert('Error', 'An error occurred during deletion');
+      toast.error('An error occurred during deletion');
     } finally {
       setIsEnhancedDeleting(false);
       setShowEnhancedDeleteModal(false);

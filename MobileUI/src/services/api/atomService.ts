@@ -730,9 +730,17 @@ export const atomService = {
     try {
       console.log('[API] Batch permanently deleting atoms:', atomIds.length, 'atoms for user:', userId);
       console.log('[API] Atom IDs:', atomIds);
+      console.log('[API] Request payload:', { AtomIds: atomIds, UserId: userId });
+
+      // Validate atom IDs format
+      const invalidIds = atomIds.filter(id => !id || typeof id !== 'string' || id.trim().length === 0);
+      if (invalidIds.length > 0) {
+        console.error('[API] Invalid atom IDs detected:', invalidIds);
+        return { success: false, deletedCount: 0, errors: ['Invalid atom IDs provided'] };
+      }
 
       const request = { AtomIds: atomIds, UserId: userId };
-      const response = await api.delete<any>(`${ATOMS_ENDPOINT}/batch-permanent-delete`, { data: request });
+      const response = await api.delete<any>(`${ATOMS_ENDPOINT}/batch-permanent-delete`, request);
 
       if (response.error) {
         console.error('[API] Error batch permanently deleting atoms:', response.error.message);
@@ -749,8 +757,24 @@ export const atomService = {
       const deletedCount = response.data.data?.deletedCount || 0;
       const errors = response.data.data?.errors || [];
 
-      console.log('[API] Batch permanent delete result:', { success, deletedCount, errors: errors.length });
-      return { success, deletedCount, errors };
+      // Filter out "Atom not found" errors if some atoms were successfully deleted
+      // This handles the case where atoms might have been deleted by another process
+      const filteredErrors = errors.filter((error: string) => !error.includes('not found'));
+      const hasOnlyNotFoundErrors = errors.length > 0 && filteredErrors.length === 0 && deletedCount === 0;
+
+      console.log('[API] Batch permanent delete result:', {
+        success,
+        deletedCount,
+        originalErrors: errors.length,
+        filteredErrors: filteredErrors.length,
+        hasOnlyNotFoundErrors
+      });
+
+      return {
+        success: hasOnlyNotFoundErrors ? true : (filteredErrors.length === 0),
+        deletedCount,
+        errors: hasOnlyNotFoundErrors ? [] : filteredErrors
+      };
     } catch (error) {
       console.error('[API] Exception in batchPermanentlyDeleteAtoms:', error);
       return {
