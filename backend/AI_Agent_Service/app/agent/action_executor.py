@@ -116,12 +116,39 @@ class ActionExecutor:
             
             if response.status_code in [200, 201]:
                 # ✅ FIXED: Proper indentation and null checks
-                note_id = str(uuid.uuid4())  # Default fallback
+                # note_id = str(uuid.uuid4())  # Default fallback
+                
                 try:
-                    if response.content:  # ✅ Fixed indentation
-                        response_data = response.json()  # ✅ Fixed indentation
-                        if response_data and isinstance(response_data, dict):
-                            note_id = response_data.get("noteId", note_id)
+                    if not response.content:
+                        return {
+                            "note_creation_result": "❌ **API Error:** Empty response from server",
+                            "action_completed": False
+                        }
+                    response_data = response.json()
+                    print(f"📄 Full API Response: {response_data}")
+                    
+                    if not response_data or not isinstance(response_data, dict):
+                        return {
+                            "note_creation_result": "❌ **API Error:** Invalid response format",
+                            "action_completed": False
+                        }
+                    note_id = None
+                    if response_data.get("success") and response_data.get("data"):
+                        data = response_data["data"]
+                        if data.get("notes") and len(data["notes"]) > 0:
+                            note_id = data["notes"][0].get("noteId")
+                    if not note_id:
+                        return {
+                            "note_creation_result": "❌ **API Error:** Note ID not found in response",
+                            "action_completed": False,
+                            "debug_response": response_data
+                        }
+                    print(f"✅ Note created successfully with ID: {note_id}")
+                    
+                    # if response.content:  # ✅ Fixed indentation
+                    #     response_data = response.json()  # ✅ Fixed indentation
+                    #     if response_data and isinstance(response_data, dict):
+                    #         note_id = response_data.get("noteId", note_id)
                 except Exception as json_error:
                     print(f"⚠️ JSON parse error: {json_error}")
                     # Continue with default note_id
