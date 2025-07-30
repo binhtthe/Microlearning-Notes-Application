@@ -256,8 +256,15 @@ class ActionExecutor:
                     
                     if note_response.status_code == 200:
                         note_data = note_response.json()
-                        content = note_data.get("content", "")
-                        print(f"✅ Fetched note content from DB: {len(content)} characters")
+                        print("📄 Note API response:", note_data)
+                        if isinstance(note_data, dict):
+                            content = note_data.get("data", {}).get("content", "")
+                            print(f"✅ Fetched note content from DB: {len(content)} characters")
+                        else:
+                            content = ""
+                            print("⚠️ Invalid note data format")
+                        
+                        
                     else:
                         print(f"⚠️ Failed to fetch note (HTTP {note_response.status_code}), using fallback content")
                         content = data.get("content", "")
@@ -272,11 +279,11 @@ class ActionExecutor:
             print(f"🧩 Extracting atoms for user: {user_id}")
             print(f"🧩 Final content length: {len(content)} characters")
             
-            # if len(content) < 50:
-            #     return {
-            #         "atoms_extraction_result": "❌ **Content too short** for meaningful atom extraction\n\nMinimum 50 characters required to extract knowledge atoms.",
-            #         "action_completed": False
-            #     }
+            if len(content) < 50:
+                return {
+                    "atoms_extraction_result": "❌ **Content too short** for meaningful atom extraction\n\nMinimum 50 characters required to extract knowledge atoms.",
+                    "action_completed": False
+                }
             
             # Limit content length to prevent timeout
             original_length = len(content)
