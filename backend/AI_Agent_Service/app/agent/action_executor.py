@@ -119,24 +119,14 @@ class ActionExecutor:
                 # note_id = str(uuid.uuid4())  # Default fallback
                 
                 try:
-                    if not response.content:
-                        return {
-                            "note_creation_result": "❌ **API Error:** Empty response from server",
-                            "action_completed": False
-                        }
                     response_data = response.json()
-                    print(f"📄 Full API Response: {response_data}")
+
                     
-                    if not response_data or not isinstance(response_data, dict):
-                        return {
-                            "note_creation_result": "❌ **API Error:** Invalid response format",
-                            "action_completed": False
-                        }
                     note_id = None
                     if response_data.get("success") and response_data.get("data"):
-                        data = response_data["data"]
-                        if data.get("notes") and len(data["notes"]) > 0:
-                            note_id = data.get("noteId")
+                        data_section = response_data["data"]
+                        note_id = data_section.get("noteId")
+                        print(f"✅ Successfully extracted noteId: {note_id}")
                     if not note_id:
                         return {
                             "note_creation_result": "❌ **API Error:** Note ID not found in response",
