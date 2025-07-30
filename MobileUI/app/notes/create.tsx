@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -16,6 +15,7 @@ import {
   FormattingBottomToolbar,
   MoreActionsModal,
 } from '@/src/components/notes';
+import { ConfirmationModal } from '@/src/components/shared/ConfirmationModal';
 
 // Hooks
 import { useThemeColor } from '@/src/hooks';
@@ -25,6 +25,7 @@ import {
   useAtomExtraction,
   useFormattingActions,
 } from '@/src/hooks/notes';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 
 export default function CreateNoteScreen() {
@@ -46,6 +47,12 @@ export default function CreateNoteScreen() {
     duplicateNote,
     markContentSaved,
   } = noteContent;
+
+  // Toast context for success messages
+  const { success } = useToastContext();
+
+  // State for confirmation modal
+  const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
 
 
 
@@ -116,28 +123,37 @@ export default function CreateNoteScreen() {
   // Handle more actions
   const handleDuplicateNote = () => {
     duplicateNote();
-    Alert.alert('Note Duplicated', 'A copy has been created.');
+    success('Note duplicated successfully! A copy has been created.');
   };
 
   const handleClearAll = () => {
     clearAllContent();
     atomExtraction.clearAllAtoms();
-    Alert.alert('Content Cleared', 'All content has been cleared.');
+    success('Content cleared successfully! All content has been removed.');
   };
   // Handle back navigation
   const handleBack = () => {
     if (title.trim() || content.trim()) {
-      Alert.alert(
-        'Discard Changes',
-        'Are you sure you want to discard your changes?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-        ]
-      );
+      setShowDiscardConfirmation(true);
     } else {
       router.back();
     }
+  };
+
+  // Handle discard confirmation
+  const handleDiscardConfirm = () => {
+    setShowDiscardConfirmation(false);
+    router.back();
+  };
+
+  const handleDiscardCancel = () => {
+    setShowDiscardConfirmation(false);
+  };
+
+  // Handle mindmap generation (placeholder for future implementation)
+  const handleGenerateMindmap = () => {
+    // TODO: Implement mindmap generation logic
+    console.log('Generate mindmap clicked');
   };
 
 
@@ -159,6 +175,7 @@ export default function CreateNoteScreen() {
         saveStatus={saveStatus}
         onExtractAtoms={handleExtractAtoms}
         onViewAtoms={handleViewAtoms}
+        onGenerateMindmap={handleGenerateMindmap}
         onShowMoreMenu={() => setShowMoreMenu(true)}
         onBack={handleBack}
       />
@@ -203,6 +220,18 @@ export default function CreateNoteScreen() {
         onClose={() => setShowMoreMenu(false)}
         onDuplicateNote={handleDuplicateNote}
         onClearAll={handleClearAll}
+      />
+
+      {/* Discard Changes Confirmation Modal */}
+      <ConfirmationModal
+        visible={showDiscardConfirmation}
+        title="Discard Changes"
+        message="Are you sure you want to discard your changes? This action cannot be undone."
+        confirmText="DISCARD"
+        cancelText="CANCEL"
+        confirmColor="#ef4444"
+        onConfirm={handleDiscardConfirm}
+        onCancel={handleDiscardCancel}
       />
 
     </KeyboardAvoidingView>

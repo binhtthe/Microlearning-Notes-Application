@@ -7,12 +7,12 @@ import {
   ScrollView,
   Modal,
   SafeAreaView,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 import { UIAtom } from '@/src/services/api/atomService';
 import { EnhancedAtomCard } from './EnhancedAtomCard';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 interface AtomExtractionModalProps {
   visible: boolean;
@@ -44,6 +44,9 @@ export function AtomExtractionModal({
   const [activeTab, setActiveTab] = useState('atoms');
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
 
+  // Toast functions
+  const { error: showError } = useToastContext();
+
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'card');
@@ -63,7 +66,7 @@ export function AtomExtractionModal({
 
   const handleSaveAll = () => {
     if (extractedAtoms.length === 0) {
-      Alert.alert('No Atoms', 'There are no atoms to save.');
+      showError('There are no atoms to save.');
       return;
     }
     onSaveAllAtoms();

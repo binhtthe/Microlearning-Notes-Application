@@ -212,10 +212,10 @@ export async function apiRequest<T>(
     clearTimeout(timeoutId);
     
     // Parse response
-    let data = null;
+    let data: any = null;
     const responseText = await response.text();
     console.log('📄 Raw response text:', responseText.substring(0, 500) + (responseText.length > 500 ? '...' : ''));
-    
+
     try {
       data = responseText ? JSON.parse(responseText) : null;
       console.log('✅ Parsed JSON data:', data);

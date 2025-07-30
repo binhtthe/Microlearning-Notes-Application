@@ -23,6 +23,7 @@ interface CreateNoteHeaderProps {
   hasLoadedExistingAtoms?: boolean;
   onExtractAtoms: () => void;
   onViewAtoms: () => void;
+  onGenerateMindmap?: () => void;
   onShowMoreMenu: () => void;
   onBack?: () => void;
 }
@@ -37,6 +38,7 @@ export function CreateNoteHeader({
   hasLoadedExistingAtoms = false,
   onExtractAtoms,
   onViewAtoms,
+  onGenerateMindmap,
   onShowMoreMenu,
   onBack,
 }: CreateNoteHeaderProps) {
@@ -107,11 +109,29 @@ export function CreateNoteHeader({
               <ActivityIndicator size="small" color={tintColor} />
             ) : (
               <Ionicons
-                name="sparkles"
+                name="book-outline"
                 size={20}
                 color={!hasContent ? tabIconDefaultColor : tintColor}
               />
             )}
+          </TouchableOpacity>
+        )}
+
+        {/* Generate Mindmap Button */}
+        {onGenerateMindmap && (
+          <TouchableOpacity
+            style={[
+              styles.mindmapButton,
+              !hasContent && styles.mindmapButtonDisabled
+            ]}
+            onPress={onGenerateMindmap}
+            disabled={!hasContent}
+          >
+            <Ionicons
+              name="git-network-outline"
+              size={20}
+              color={!hasContent ? tabIconDefaultColor : '#007AFF'}
+            />
           </TouchableOpacity>
         )}
 
@@ -137,6 +157,7 @@ export function EditNoteHeader({
   hasLoadedExistingAtoms = false,
   onExtractAtoms,
   onViewAtoms,
+  onGenerateMindmap,
   onShowMoreMenu,
   onBack,
 }: CreateNoteHeaderProps) {
@@ -237,11 +258,29 @@ export function EditNoteHeader({
               <ActivityIndicator size="small" color={tintColor} />
             ) : (
               <Ionicons
-                name="sparkles"
+                name="book-outline"
                 size={20}
                 color={!hasContent ? tabIconDefaultColor : tintColor}
               />
             )}
+          </TouchableOpacity>
+        )}
+
+        {/* Generate Mindmap Button */}
+        {onGenerateMindmap && (
+          <TouchableOpacity
+            style={[
+              styles.mindmapButton,
+              !hasContent && styles.mindmapButtonDisabled
+            ]}
+            onPress={onGenerateMindmap}
+            disabled={!hasContent}
+          >
+            <Ionicons
+              name="git-network-outline"
+              size={20}
+              color={!hasContent ? tabIconDefaultColor : '#007AFF'}
+            />
           </TouchableOpacity>
         )}
 
@@ -323,6 +362,12 @@ const styles = StyleSheet.create({
   viewAtomsText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  mindmapButton: {
+    padding: 4,
+  },
+  mindmapButtonDisabled: {
+    opacity: 0.3,
   },
   moreButton: {
     padding: 4,

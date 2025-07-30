@@ -3,10 +3,7 @@ import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5, Feather } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
-import { Dimensions } from 'react-native';
-
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { DraggableFAB } from '@/src/components/shared/ui';
 import { ChatModal } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
@@ -2342,15 +2339,14 @@ export default function NotesScreen() {
       )}
 
 
-      {/* Draggable Floating Action Button */}
-      <DraggableFAB
-        onPress={() => router.push('/notes/create')}
-        iconComponent={<Feather name="plus" size={32} color="white" />}
-        size={48}
-        backgroundColor={currentColors.primary}
-        iconColor={"white"}
-        initialPosition={{ x: Dimensions.get('window').width - 48 - 20, y: Dimensions.get('window').height - 240 }}
-      />
+      {/* Fixed Floating Action Button */}
+      <TouchableOpacity
+        style={[styles.fixedFAB, { backgroundColor: currentColors.primary }]}
+        onPress={handleFabPress}
+        activeOpacity={0.8}
+      >
+        <Feather name="plus" size={28} color="white" />
+      </TouchableOpacity>
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -2384,9 +2380,10 @@ export default function NotesScreen() {
           onPress={() => setAddOptionsModalVisible(false)}
         >
           <View style={styles.addModalContainer}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.addOption}
               onPress={() => handleOptionSelect('note')}
+              activeOpacity={0.7}
             >
               <Ionicons name="document-text-outline" size={28} color={currentColors.primary} />
               <View style={styles.addOptionContent}>
@@ -2398,9 +2395,10 @@ export default function NotesScreen() {
             
             <View style={[styles.addOptionSeparator, { backgroundColor: currentColors.border }]} />
             
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.addOption}
               onPress={() => handleOptionSelect('atom')}
+              activeOpacity={0.7}
             >
               <Ionicons name="book-outline" size={28} color={currentColors.secondary} />
               <View style={styles.addOptionContent}>
@@ -2752,6 +2750,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     gap: 16,
+    minHeight: 60, // Ensure minimum touch target size
   },
   addOptionContent: {
     flex: 1,
@@ -2768,6 +2767,25 @@ const styles = StyleSheet.create({
   addOptionSeparator: {
     height: 1,
     marginHorizontal: 16,
+  },
+  fixedFAB: {
+    position: 'absolute',
+    bottom: 100, // Same as AI button
+    right: 20,   // Same as AI button
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8, // Android shadow
+    shadowColor: '#000', // iOS shadow
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4.65,
+    zIndex: 1000,
   },
   modalOverlay: {
     flex: 1,

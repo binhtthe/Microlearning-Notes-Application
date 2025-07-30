@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
 import { notesService } from '@/src/services/api/notesService';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 interface UseAtomExtractionProps {
   content: string;
@@ -27,6 +27,9 @@ export function useAtomExtraction({
 
   // Get user information from auth context
   const { user } = useAuth();
+
+  // Get toast functions
+  const { success, error: showError, info } = useToastContext();
 
   // Add safety mechanisms to prevent React errors
   const isMountedRef = useRef(true);
@@ -64,9 +67,9 @@ export function useAtomExtraction({
           setIsAllSaved(true);
           setHasLoadedExistingAtoms(true);
           setHasExtractedCurrentContent(true);
-        } else if (response.data?.data?.atoms) {
-          // Handle different API response format: {data: {atoms: [...]}}
-          const uiAtoms = atomService.transformAtomsForUI(response.data.data.atoms);
+        } else if (response.data?.data && Array.isArray(response.data.data)) {
+          // Handle different API response format: {data: [...]}
+          const uiAtoms = atomService.transformAtomsForUI(response.data.data);
           setExtractedAtoms(uiAtoms);
           setIsAllSaved(true);
           setHasLoadedExistingAtoms(true);
@@ -125,9 +128,9 @@ export function useAtomExtraction({
         setHasLoadedExistingAtoms(false); // Clear existing atoms flag since we have new atoms
 
         if (uiAtoms.length > 0) {
-          Alert.alert('Atoms Extracted Successfully!', `${uiAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
+          success(`${uiAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
         } else {
-          Alert.alert('No Atoms Found', 'No atoms were extracted from this content.');
+          info('No atoms were extracted from this content.');
         }
       } else {
         // Fallback to mock extraction if API fails
@@ -137,13 +140,13 @@ export function useAtomExtraction({
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
         setHasLoadedExistingAtoms(false); // Clear existing atoms flag
-        Alert.alert('Atoms Extracted Successfully!', `${fallbackAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
+        success(`${fallbackAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
       }
       
     } catch (error) {
       console.error('Error extracting atoms:', error);
       if (isMountedRef.current) {
-        Alert.alert('Extraction Failed', 'Unable to extract atoms. Please try again.');
+        showError('Unable to extract atoms. Please try again.');
       }
     } finally {
       if (isMountedRef.current) {
@@ -156,7 +159,7 @@ export function useAtomExtraction({
   // Handle save all atoms
   const handleSaveAllAtoms = async () => {
     if (extractedAtoms.length === 0) {
-      Alert.alert('No Atoms Available', 'There are no atoms to save. Please extract atoms first.');
+      showError('There are no atoms to save. Please extract atoms first.');
       return;
     }
     
@@ -168,28 +171,19 @@ export function useAtomExtraction({
       
       console.log(`Attempting to save ${extractedAtoms.length} atoms for user ${userId}`);
       
-      const success = await atomService.saveExtractedAtoms(extractedAtoms, userId, savedNoteId);
-      
-      if (success) {
+      const saveSuccess = await atomService.saveExtractedAtoms(extractedAtoms, userId, savedNoteId);
+
+      if (saveSuccess) {
         console.log(`Successfully saved ${extractedAtoms.length} atoms`);
         setIsAllSaved(true);
-        
-        Alert.alert(
-          'Knowledge Base Updated!',
-          `Successfully saved ${extractedAtoms.length} atoms to your personal library. They're now ready for spaced repetition learning.`
-        );
+
+        success(`Successfully saved ${extractedAtoms.length} atoms to your personal library. They're now ready for spaced repetition learning.`);
       } else {
-        Alert.alert(
-          'Save Failed',
-          'Unable to save atoms to your knowledge base. Please check your connection and try again.'
-        );
+        showError('Unable to save atoms to your knowledge base. Please check your connection and try again.');
       }
     } catch (error) {
       console.error('Error saving atoms:', error);
-      Alert.alert(
-        'Unexpected Error',
-        'An error occurred while saving your atoms. Please try again or contact support.'
-      );
+      showError('An error occurred while saving your atoms. Please try again or contact support.');
     } finally {
       setIsSaving(false);
     }
@@ -200,9 +194,9 @@ export function useAtomExtraction({
     console.log('Edit atom:', atomId, updatedAtom);
     
     // Update the atom in the local state immediately for better UX
-    setExtractedAtoms(atoms => 
-      atoms.map(atom => 
-        atom.id === atomId 
+    setExtractedAtoms(atoms =>
+      atoms.map(atom =>
+        atom.atomId === atomId
           ? { ...atom, ...updatedAtom }
           : atom
       )
@@ -210,7 +204,14 @@ export function useAtomExtraction({
     
     // Call API to update atom in backend
     try {
-      const success = await atomService.updateAtom(atomId, updatedAtom);
+      // Find the current atom to get the required scores
+      const currentAtom = extractedAtoms.find(atom => atom.atomId === atomId);
+      const updateRequest = {
+        ...updatedAtom,
+        importanceScore: currentAtom?.importanceScore || 5,
+        difficultyScore: currentAtom?.difficultyScore || 5,
+      };
+      const success = await atomService.updateAtom(atomId, updateRequest);
       if (!success) {
         console.error('Failed to update atom on server');
         // Optionally revert the local change or show error message
@@ -222,7 +223,7 @@ export function useAtomExtraction({
   };
 
   const handleDeleteAtom = (atomId: string) => {
-    setExtractedAtoms(atoms => atoms.filter(atom => atom.id !== atomId));
+    setExtractedAtoms(atoms => atoms.filter(atom => atom.atomId !== atomId));
   };
 
   const handleToggleAtomEdit = (atomId: string) => {

@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Components
 import { CompactAtomCard } from '@/src/components/notes/CompactAtomCard';
 import { EnhancedAtomCard } from '@/src/components/notes/EnhancedAtomCard';
+import { ConfirmationModal } from '@/src/components/shared/ConfirmationModal';
 import { useThemeColor } from '@/src/hooks';
 
 // Services
@@ -27,11 +28,13 @@ import { notesService } from '@/src/services/api/notesService';
 
 // Hooks
 import { useAuth } from '@/src/context/AuthContext';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 export default function AtomsManagerScreen() {
   // Get atoms data from route params (passed from create note screen)
   const params = useLocalSearchParams();
   const { user } = useAuth();
+  const { success, error: showError } = useToastContext();
   const insets = useSafeAreaInsets();
   const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [editingAtomId, setEditingAtomId] = useState<string | null>(null);
@@ -39,6 +42,7 @@ export default function AtomsManagerScreen() {
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [isLoadingExistingAtoms, setIsLoadingExistingAtoms] = useState(false);
   const [showManualCreator, setShowManualCreator] = useState(false);
+  const [showUnsavedChangesModal, setShowUnsavedChangesModal] = useState(false);
   const [manualAtomForm, setManualAtomForm] = useState({
     title: '',
     content: '',
@@ -104,26 +108,26 @@ export default function AtomsManagerScreen() {
 
   const handleBack = () => {
     if (editingAtomId) {
-      Alert.alert(
-        'Unsaved Changes',
-        'You have unsaved changes. Do you want to discard them?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: () => {
-            setEditingAtomId(null);
-            router.back();
-          }}
-        ]
-      );
+      setShowUnsavedChangesModal(true);
     } else {
       router.back();
     }
   };
 
+  const handleDiscardChanges = () => {
+    setEditingAtomId(null);
+    setShowUnsavedChangesModal(false);
+    router.back();
+  };
+
+  const handleCancelDiscard = () => {
+    setShowUnsavedChangesModal(false);
+  };
+
   const handleEditAtom = (atomId: string, updatedAtom: { title: string; content: string; tags: string[]; importanceScore?: number; difficultyScore?: number }) => {
-    setExtractedAtoms(prev => 
-      prev.map(atom => 
-        atom.id === atomId 
+    setExtractedAtoms(prev =>
+      prev.map(atom =>
+        atom.atomId === atomId
           ? { ...atom, ...updatedAtom }
           : atom
       )
@@ -132,7 +136,7 @@ export default function AtomsManagerScreen() {
   };
 
   const handleDeleteAtom = (atomId: string) => {
-    setExtractedAtoms(prev => prev.filter(atom => atom.id !== atomId));
+    setExtractedAtoms(prev => prev.filter(atom => atom.atomId !== atomId));
     if (editingAtomId === atomId) {
       setEditingAtomId(null);
     }
@@ -140,12 +144,12 @@ export default function AtomsManagerScreen() {
 
   const handleAddManualAtom = () => {
     if (!manualAtomForm.title.trim() || !manualAtomForm.content.trim()) {
-      Alert.alert('Error', 'Please enter both title and content for the atom.');
+      showError('Please enter both title and content for the atom.');
       return;
     }
 
     const newAtom: UIAtom = {
-      id: `manual-atom-${Date.now()}`,
+      atomId: `manual-atom-${Date.now()}`,
       title: manualAtomForm.title.trim(),
       content: manualAtomForm.content.trim(),
       tags: manualAtomForm.tags,
@@ -153,6 +157,8 @@ export default function AtomsManagerScreen() {
       importanceScore: manualAtomForm.importanceScore,
       difficultyScore: manualAtomForm.difficultyScore,
       isArchived: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     setExtractedAtoms(prev => [...prev, newAtom]);
@@ -197,12 +203,12 @@ export default function AtomsManagerScreen() {
 
   const handleSaveAllAtoms = async () => {
     if (extractedAtoms.length === 0) {
-      Alert.alert('No Atoms', 'There are no atoms to save.');
+      showError('There are no atoms to save.');
       return;
     }
 
     if (!user?.userid) {
-      Alert.alert('Error', 'User authentication required to save atoms.');
+      showError('User authentication required to save atoms.');
       return;
     }
 
@@ -214,41 +220,22 @@ export default function AtomsManagerScreen() {
         noteId: params.noteId
       });
 
-      const success = await atomService.saveExtractedAtoms(
+      const saveResult = await atomService.saveExtractedAtoms(
         extractedAtoms,
         user.userid,
         typeof params.noteId === 'string' ? params.noteId : undefined
       );
 
-      if (success) {
+      if (saveResult) {
         setIsAllSaved(true);
-        Alert.alert(
-          'Success!',
-          `${extractedAtoms.length} atoms have been saved successfully.`,
-          [
-            { text: 'OK', onPress: () => router.back() }
-          ]
-        );
+        success(`${extractedAtoms.length} atoms have been saved successfully.`);
+        setTimeout(() => router.back(), 1500);
       } else {
-        Alert.alert(
-          'Save Failed',
-          'Some atoms could not be saved. Please try again.',
-          [
-            { text: 'Retry', onPress: handleSaveAllAtoms },
-            { text: 'Cancel', style: 'cancel' }
-          ]
-        );
+        showError('Some atoms could not be saved. Please try again.');
       }
     } catch (error) {
       console.error('Error saving atoms:', error);
-      Alert.alert(
-        'Error',
-        'Failed to save atoms. Please check your connection and try again.',
-        [
-          { text: 'Retry', onPress: handleSaveAllAtoms },
-          { text: 'Cancel', style: 'cancel' }
-        ]
-      );
+      showError('Failed to save atoms. Please check your connection and try again.');
     } finally {
       setIsSaving(false);
     }
@@ -338,6 +325,31 @@ export default function AtomsManagerScreen() {
           </View>
         )}
         
+        {/* Atoms List */}
+        {!isLoadingExistingAtoms && extractedAtoms.length > 0 && (
+          <View style={styles.atomsSection}>
+            {/* Section Header */}
+            <View style={styles.sectionHeader}>
+              <Ionicons name="book-outline" size={20} color={tintColor} />
+              <Text style={[styles.sectionTitle, { color: textColor }]}>All Atoms ({extractedAtoms.length})</Text>
+            </View>
+
+            {/* Atoms */}
+            {extractedAtoms.map((atom) => (
+              <EnhancedAtomCard
+                key={atom.atomId}
+                atom={atom}
+                onEdit={handleEditAtom}
+                onDelete={handleDeleteAtom}
+                onCreateLink={(atomId) => console.log('Create link for atom:', atomId)}
+                onAddToCollection={(atomId) => console.log('Add to collection:', atomId)}
+                isEditing={editingAtomId === atom.atomId}
+                onToggleEdit={() => handleToggleAtomEdit(atom.atomId)}
+              />
+            ))}
+          </View>
+        )}
+
         {/* Manual Atom Creator */}
         {!isLoadingExistingAtoms && (
           <>
@@ -383,7 +395,7 @@ export default function AtomsManagerScreen() {
                 {manualAtomForm.tags.map((tag, index) => (
                   <View key={index} style={styles.editableTag}>
                     <View style={styles.tagContent}>
-                      <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                      <Ionicons name="pricetag-outline" size={10} color="#6b7280" style={styles.tagIcon} />
                       <Text style={styles.tagText}>{tag}</Text>
                     </View>
                     <TouchableOpacity
@@ -393,7 +405,8 @@ export default function AtomsManagerScreen() {
                       <Ionicons name="close" size={8} color="#ef4444" />
                     </TouchableOpacity>
                   </View>
-                ))}\n              
+                ))}
+
                 {/* Add New Tag Interface */}
                 <View style={styles.addTagContainer}>
                   <TextInput
@@ -429,7 +442,6 @@ export default function AtomsManagerScreen() {
               {/* Header */}
               <View style={styles.assessmentHeader}>
                 <Text style={[styles.assessmentTitle, { color: textColor }]}>Assessment Scores</Text>
-                <Text style={[styles.assessmentSubtitle, { color: tabIconDefaultColor }]}>AI-generated • Editable</Text>
               </View>
               
               {/* Importance Section */}
@@ -495,31 +507,7 @@ export default function AtomsManagerScreen() {
             </View>
           </View>
         )}
-        
-        {/* Atoms List */}
-        {extractedAtoms.length > 0 && (
-          <View style={styles.atomsSection}>
-            {/* Section Header */}
-            <View style={styles.sectionHeader}>
-              <Ionicons name="book-outline" size={20} color={tintColor} />
-              <Text style={[styles.sectionTitle, { color: textColor }]}>All Atoms ({extractedAtoms.length})</Text>
-            </View>
-            
-            {/* Atoms */}
-            {extractedAtoms.map((atom) => (
-              <EnhancedAtomCard
-                key={atom.id}
-                atom={atom}
-                onEdit={handleEditAtom}
-                onDelete={handleDeleteAtom}
-                onCreateLink={(atomId) => console.log('Create link for atom:', atomId)}
-                onAddToCollection={(atomId) => console.log('Add to collection:', atomId)}
-                isEditing={editingAtomId === atom.id}
-                onToggleEdit={() => handleToggleAtomEdit(atom.id)}
-              />
-            ))}
-          </View>
-        )}
+
         
         {/* Empty State */}
         {extractedAtoms.length === 0 && !showManualCreator && (
@@ -536,6 +524,18 @@ export default function AtomsManagerScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Unsaved Changes Confirmation Modal */}
+      <ConfirmationModal
+        visible={showUnsavedChangesModal}
+        title="Unsaved Changes"
+        message="You have unsaved changes. Do you want to discard them?"
+        confirmText="Discard"
+        cancelText="Cancel"
+        confirmColor="#ef4444"
+        onConfirm={handleDiscardChanges}
+        onCancel={handleCancelDiscard}
+      />
     </SafeAreaView>
   );
 }
@@ -673,7 +673,7 @@ const styles = StyleSheet.create({
   editableTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dbeafe',
+    backgroundColor: '#f3f4f6',
     paddingLeft: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -687,7 +687,7 @@ const styles = StyleSheet.create({
   },
   tagText: {
     fontSize: 12,
-    color: '#1e40af',
+    color: '#6b7280',
     fontWeight: '500',
   },
   removeTagButton: {
@@ -764,7 +764,6 @@ const styles = StyleSheet.create({
   scoreValue: {
     fontSize: 14,
     fontWeight: '600',
-    fontFamily: 'monospace',
   },
   slider: {
     width: '100%',

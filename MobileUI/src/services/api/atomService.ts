@@ -195,8 +195,8 @@ export const atomService = {
    * Save extracted atoms to the knowledge base
    */
   saveExtractedAtoms: async (
-    atoms: UIAtom[], 
-    userId: string, 
+    atoms: UIAtom[],
+    userId: string,
     noteId?: string
   ): Promise<boolean> => {
     try {
@@ -205,7 +205,7 @@ export const atomService = {
         userId,
         noteId
       });
-      
+
       const saveRequest: SaveExtractedAtomsRequest = {
         userId,
         noteId,
@@ -220,9 +220,9 @@ export const atomService = {
           tags: atom.tags
         }))
       };
-      
+
       const response = await api.post<SaveExtractedAtomsResponse>(`${ATOMS_ENDPOINT}/save-extracted`, saveRequest);
-      
+
       if (response.error) {
         console.error('[API] Error saving atoms:', response.error.message);
         console.error('[API] Status code:', response.status);
@@ -234,13 +234,123 @@ export const atomService = {
         console.error('[API] API returned unsuccessful response:', response.data.message);
         return false;
       }
-      
+
       console.log('[API] Atoms saved successfully:', response.data.totalSaved);
       return true;
     } catch (error) {
       console.error('[API] Exception in saveExtractedAtoms:', error);
       return false;
     }
+  },
+
+  /**
+   * Calculate optimal chunk size based on content length (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkSize(contentLength: number): number {
+    return contentLength < 2000 ? 400 :   // Short note
+           contentLength < 5000 ? 600 :   // Medium note
+           contentLength < 10000 ? 800 :  // Long note
+           1000;                          // Very long note
+  },
+
+  /**
+   * Calculate optimal chunk overlap based on chunk size (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkOverlap(chunkSize: number): number {
+    return Math.max(50, Math.floor(chunkSize / 8)); // 12.5% overlap, minimum 50
+  },
+
+  /**
+   * Get extraction parameters that would be used for given content
+   * This is for display/debugging purposes only
+   */
+  getExtractionParameters(content: string): { chunkSize: number; chunkOverlap: number } {
+    const chunkSize = this.calculateOptimalChunkSize(content.length);
+    const chunkOverlap = this.calculateOptimalChunkOverlap(chunkSize);
+    return { chunkSize, chunkOverlap };
+  },
+
+  /**
+   * Generate fallback atoms from text content (for when API fails)
+   */
+  generateFallbackAtoms(textContent: string): UIAtom[] {
+    const paragraphs = textContent
+      .split('\n\n')
+      .filter((p: string) => p.trim().length > 0);
+
+    return paragraphs.map((content: string, index: number) => ({
+      atomId: `atom-${Date.now()}-${index}`,
+      title: this.generateTitleFromContent(content),
+      content,
+      tags: this.generateTagsFromContent(content),
+      type: 'concept', // Default type for fallback atoms
+      importanceScore: Math.floor(Math.random() * 3) + 3, // 3-5
+      difficultyScore: Math.floor(Math.random() * 3) + 2, // 2-4
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+  },
+
+  /**
+   * Generate title from content
+   */
+  generateTitleFromContent(content: string): string {
+    // Try to extract the first meaningful phrase or sentence
+    const firstSentence = content.split(/[.!?]\s+/)[0].trim();
+
+    if (firstSentence.length > 60) {
+      // If first sentence is too long, try to find a shorter meaningful phrase
+      const words = firstSentence.split(' ');
+      let title = '';
+      for (const word of words) {
+        if ((title + ' ' + word).length > 50) break;
+        title += (title ? ' ' : '') + word;
+      }
+      return title + '...';
+    }
+
+    return firstSentence || content.substring(0, 50) + '...';
+  },
+
+  /**
+   * Generate tags based on content keywords
+   */
+  generateTagsFromContent(content: string): string[] {
+    const tags: string[] = [];
+
+    // Simple keyword extraction
+    const keywords = [
+      { word: 'machine learning', tag: 'machine-learning' },
+      { word: 'neural network', tag: 'neural-networks' },
+      { word: 'deep learning', tag: 'deep-learning' },
+      { word: 'supervised learning', tag: 'supervised-learning' },
+      { word: 'unsupervised learning', tag: 'unsupervised-learning' },
+      { word: 'reinforcement learning', tag: 'reinforcement-learning' },
+      { word: 'AI', tag: 'AI' },
+      { word: 'algorithm', tag: 'algorithm' },
+      { word: 'data', tag: 'data' },
+      { word: 'model', tag: 'model' },
+      { word: 'training', tag: 'training' },
+      { word: 'example', tag: 'example' },
+      { word: 'concept', tag: 'concept' },
+      { word: 'definition', tag: 'definition' },
+    ];
+
+    const contentLower = content.toLowerCase();
+    keywords.forEach(({ word, tag }) => {
+      if (contentLower.includes(word.toLowerCase()) && !tags.includes(tag)) {
+        tags.push(tag);
+      }
+    });
+
+    // Add a default tag if none found
+    if (tags.length === 0) {
+      tags.push('general');
+    }
+
+    return tags.slice(0, 3); // Limit to 3 tags
   },
 
   /**
