@@ -250,6 +250,14 @@ class ActionExecutor:
             # ✅ If note_id provided, fetch content from the note
             if note_id:
                 print(f"🧩 Extracting atoms from note: {note_id}")
+                print(f"🔍 noteId type: {type(note_id)}, length: {len(str(note_id))}")
+                
+                if not isinstance(note_id, str) or len(note_id) < 30:
+                    print(f"❌ Invalid noteId format: {note_id}")
+                    return {
+                        "atoms_extraction_result": f"❌ **Invalid Note ID:** {note_id} is not a valid note identifier",
+                        "action_completed": False
+                    }
                 try:
                     # Try to fetch note content from API
                     note_response = requests.get(
