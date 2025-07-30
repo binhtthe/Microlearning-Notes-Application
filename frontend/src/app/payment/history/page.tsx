@@ -528,7 +528,10 @@ export default function PaymentHistoryPage() {
               title="Transaction Details"
               size="lg"
              // overlayColor="white"
-              showOverlay={false}
+              showOverlay
+              overlayBlur
+              overlayColor="black"
+              
             >
               {selectedTransaction && (
                 <div className="space-y-4">
