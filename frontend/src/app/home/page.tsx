@@ -57,11 +57,10 @@ export default function Dashboard() {
         } else {
           setTodayReviewAtoms([])
         }
-      } catch (error) {
-        console.error('Error fetching review data:', error)
-        setReviewError('Failed to load review data')
-        setTodayReviewAtoms([])
-      } finally {
+             } catch {
+         setReviewError('Failed to load review data')
+         setTodayReviewAtoms([])
+       } finally {
         setIsLoadingReviews(false)
       }
     }
@@ -73,39 +72,63 @@ export default function Dashboard() {
   useEffect(() => {
     try {
       const token = localStorage.getItem("token")
-      console.log("Token in localStorage:", token)
 
       if (token) {
         const decoded = jwtDecode<JwtPayload>(token)
-        console.log("Decoded token:", decoded)
 
         const firstName = decoded.firstname ?? ""
         const lastName = decoded.lastname ?? ""
         const fullName = `${firstName} ${lastName}`.trim()
 
         setUserName(fullName)
-
-        console.log("Set userName:", firstName)
       }
-    } catch (error) {
-      console.error("Failed to decode token:", error)
-    }
+         } catch {
+       // Handle error silently
+     }
   }, [])
 
-  useEffect(() => {
+    useEffect(() => {
     const fetchRecentNotes = async () => {
       try {
         const userId = getCurrentUserId()
         const notes: Note[] = await noteService.getRecentNotesByUser(userId, 3)
-        setRecentNotes(notes.map(n => ({
-          id: n.id,
-          title: n.title,
-          atoms: n.atomCount,
-          created: formatRelativeTime(n.updatedAt)
-        })))
-      } catch {
-        setRecentNotes([])
-      }
+        
+        // Get atom counts from statistics API for each note
+        const notesWithAtomCounts = await Promise.all(
+          notes.map(async (n) => {
+            try {
+              // Get note statistics to get actual atom count
+              const stats = await noteService.getNoteStatistics(n.id);
+              const actualAtomCount = stats?.totalAtoms || n.atomCount || 0;
+              
+              // Handle case where updatedAt is undefined
+              const timeToUse = n.updatedAt || n.createdAt;
+              
+              return {
+                id: n.id,
+                title: n.title,
+                atoms: actualAtomCount,
+                created: formatRelativeTime(timeToUse)
+              }
+                         } catch {
+               // Fallback to original atomCount
+               const atomCount = n.atomCount ?? 0;
+               const timeToUse = n.updatedAt || n.createdAt;
+               
+               return {
+                 id: n.id,
+                 title: n.title,
+                 atoms: atomCount,
+                 created: formatRelativeTime(timeToUse)
+               }
+             }
+          })
+        )
+        
+        setRecentNotes(notesWithAtomCounts)
+             } catch {
+         setRecentNotes([])
+       }
     }
     fetchRecentNotes()
   }, [])

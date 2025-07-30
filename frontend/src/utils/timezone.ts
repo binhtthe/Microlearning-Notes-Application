@@ -15,11 +15,10 @@ export function formatReviewTime(utcTimeString: string, userTimezone?: string): 
   try {
     const utcDate = new Date(utcTimeString);
     
-    // Check if date is valid
-    if (isNaN(utcDate.getTime())) {
-      console.warn('Invalid date string:', utcTimeString);
-      return 'Invalid date';
-    }
+         // Check if date is valid
+     if (isNaN(utcDate.getTime())) {
+       return 'Invalid date';
+     }
     
     // Option 1: Use browser timezone (recommended for most cases)
     if (!userTimezone) {
@@ -43,10 +42,9 @@ export function formatReviewTime(utcTimeString: string, userTimezone?: string): 
       minute: '2-digit',
       hour12: true
     });
-  } catch (error) {
-    console.error('Error formatting time:', error);
-    return 'Error formatting time';
-  }
+     } catch {
+     return 'Error formatting time';
+   }
 }
 
 /**
@@ -55,10 +53,18 @@ export function formatReviewTime(utcTimeString: string, userTimezone?: string): 
  * @returns Relative time string
  */
 export function formatRelativeTime(utcTimeString: string): string {
-  if (!utcTimeString) return 'Unknown';
+  if (!utcTimeString || utcTimeString.trim() === '') {
+    return 'Unknown';
+  }
   
   try {
     const utcDate = new Date(utcTimeString);
+    
+    // Check if date is valid
+    if (isNaN(utcDate.getTime())) {
+      return 'Invalid date';
+    }
+    
     const now = new Date();
     const diffInMs = now.getTime() - utcDate.getTime();
     const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
@@ -84,10 +90,9 @@ export function formatRelativeTime(utcTimeString: string): string {
     if (diffInDays < 7) return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
     if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} week${Math.floor(diffInDays / 7) > 1 ? 's' : ''} ago`;
     return `${Math.floor(diffInDays / 30)} month${Math.floor(diffInDays / 30) > 1 ? 's' : ''} ago`;
-  } catch (error) {
-    console.error('Error formatting relative time:', error);
-    return 'Unknown';
-  }
+     } catch {
+     return 'Unknown';
+   }
 }
 
 /**
@@ -102,10 +107,9 @@ export function isOverdue(utcTimeString: string): boolean {
     const utcDate = new Date(utcTimeString);
     const now = new Date();
     return utcDate < now;
-  } catch (error) {
-    console.error('Error checking if overdue:', error);
-    return false;
-  }
+     } catch {
+     return false;
+   }
 }
 
 /**
@@ -125,10 +129,9 @@ export function isDueToday(utcTimeString: string): boolean {
     const nowLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     
     return utcDateLocal.getTime() === nowLocal.getTime();
-  } catch (error) {
-    console.error('Error checking if due today:', error);
-    return false;
-  }
+     } catch {
+     return false;
+   }
 }
 
 /**
@@ -138,10 +141,9 @@ export function isDueToday(utcTimeString: string): boolean {
 export function getBrowserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch (error) {
-    console.error('Error getting browser timezone:', error);
-    return 'UTC';
-  }
+     } catch {
+     return 'UTC';
+   }
 }
 
 /**

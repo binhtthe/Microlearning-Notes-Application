@@ -169,7 +169,6 @@ export const noteService = {
       const apiResponse: ApiResponse<NoteResponse> = await response.json()
 
       if (!apiResponse.success || !apiResponse.data) {
-        console.warn('API returned unsuccessful response:', apiResponse.message)
         return null
       }
 
@@ -191,10 +190,9 @@ export const noteService = {
         wordCount: noteResponseData.wordCount,
         atomCount: noteResponseData.atomCount
       }
-    } catch (error) {
-      console.error('Error creating note:', error)
-      return null
-    }
+         } catch {
+       return null
+     }
   },
 
   /**
@@ -229,7 +227,6 @@ export const noteService = {
       const apiResponse: ApiResponse<NoteResponse> = await response.json()
 
       if (!apiResponse.success || !apiResponse.data) {
-        console.warn('API returned unsuccessful response:', apiResponse.message)
         return null
       }
 
@@ -251,39 +248,33 @@ export const noteService = {
         wordCount: noteResponseData.wordCount,
         atomCount: noteResponseData.atomCount
       }
-    } catch (error) {
-      console.error('Error updating note:', error)
-      return null
-    }
+         } catch {
+       return null
+     }
   },
 
   /**
    * Get a specific note by ID
    */
   async getNoteById(noteId: string): Promise<Note | null> {
-    try {
-      console.log(`Fetching note by ID: ${noteId}`);
-
-      const response = await fetch(`${API_URL}/notes/${noteId}`, {
+         try {
+       const response = await fetch(`${API_URL}/notes/${noteId}`, {
         method: 'GET',
         headers: getAuthHeaders(),
       })
 
-      if (!response.ok) {
-        if (response.status === 404) {
-          console.log(`Note not found: ${noteId}`);
-          return null
-        }
-        console.error(`HTTP error fetching note ${noteId}! status: ${response.status}`);
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
+             if (!response.ok) {
+         if (response.status === 404) {
+           return null
+         }
+         throw new Error(`HTTP error! status: ${response.status}`)
+       }
 
-      const apiResponse: ApiResponse<NoteResponse> = await response.json()
+             const apiResponse: ApiResponse<NoteResponse> = await response.json()
 
-      if (!apiResponse.success || !apiResponse.data) {
-        console.warn('API returned unsuccessful response:', apiResponse.message)
-        return null
-      }
+       if (!apiResponse.success || !apiResponse.data) {
+         return null
+       }
 
       // Convert API response to frontend Note interface
       const noteData = apiResponse.data
@@ -303,10 +294,9 @@ export const noteService = {
         wordCount: noteData.wordCount,
         atomCount: noteData.atomCount
       }
-    } catch (error) {
-      console.error('Error fetching note:', error)
-      return null
-    }
+         } catch {
+       return null
+     }
   },
 
   /**
@@ -337,7 +327,6 @@ export const noteService = {
       const apiResponse = await response.json()
 
       if (!apiResponse.success || !apiResponse.data) {
-        console.warn('API returned unsuccessful response:', apiResponse.message)
         return []
       }
 
@@ -358,10 +347,9 @@ export const noteService = {
         wordCount: noteData.wordCount,
         atomCount: noteData.atomCount
       }))
-    } catch (error) {
-      console.error('Error fetching notes:', error)
-      return []
-    }
+         } catch {
+       return []
+     }
   },
 
   /**
@@ -396,16 +384,12 @@ export const noteService = {
         },
         body: JSON.stringify(body),
       });
-      const apiResponse = await response.json();
-      if (!apiResponse.success) {
-        console.error('Extract API error:', apiResponse);
-      }
-      if (apiResponse.success && apiResponse.content) {
-        return apiResponse.content;
-      } else {
-        console.error('Extracted text is null. Full API response:', apiResponse);
-        return null;
-      }
+             const apiResponse = await response.json();
+       if (apiResponse.success && apiResponse.content) {
+         return apiResponse.content;
+       } else {
+         return null;
+       }
     } catch {
       return null;
     }
@@ -422,19 +406,18 @@ export const noteService = {
         method: 'POST',
         body: formData,
       });
-      const apiResponse = await response.json();
-      if (apiResponse.success && apiResponse.url) {
-        return apiResponse.url;
-      } else {
-        console.error('Image upload failed:', apiResponse);
-        return null;
-      }
+             const apiResponse = await response.json();
+       if (apiResponse.success && apiResponse.url) {
+         return apiResponse.url;
+       } else {
+         return null;
+       }
     } catch {
       return null;
     }
   },
 
-  async getRecentNotesByUser(userId: string, limit: number = 3): Promise<Note[]> {
+    async getRecentNotesByUser(userId: string, limit: number = 3): Promise<Note[]> {
     try {
       const response = await fetch(`${API_URL}/notes/by-user`, {
         method: 'POST',
@@ -449,8 +432,17 @@ export const noteService = {
           includeArchived: false
         }),
       });
+      
+      if (!response.ok) {
+        return [];
+      }
+      
       const apiResponse = await response.json();
-      if (!apiResponse.success || !apiResponse.data) return [];
+      
+      if (!apiResponse.success || !apiResponse.data) {
+        return [];
+      }
+      
       // Lấy 3 note mới nhất
       return apiResponse.data.slice(0, limit).map((noteData: NoteResponse) => ({
         id: noteData.noteId,
@@ -468,9 +460,9 @@ export const noteService = {
         wordCount: noteData.wordCount,
         atomCount: noteData.atomCount
       }));
-    } catch {
-      return [];
-    }
+         } catch {
+       return [];
+     }
   },
 
   /**
@@ -488,23 +480,20 @@ export const noteService = {
 
       if (!response.ok) {
         if (response.status === 404) {
-          console.warn(`Note statistics not found for noteId: ${noteId}`)
           return null
         }
         throw new Error(`HTTP error! status: ${response.status}`)
       }
 
-      const apiResponse = await response.json()
+             const apiResponse = await response.json()
 
-      if (!apiResponse.success || !apiResponse.data) {
-        console.warn('API returned unsuccessful response:', apiResponse.message)
-        return null
-      }
+       if (!apiResponse.success || !apiResponse.data) {
+         return null
+       }
 
       return apiResponse.data
-    } catch (error) {
-      console.error('Error fetching note statistics:', error)
-      return null
-    }
+         } catch {
+       return null
+     }
   },
 }
