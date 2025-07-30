@@ -116,29 +116,12 @@ class ActionExecutor:
             
             if response.status_code in [200, 201]:
                 # ✅ FIXED: Proper indentation and null checks
-                # note_id = str(uuid.uuid4())  # Default fallback
-                
+                note_id = str(uuid.uuid4())  # Default fallback
                 try:
-                    response_data = response.json()
-
-                    
-                    note_id = None
-                    if response_data.get("success") and response_data.get("data"):
-                        data_section = response_data["data"]
-                        note_id = data_section.get("noteId")
-                        print(f"✅ Successfully extracted noteId: {note_id}")
-                    if not note_id:
-                        return {
-                            "note_creation_result": "❌ **API Error:** Note ID not found in response",
-                            "action_completed": False,
-                            "debug_response": response_data
-                        }
-                    print(f"✅ Note created successfully with ID: {note_id}")
-                    
-                    # if response.content:  # ✅ Fixed indentation
-                    #     response_data = response.json()  # ✅ Fixed indentation
-                    #     if response_data and isinstance(response_data, dict):
-                    #         note_id = response_data.get("noteId", note_id)
+                    if response.content:  # ✅ Fixed indentation
+                        response_data = response.json()  # ✅ Fixed indentation
+                        if response_data and isinstance(response_data, dict):
+                            note_id = response_data.get("noteId", note_id)
                 except Exception as json_error:
                     print(f"⚠️ JSON parse error: {json_error}")
                     # Continue with default note_id
@@ -240,9 +223,6 @@ class ActionExecutor:
             # ✅ If note_id provided, fetch content from the note
             if note_id:
                 print(f"🧩 Extracting atoms from note: {note_id}")
-                print(f"🔍 noteId type: {type(note_id)}, length: {len(str(note_id))}")
-                
-               
                 try:
                     # Try to fetch note content from API
                     note_response = requests.get(
