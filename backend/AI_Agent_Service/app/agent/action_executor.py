@@ -304,12 +304,21 @@ class ActionExecutor:
                                     "content": atom.get("content", ""),
                                     "type": atom.get("type", "concept"),
                                     "title": atom.get("title", ""),
-                                    "noteId": note_id if note_id else None,
+                                    "noteId": note_id,
                                     "tags": atom.get("tags", [])
                                 }
                                 for atom in extracted_atoms
                             ]
                         }
+                        print(f"🔍 DEBUG: Save payload preview:")
+                        print(f"   - userId: {save_payload['userId']}")
+                        print(f"   - atoms count: {len(save_payload['atoms'])}")
+                        if save_payload['atoms']:
+                            first_atom = save_payload['atoms'][0]
+                             print(f"   - first atom noteId: '{first_atom.get('noteId')}'")
+                             print(f"   - first atom title: '{first_atom.get('title')}'")
+                             print(f"   - first atom content preview: '{first_atom.get('content', '')[:50]}...'")
+                            
                         
                         print(f"🔗 Calling save atoms API: /atoms/save-extracted")
                         print(f"📦 Save payload preview: userId={user_id}, atoms_count={len(save_payload['atoms'])}")
