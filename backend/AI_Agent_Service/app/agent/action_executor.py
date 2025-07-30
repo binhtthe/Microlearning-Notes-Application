@@ -266,7 +266,8 @@ class ActionExecutor:
                 "userId": user_id,
                 "content": content,
                 "chunkSize": 250,
-                "chunkOverlap": 50
+                "chunkOverlap": 50,
+                "noteId": note_id if note_id else None,
             }
             
             print(f"🔄 Calling atoms extraction API...")
