@@ -9,7 +9,7 @@ import {
   SearchAtomsRequest,
   SoftDeleteAtomRequest,
 } from '@/types/atom';
-import { noteService } from './noteService';
+import { noteService, AttemptDetail, SessionQuestionHistoryItem } from './noteService';
 
 export const atomService = {
   /**
@@ -708,6 +708,106 @@ export const atomService = {
     } catch (error) {
       console.error('Error in softDeleteAtom:', error);
       return false;
+    }
+  },
+
+  /**
+   * Get comprehensive atom details including review data
+   * Combines basic atom data with review statistics from note statistics
+   */
+  async getAtomDetailWithReviewData(atomId: string): Promise<{
+    atom: UIAtom | null;
+    reviewData: {
+      currentLevel: number;
+      reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed';
+      totalAttempts: number;
+      successfulAttempts: number;
+      lastReviewDate?: string;
+      nextReviewLevel: number;
+      scores: {
+        level1: number[];
+        level2: number[];
+        level3: number[];
+      };
+      failureDetails?: {
+        level: number;
+        reason: string;
+        timestamp: string;
+      };
+      recentSessions: Array<{
+        sessionId: string;
+        startTime: string;
+        endTime?: string;
+        status: string;
+        totalQuestions: number;
+        correctAnswers: number;
+        averageScore: number;
+        totalResponseTime: number;
+      }>;
+      detailedAttempts: AttemptDetail[];
+      performance: {
+        averageResponseTime: number;
+        accuracyRate: number;
+        totalReviewSessions: number;
+        firstReviewDate: string;
+        lastReviewDate: string;
+        consecutiveCorrectAnswers: number;
+        longestStreak: number;
+        levelPerformance: Record<number, number>;
+      };
+      questionHistory: SessionQuestionHistoryItem[];
+    } | null;
+  }> {
+    try {
+      // Get basic atom data
+      const atom = await this.getAtomById(atomId);
+      if (!atom) {
+        console.error(`Atom not found: ${atomId}`);
+        return { atom: null, reviewData: null };
+      }
+
+      // Get note statistics to find this atom's review data
+      if (!atom.noteId) {
+        console.warn(`Atom ${atomId} has no noteId, cannot fetch review data`);
+        return { atom, reviewData: null };
+      }
+
+      const { noteService } = await import('./noteService');
+      const noteStats = await noteService.getNoteStatistics(atom.noteId);
+
+      if (!noteStats || !noteStats.atoms) {
+        console.warn(`No note statistics found for noteId: ${atom.noteId}`);
+        return { atom, reviewData: null };
+      }
+
+      // Find this atom's statistics in the note statistics
+      const atomStats = noteStats.atoms.find(a => a.atomId === atomId);
+      if (!atomStats) {
+        console.warn(`Atom ${atomId} not found in note statistics`);
+        return { atom, reviewData: null };
+      }
+
+      // Return combined data
+      return {
+        atom,
+        reviewData: {
+          currentLevel: atomStats.currentLevel,
+          reviewStatus: atomStats.reviewStatus,
+          totalAttempts: atomStats.totalAttempts,
+          successfulAttempts: atomStats.successfulAttempts,
+          lastReviewDate: atomStats.lastReviewDate,
+          nextReviewLevel: atomStats.nextReviewLevel,
+          scores: atomStats.scores,
+          failureDetails: atomStats.failureDetails,
+          recentSessions: atomStats.recentSessions,
+          detailedAttempts: atomStats.detailedAttempts,
+          performance: atomStats.performance,
+          questionHistory: atomStats.questionHistory
+        }
+      };
+    } catch (error) {
+      console.error('Error fetching atom detail with review data:', error);
+      return { atom: null, reviewData: null };
     }
   },
 };

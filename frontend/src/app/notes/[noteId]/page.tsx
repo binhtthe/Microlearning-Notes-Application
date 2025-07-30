@@ -142,12 +142,17 @@ export default function NoteDetailPage() {
           <div className="flex items-center space-x-3">
             <Link
               href="/notes/by-user"
-              className="flex items-center text-sm text-[var(--primary)] hover:underline"
+              className="p-1.5 hover:bg-[var(--accent)] rounded-lg transition-colors"
             >
-              <ArrowLeft className="w-4 h-4 mr-1 text-[var(--primary)]" />
+              <ArrowLeft className="w-4 h-4 text-[var(--foreground-secondary)]" />
             </Link>
             <div>
-              <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">Note Details</h1>
+              <h1 className="text-lg font-semibold text-[var(--foreground)] mb-2">Note Details</h1>
+              {noteData && (
+                <div className="flex items-center space-x-3 text-xs text-[var(--foreground-secondary)] mt-0.5">
+                  <span>{noteData.title}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -158,11 +163,11 @@ export default function NoteDetailPage() {
             <div className={`col-span-12 lg:col-span-9 space-y-6 transition-all duration-300`}>
               {/* Title */}
               <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-6">
-                <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent">
+                <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--foreground)] to-[var(--foreground-secondary)] bg-clip-text text-transparent text-center">
                   {noteData.title}
                 </h1>
                 {/* Content */}
-                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6 mt-4">
+                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md p-6">
                   <div
                     className="prose dark:prose-invert max-w-none"
                     dangerouslySetInnerHTML={{ __html: noteData.content }}
@@ -172,123 +177,123 @@ export default function NoteDetailPage() {
             </div>
             {/* Sidebar Elements (right sidebar) */}
             <div className={`col-span-12 lg:col-span-3 space-y-6 transition-all duration-300`}>
-                {/* Overview */}
-                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <BookOpen className="h-5 w-5 text-[var(--primary)]" /> Overview
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
-                        <div className="text-2xl font-bold text-[var(--primary)]">
-                          {noteData.wordCount}
-                        </div>
-                        <div className="text-xs uppercase text-[var(--foreground-secondary)]">
-                          Words
-                        </div>
+              {/* Overview */}
+              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <BookOpen className="h-5 w-5 text-[var(--primary)]" /> Overview
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
+                      <div className="text-2xl font-bold text-[var(--primary)]">
+                        {noteData.wordCount}
                       </div>
-                      <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
-                        <div className="text-2xl font-bold text-[var(--primary)]">
-                          {noteData.atomCount}
-                        </div>
-                        <div className="text-xs uppercase text-[var(--foreground-secondary)]">
-                          Atoms
-                        </div>
+                      <div className="text-xs uppercase text-[var(--foreground-secondary)]">
+                        Words
                       </div>
                     </div>
-                    <div className="space-y-3 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                          Format
-                        </span>
-                        <Badge variant="secondary">{noteData.format}</Badge>
+                    <div className="text-center p-3 rounded-lg border border-[var(--primary)]/20 bg-gradient-to-r from-[var(--primary)]/5 to-[var(--primary)]/10 hover:border-[var(--primary)]/40 transition-all">
+                      <div className="text-2xl font-bold text-[var(--primary)]">
+                        {noteData.atomCount}
                       </div>
+                      <div className="text-xs uppercase text-[var(--foreground-secondary)]">
+                        Atoms
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-[var(--foreground-secondary)] uppercase text-xs">
+                        Format
+                      </span>
+                      <Badge variant="secondary">{noteData.format}</Badge>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[var(--foreground-secondary)] uppercase text-xs">
+                        Created
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <Calendar className="h-3 w-3" /> {formatRelativeTime(noteData.createdAt)}
+                      </div>
+                    </div>
+                    {noteData.updatedAt && (
                       <div className="flex justify-between">
                         <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                          Created
+                          Updated
                         </span>
                         <div className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3" /> {formatRelativeTime(noteData.createdAt)}
+                          <Clock className="h-3 w-3" /> {formatRelativeTime(noteData.updatedAt)}
                         </div>
                       </div>
-                      {noteData.updatedAt && (
-                        <div className="flex justify-between">
-                          <span className="text-[var(--foreground-secondary)] uppercase text-xs">
-                            Updated
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" /> {formatRelativeTime(noteData.updatedAt)}
-                          </div>
-                        </div>
-                      )}
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+              {/* Actions */}
+              <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
+                <CardHeader>
+                  <CardTitle className="text-lg">Actions</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Link href={`/notes/${noteId}/edit`} className="block">
+                    <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
+                      <div className="p-0.5 rounded group-hover:bg-white/30 transition-colors">
+                        <Pencil className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm">Edit Note</span>
+                    </Button>
+                  </Link>
+                  <Button
+                    onClick={() => setShowMindmapModal(true)}
+                    variant="outline"
+                    className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
+                  >
+                    <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
+                      🧠
                     </div>
-                  </CardContent>
-                </Card>
-                {/* Actions */}
-                <Card className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-md">
-                  <CardHeader>
-                    <CardTitle className="text-lg">Actions</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <Link href={`/notes/${noteId}/edit`} className="block">
-                      <Button className="w-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] hover:from-[var(--primary-hover)] hover:to-[var(--secondary-hover)] text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 shadow-md hover:shadow-lg hover:scale-105">
-                        <div className="p-0.5 rounded group-hover:bg-white/30 transition-colors">
-                          <Pencil className="w-4 h-4" />
-                        </div>
-                        <span className="text-sm">Edit Note</span>
-                      </Button>
-                    </Link>
+                    <span className="text-sm">View Mindmap</span>
+                  </Button>
+                  <Link href={`/notes/${noteId}/statistics`} className="block">
                     <Button
-                      onClick={() => setShowMindmapModal(true)}
                       variant="outline"
-                      className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
+                      className="w-full border-[var(--border)] hover:border-green-400/40 bg-gradient-to-r from-green-50 to-green-100 text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
                     >
-                      <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
-                        🧠
+                      <div className="p-0.5 rounded group-hover:bg-green-500/20 transition-colors">
+                        <BarChart3 className="w-4 h-4" />
                       </div>
-                      <span className="text-sm">View Mindmap</span>
+                      <span className="text-sm">View Statistics</span>
                     </Button>
-                    <Link href={`/notes/${noteId}/statistics`} className="block">
-                      <Button
-                        variant="outline"
-                        className="w-full border-[var(--border)] hover:border-green-400/40 bg-gradient-to-r from-green-50 to-green-100 text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
-                      >
-                        <div className="p-0.5 rounded group-hover:bg-green-500/20 transition-colors">
-                          <BarChart3 className="w-4 h-4" />
-                        </div>
-                        <span className="text-sm">View Statistics</span>
-                      </Button>
-                    </Link>
-                    <Button
-                      onClick={handleShare}
-                      disabled={isSharing}
+                  </Link>
+                  <Button
+                    onClick={handleShare}
+                    disabled={isSharing}
+                    variant="secondary"
+                    className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    {isSharing ? "Sharing note..." : "Share Note"}
+                  </Button>
+                  {shareLink && (
+                    <p className="text-xs text-green-600 mt-1 text-center break-all">
+                      Link: {" "}
+                      <a href={shareLink} className="underline" target="_blank">
+                        {shareLink}
+                      </a>
+                    </p>
+                  )}
+                  {noteData.isArchived && (
+                    <Badge
                       variant="secondary"
-                      className="w-full bg-gradient-to-r from-[#eeeeee] to-[#e9e8e8] hover:from-[#d3d8df] hover:to-[#f0f7ff] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center gap-2 shadow-sm hover:shadow-md hover:scale-105"
+                      className="w-full flex justify-center"
                     >
-                      <Share2 className="w-4 h-4" />
-                      {isSharing ? "Sharing note..." : "Share Note"}
-                    </Button>
-                    {shareLink && (
-                      <p className="text-xs text-green-600 mt-1 text-center break-all">
-                        Link: {" "}
-                        <a href={shareLink} className="underline" target="_blank">
-                          {shareLink}
-                        </a>
-                      </p>
-                    )}
-                    {noteData.isArchived && (
-                      <Badge
-                        variant="secondary"
-                        className="w-full flex justify-center"
-                      >
-                        <Archive className="h-4 w-4 mr-1" /> Archived
-                      </Badge>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
+                      <Archive className="h-4 w-4 mr-1" /> Archived
+                    </Badge>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </div>
         {showMindmapModal && (

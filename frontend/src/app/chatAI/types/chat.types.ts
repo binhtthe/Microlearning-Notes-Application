@@ -4,7 +4,7 @@ export interface JwtPayload {
   sub: string;
 }
 
-export type ChatMode = 'ask' | 'research';
+export type ChatMode = "ask" | "research";
 
 // export interface SmartSuggestion {
 //   text: string;
@@ -63,6 +63,7 @@ export interface MemoryContext {
     peak_time?: string;
   };
   smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
 }
 
 export interface ChatMessage {
@@ -104,11 +105,15 @@ export interface LangGraphToolResults {
   user_insights?: string[];
   notes_by_date_result?: string;
   conversation_history_result?: string;
-  all_notes_result?: string;  // ✅ NEW: Added all_notes_result
+  all_notes_result?: string; // ✅ NEW: Added all_notes_result
+
+  all_atoms_result?: string;
+  atoms_by_date_result?: string;
 
   smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
   requires_user_input?: boolean;
-  
+
   // ✅ NEW: Action result fields
   note_creation_result?: string;
   atoms_extraction_result?: string;
@@ -120,7 +125,7 @@ export interface LangGraphToolResults {
   content_processed?: number;
   analysis_length?: number;
   original_query?: string;
-  
+
   // ✅ CLEANED: Removed atom learning results
   // learning_result?: string;
   // browse_result?: string;

@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Amazon.Lambda.Core;
+using Amazon.Lambda.APIGatewayEvents;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Common.Helpers;
+using Common.Repositories;
+using NoteManagementFunction.Services;
+
+namespace NoteManagementFunction.Handlers
+{
+    /// <summary>
+    /// Handler for clearing all review data (UnifiedAttempts and UnifiedSessionQuestions) for a specific note
+    /// This is a destructive operation that permanently removes all review progress for atoms in the note
+    /// </summary>
+    public class ClearNoteReviewDataHandler
+    {
+        private readonly NoteService _noteService;
+        private readonly ILambdaContext _context;
+        private readonly IAmazonDynamoDB _dynamoDbClient;
+        private readonly IAtomRepository _atomRepository;
+        private readonly string _unifiedAttemptsTableName;
+        private readonly string _unifiedSessionQuestionsTableName;
+        private readonly string _unifiedReviewSessionsTableName;
+
+        public ClearNoteReviewDataHandler(NoteService noteService, ILambdaContext context)
+        {
+            _noteService = noteService;
+            _context = context;
+            _dynamoDbClient = new AmazonDynamoDBClient();
+            _atomRepository = new AtomRepository(_dynamoDbClient);
+            _unifiedAttemptsTableName = Environment.GetEnvironmentVariable("UNIFIED_ATTEMPTS_TABLE_NAME") ?? "UnifiedAttempts";
+            _unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE_NAME") ?? "UnifiedSessionQuestions";
+            _unifiedReviewSessionsTableName = Environment.GetEnvironmentVariable("UNIFIED_REVIEW_SESSIONS_TABLE_NAME") ?? "UnifiedReviewSessions";
+        }
+
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
+        {
+            try
+            {
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Processing request to clear review data");
+
+                // Extract and validate noteId
+                if (!request.PathParameters.TryGetValue("noteId", out var noteId) || string.IsNullOrEmpty(noteId))
+                {
+                    return CreateErrorResponse(400, "Note ID is required");
+                }
+
+                // Get userId from request (JWT or x-user-id header)
+                var userId = AuthHelper.GetUserIdFromRequest(request);
+
+                // Fallback to x-user-id header if JWT authentication fails
+                if (string.IsNullOrEmpty(userId) && request.Headers?.TryGetValue("x-user-id", out var headerUserId) == true)
+                {
+                    userId = headerUserId;
+                }
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return CreateErrorResponse(401, "User authentication required");
+                }
+
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Clearing review data for note: {noteId}, user: {userId}");
+
+                // Verify note exists and belongs to user
+                var note = await _noteService.GetNoteByIdAsync(noteId, userId);
+                if (note == null)
+                {
+                    return CreateErrorResponse(404, "Note not found or access denied");
+                }
+
+                // Get all atoms for this note
+                var atoms = await _atomRepository.GetByNoteIdAsync(noteId, includeDeleted: false);
+                if (atoms == null || atoms.Count == 0)
+                {
+                    return CreateSuccessResponse(new
+                    {
+                        message = "No atoms found for this note",
+                        attemptsDeleted = 0,
+                        questionsDeleted = 0
+                    });
+                }
+
+                var atomIds = atoms.Select(a => a.AtomId).ToList();
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Found {atomIds.Count} atoms to clear review data for");
+
+                // Clear UnifiedAttempts data
+                var attemptsDeleted = await ClearUnifiedAttemptsAsync(atomIds, userId);
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted {attemptsDeleted} attempt records");
+
+                // Clear UnifiedSessionQuestions data
+                var questionsDeleted = await ClearUnifiedSessionQuestionsAsync(atomIds);
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted {questionsDeleted} question records");
+
+                // Clear UnifiedReviewSessions data for note-specific sessions
+                var sessionsDeleted = await ClearUnifiedReviewSessionsAsync(noteId, userId);
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted {sessionsDeleted} review session records");
+
+                return CreateSuccessResponse(new
+                {
+                    message = $"Successfully cleared all review data for note '{note.Title}'",
+                    noteId = noteId,
+                    atomsProcessed = atomIds.Count,
+                    attemptsDeleted = attemptsDeleted,
+                    questionsDeleted = questionsDeleted,
+                    sessionsDeleted = sessionsDeleted
+                });
+            }
+            catch (Exception ex)
+            {
+                _context.Logger.LogError($"[ClearNoteReviewData] Error: {ex.Message}");
+                _context.Logger.LogError($"[ClearNoteReviewData] Stack trace: {ex.StackTrace}");
+                return CreateErrorResponse(500, $"Failed to clear review data: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Clear all UnifiedAttempts records for the given atom IDs
+        /// </summary>
+        private async Task<int> ClearUnifiedAttemptsAsync(List<string> atomIds, string userId)
+        {
+            int deletedCount = 0;
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    // Scan for all attempts for this atom
+                    var scanRequest = new ScanRequest
+                    {
+                        TableName = _unifiedAttemptsTableName,
+                        FilterExpression = "AtomId = :atomId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            [":atomId"] = new AttributeValue { S = atomId }
+                        }
+                    };
+
+                    var scanResponse = await _dynamoDbClient.ScanAsync(scanRequest);
+
+                    // Delete each attempt record
+                    foreach (var item in scanResponse.Items)
+                    {
+                        var attemptId = item["AttemptId"].S;
+
+                        var deleteRequest = new DeleteItemRequest
+                        {
+                            TableName = _unifiedAttemptsTableName,
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                ["AttemptId"] = new AttributeValue { S = attemptId }
+                            }
+                        };
+
+                        await _dynamoDbClient.DeleteItemAsync(deleteRequest);
+                        deletedCount++;
+
+                        _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted attempt record: {attemptId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _context.Logger.LogError($"[ClearNoteReviewData] Error clearing attempts for atom {atomId}: {ex.Message}");
+                    // Continue with other atoms
+                }
+            }
+
+            return deletedCount;
+        }
+
+        /// <summary>
+        /// Clear all UnifiedSessionQuestions records for the given atom IDs
+        /// </summary>
+        private async Task<int> ClearUnifiedSessionQuestionsAsync(List<string> atomIds)
+        {
+            int deletedCount = 0;
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    // Scan for all questions for this atom
+                    var scanRequest = new ScanRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName,
+                        FilterExpression = "AtomId = :atomId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            [":atomId"] = new AttributeValue { S = atomId }
+                        }
+                    };
+
+                    var scanResponse = await _dynamoDbClient.ScanAsync(scanRequest);
+
+                    // Delete each question record using the correct primary key (SessionId + QuestionId)
+                    foreach (var item in scanResponse.Items)
+                    {
+                        var deleteRequest = new DeleteItemRequest
+                        {
+                            TableName = _unifiedSessionQuestionsTableName,
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                ["SessionId"] = item["SessionId"],
+                                ["QuestionId"] = item["QuestionId"]
+                            }
+                        };
+
+                        await _dynamoDbClient.DeleteItemAsync(deleteRequest);
+                        deletedCount++;
+
+                        _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted question record: SessionId={item["SessionId"].S}, QuestionId={item["QuestionId"].S}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _context.Logger.LogError($"[ClearNoteReviewData] Error clearing questions for atom {atomId}: {ex.Message}");
+                    // Continue with other atoms
+                }
+            }
+
+            return deletedCount;
+        }
+
+        /// <summary>
+        /// Clear all UnifiedReviewSessions records for note-specific sessions of the given note
+        /// </summary>
+        private async Task<int> ClearUnifiedReviewSessionsAsync(string noteId, string userId)
+        {
+            int deletedCount = 0;
+
+            try
+            {
+                // Scan for all review sessions for this note and user
+                var scanRequest = new ScanRequest
+                {
+                    TableName = _unifiedReviewSessionsTableName,
+                    FilterExpression = "NoteId = :noteId AND UserId = :userId AND SessionType = :sessionType",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":noteId"] = new AttributeValue { S = noteId },
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":sessionType"] = new AttributeValue { S = "note-specific" }
+                    }
+                };
+
+                var scanResponse = await _dynamoDbClient.ScanAsync(scanRequest);
+
+                // Delete each session record
+                foreach (var item in scanResponse.Items)
+                {
+                    var sessionId = item["SessionId"].S;
+
+                    var deleteRequest = new DeleteItemRequest
+                    {
+                        TableName = _unifiedReviewSessionsTableName,
+                        Key = new Dictionary<string, AttributeValue>
+                        {
+                            ["SessionId"] = new AttributeValue { S = sessionId }
+                        }
+                    };
+
+                    await _dynamoDbClient.DeleteItemAsync(deleteRequest);
+                    deletedCount++;
+
+                    _context.Logger.LogInformation($"[ClearNoteReviewData] Deleted review session record: {sessionId}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _context.Logger.LogError($"[ClearNoteReviewData] Error clearing review sessions for note {noteId}: {ex.Message}");
+                // Continue execution - don't fail the entire operation
+            }
+
+            return deletedCount;
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateSuccessResponse(object data)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = 200,
+                Body = JsonHelper.Serialize(new { success = true, data = data }),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" }
+                }
+            };
+        }
+
+        private APIGatewayHttpApiV2ProxyResponse CreateErrorResponse(int statusCode, string message)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = statusCode,
+                Body = JsonHelper.Serialize(new { success = false, message = message }),
+                Headers = new Dictionary<string, string>
+                {
+                    { "Content-Type", "application/json" }
+                }
+            };
+        }
+    }
+}

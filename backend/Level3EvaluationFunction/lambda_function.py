@@ -11,6 +11,8 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 # Initialize OpenAI client
+# test
+
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 def detect_language(text: str) -> str:

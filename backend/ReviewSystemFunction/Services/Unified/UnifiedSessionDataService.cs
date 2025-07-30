@@ -306,6 +306,12 @@ namespace ReviewSystemFunction.Services.Unified
                     ["TTL"] = new AttributeValue { N = ((DateTimeOffset)attempt.Timestamp.AddDays(30)).ToUnixTimeSeconds().ToString() }
                 };
 
+                // Add QuestionId if available
+                if (!string.IsNullOrEmpty(attempt.QuestionId))
+                {
+                    item["QuestionId"] = new AttributeValue { S = attempt.QuestionId };
+                }
+
                 var request = new PutItemRequest
                 {
                     TableName = _unifiedAttemptsTableName,
@@ -469,6 +475,7 @@ namespace ReviewSystemFunction.Services.Unified
                     var attempt = new UnifiedAttempt
                     {
                         AttemptId = item.GetValueOrDefault("AttemptId")?.S ?? "",
+                        QuestionId = item.GetValueOrDefault("QuestionId")?.S, // Parse QuestionId
                         Level = item.ContainsKey("Level") ? int.Parse(item["Level"].N) : 1,
                         IsCorrect = item.GetValueOrDefault("IsCorrect")?.BOOL ?? false,
                         Score = item.ContainsKey("Score") ? int.Parse(item["Score"].N) : 0,

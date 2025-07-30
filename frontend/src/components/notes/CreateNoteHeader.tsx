@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, FileText } from "lucide-react";
+import { Menu, FileText, Map, View } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
 
@@ -20,6 +20,7 @@ interface CreateNoteHeaderProps {
   hasExtractedCurrentContent: boolean;
   hasExistingMindmap?: boolean;
   autoSaveStatus?: AutoSaveStatus;
+  isEditMode?: boolean; // New prop to distinguish between create and edit modes
 }
 
 export function CreateNoteHeader({
@@ -38,6 +39,7 @@ export function CreateNoteHeader({
   hasExtractedCurrentContent,
   hasExistingMindmap = false,
   autoSaveStatus = "idle",
+  isEditMode = false,
 }: CreateNoteHeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
@@ -137,31 +139,33 @@ export function CreateNoteHeader({
           {/* Mindmap Buttons */}
           <div className="flex items-center space-x-2">
             {/* Generate Mindmap Button */}
-            <button
-              onClick={onMindmapClick}
-              className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
-                !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
-              }`}
-              style={{
-                boxShadow: "var(--shadow-md)",
-                backgroundColor: hasContent ? "#60a5fa" : "#97c7f4",
-                transition: "all 0.2s ease",
-              }}
-              onMouseEnter={(e) => {
-                if (hasContent) {
-                  e.currentTarget.style.backgroundColor = "#2563eb";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (hasContent) {
-                  e.currentTarget.style.backgroundColor = "#60a5fa";
-                }
-              }}
-              disabled={!hasContent}
-            >
-              <FileText className="w-4 h-4" />
-              <span>Generate Mindmap</span>
-            </button>
+            {!isEditMode && (
+              <button
+                onClick={onMindmapClick}
+                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
+                  !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
+                }`}
+                style={{
+                  boxShadow: "var(--shadow-md)",
+                  backgroundColor: hasContent ? "#4e9af9" : "#97c7f4",
+                  transition: "all 0.2s ease",
+                }}
+                onMouseEnter={(e) => {
+                  if (hasContent) {
+                    e.currentTarget.style.backgroundColor = "#2563eb";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (hasContent) {
+                    e.currentTarget.style.backgroundColor = "#4e9af9";
+                  }
+                }}
+                disabled={!hasContent}
+              >
+                <Map className="w-4 h-4" />
+                <span>Generate Mindmap</span>
+              </button>
+            )}
 
             {/* View Mindmap Button - Only show if mindmap exists */}
             {hasExistingMindmap && onViewMindmap && (
@@ -180,7 +184,7 @@ export function CreateNoteHeader({
                   e.currentTarget.style.backgroundColor = "#10b981";
                 }}
               >
-                <FileText className="w-4 h-4" />
+                <View className="w-4 h-4" />
                 <span>View Mindmap</span>
               </button>
             )}

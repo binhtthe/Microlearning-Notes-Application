@@ -147,6 +147,8 @@ export default function NotesListPage() {
         return;
       }
 
+      console.log('🔍 DEBUG: Fetching notes for userId:', userId);
+
       const res = await axios.post(`${API_URL}/notes/by-user`, {
         userId: userId,
         includeArchived: false
@@ -156,6 +158,8 @@ export default function NotesListPage() {
         }
       });
 
+      console.log('🔍 DEBUG: API Response:', res.data);
+
       // The backend returns data directly as an array, not nested in a Notes property
       const notes = res.data?.data || [];
 
@@ -163,6 +167,9 @@ export default function NotesListPage() {
         console.error('Unexpected response format:', res.data);
         return;
       }
+
+      console.log('🔍 DEBUG: Raw notes from API:', notes);
+      console.log('🔍 DEBUG: Number of notes:', notes.length);
 
       const mapped = notes.map((note: ApiNote & { atoms?: Array<{ atomId: string; title: string; content: string }> }) => ({
         id: note.noteId,
@@ -175,9 +182,13 @@ export default function NotesListPage() {
         wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
       }));
 
+      console.log('🔍 DEBUG: Mapped notes:', mapped);
+
       const sorted = mapped.sort((a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
+
+      console.log('🔍 DEBUG: Final sorted notes:', sorted);
 
       setNotes(sorted);
       setFilteredNotes(sorted);

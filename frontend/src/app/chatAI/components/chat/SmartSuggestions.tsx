@@ -24,7 +24,7 @@ export const SmartSuggestions: React.FC<SmartSuggestionsProps> = ({
     <div className="mt-3 flex flex-wrap gap-2">
       {suggestions.map((suggestion, index) => {
         const isCurrentAction = loadingAction === suggestion.action;
-        
+
         return (
           <button
             key={index}
@@ -34,11 +34,12 @@ export const SmartSuggestions: React.FC<SmartSuggestionsProps> = ({
               inline-flex items-center px-3 py-1.5 text-sm
               border border-gray-300 rounded-lg
               transition-all duration-200
-              ${isCurrentAction 
-                ? 'bg-blue-50 border-blue-300 text-blue-700' 
-                : isLoading
-                ? 'bg-gray-50 text-gray-400 cursor-not-allowed'
-                : 'bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 cursor-pointer'
+              ${
+                isCurrentAction
+                  ? "bg-blue-50 border-blue-300 text-blue-700"
+                  : isLoading
+                  ? "bg-gray-50 text-gray-400 cursor-not-allowed"
+                  : "bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 cursor-pointer"
               }
             `}
           >
@@ -46,10 +47,12 @@ export const SmartSuggestions: React.FC<SmartSuggestionsProps> = ({
             {isCurrentAction && isLoading && (
               <div className="w-3 h-3 border border-blue-600 border-t-transparent rounded-full animate-spin"></div>
             )}
-            
+
             {/* Text only - no icon */}
             <span className="font-medium">
-              {suggestion.text}
+              {suggestion.text.includes(": ")
+                ? suggestion.text.split(": ").slice(1).join(": ")
+                : suggestion.text}
             </span>
           </button>
         );

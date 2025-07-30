@@ -51,14 +51,17 @@ namespace ReviewSystemFunction.Handlers.Unified
 
                 context.Logger.LogInformation($"[GenerateQuestion] Generating question for session: {sessionId}, atom: {generateRequest.AtomId}, level: {generateRequest.Level}");
 
-                // Generate question and update session
+                // Generate question and update session with uniqueness support
                 var sessionResponse = await _unifiedReviewService.GenerateAndStoreQuestionAsync(
                     sessionId,
                     generateRequest.AtomId,
                     generateRequest.Level,
                     generateRequest.QuestionType,
                     generateRequest.Difficulty,
-                    context);
+                    context,
+                    generateRequest.PreviousQuestion,
+                    generateRequest.ForceUnique,
+                    generateRequest.VariationSeed);
 
                 // Return success response
                 var apiResponse = new ApiResponse<UnifiedSessionResponse>
@@ -100,12 +103,24 @@ namespace ReviewSystemFunction.Handlers.Unified
         {
             try
             {
+                // Try to get from path parameters
                 if (request.PathParameters != null && request.PathParameters.ContainsKey("sessionId"))
                 {
                     return request.PathParameters["sessionId"];
                 }
 
-                context.Logger.LogError("[GenerateQuestion] Session ID not found in path parameters");
+                // Try to get from raw path (fallback)
+                if (!string.IsNullOrEmpty(request.RequestContext?.Http?.Path))
+                {
+                    var pathParts = request.RequestContext.Http.Path.Split('/');
+                    // Path format: /reviews/unified/sessions/{sessionId}/questions
+                    if (pathParts.Length >= 5 && pathParts[1] == "reviews" && pathParts[2] == "unified" && pathParts[3] == "sessions")
+                    {
+                        return pathParts[4];
+                    }
+                }
+
+                context.Logger.LogError("[GenerateQuestion] Session ID not found in path parameters or raw path");
                 return null;
             }
             catch (Exception ex)
@@ -154,7 +169,12 @@ namespace ReviewSystemFunction.Handlers.Unified
                     AtomId = requestData.AtomId,
                     Level = requestData.Level,
                     QuestionType = requestData.QuestionType,
-                    Difficulty = requestData.Difficulty ?? "medium"
+                    Difficulty = requestData.Difficulty ?? "medium",
+
+                    // NEW: Uniqueness parameters for ultra-fast Level 3 generation
+                    PreviousQuestion = requestData.PreviousQuestion ?? string.Empty,
+                    ForceUnique = requestData.ForceUnique,
+                    VariationSeed = requestData.VariationSeed ?? string.Empty
                 };
 
                 context.Logger.LogInformation($"[GenerateQuestion] Parsed request: AtomId={generateRequest.AtomId}, Level={generateRequest.Level}, QuestionType={generateRequest.QuestionType}");
@@ -198,7 +218,7 @@ namespace ReviewSystemFunction.Handlers.Unified
     }
 
     /// <summary>
-    /// Request model for question generation
+    /// Request model for question generation with uniqueness support
     /// </summary>
     public class GenerateQuestionRequest
     {
@@ -207,10 +227,15 @@ namespace ReviewSystemFunction.Handlers.Unified
         public int Level { get; set; }
         public string QuestionType { get; set; } = string.Empty;
         public string Difficulty { get; set; } = string.Empty;
+
+        // NEW: Uniqueness parameters for Level 3 ultra-fast generation
+        public string PreviousQuestion { get; set; } = string.Empty;
+        public bool ForceUnique { get; set; } = false;
+        public string VariationSeed { get; set; } = string.Empty;
     }
 
     /// <summary>
-    /// Request body model for question generation
+    /// Request body model for question generation with uniqueness support
     /// </summary>
     public class GenerateQuestionRequestBody
     {
@@ -219,6 +244,11 @@ namespace ReviewSystemFunction.Handlers.Unified
         public int Level { get; set; }
         public string QuestionType { get; set; } = string.Empty;
         public string Difficulty { get; set; } = string.Empty;
+
+        // NEW: Uniqueness parameters for Level 3 ultra-fast generation
+        public string PreviousQuestion { get; set; } = string.Empty;
+        public bool ForceUnique { get; set; } = false;
+        public string VariationSeed { get; set; } = string.Empty;
     }
 
     /// <summary>

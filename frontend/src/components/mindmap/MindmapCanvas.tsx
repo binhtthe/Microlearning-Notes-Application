@@ -15,7 +15,7 @@ import { Transform } from "@antv/x6-plugin-transform";
 import axiosInstance from "@/API/axiosInstance";
 import type { Atom } from "@/types/atom";
 import { Export } from "@antv/x6-plugin-export";
-import { Edit3, Plus, Trash2, Share, CornerDownRight, X } from 'lucide-react';
+import { Edit3, Plus, Trash2, CornerDownRight, X } from 'lucide-react';
 import ChangeParentDialog from './ChangeParentDialog';
 import { createPortal } from 'react-dom';
 import { debounce } from "lodash";
@@ -45,7 +45,6 @@ function MindmapCanvas({
   onNodeUpdated,
   autoZoomToFit = true,
   onNodePositionUpdate,
-  title,
 }: MindmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
@@ -53,7 +52,6 @@ function MindmapCanvas({
     {}
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [exportCrop, setExportCrop] = useState(true);
   const [showChangeParent, setShowChangeParent] = useState(false);
   const [changeParentAtom, setChangeParentAtom] = useState<Atom | null>(null);
   const [contextMenu, setContextMenu] = useState<{
@@ -115,22 +113,27 @@ function MindmapCanvas({
     return root;
   }, [atoms]);
 
-  const radialLayoutRecursive = useCallback(
+  // Logic FeynmanAI: Tầng hình tròn riêng biệt với khoảng cách đều (chỉ cho non-root nodes)
+  const feynmanStyleLayout = useCallback(
     (
       node: Atom & { children?: Atom[] },
       centerX: number,
       centerY: number,
-      radius: number,
       level: number,
       angleStart: number,
       angleEnd: number,
       nodes: Node.Metadata[],
       edges: Edge.Metadata[]
     ) => {
+      // Cấu hình khoảng cách giữa các tầng như FeynmanAI
+      const baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
+      const radius = level * baseRadius; // Tầng 1 cách tâm 200px, tầng 2 cách 400px...
+      
       const angleMid = (angleStart + angleEnd) / 2;
       const x = centerX + radius * Math.cos(angleMid);
       const y = centerY + radius * Math.sin(angleMid);
 
+      // Ưu tiên vị trí từ backend nếu có, nếu không thì dùng vị trí tính toán
       const saved = savedPositionsRef.current[node.atomId];
       const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
       const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
@@ -201,12 +204,15 @@ function MindmapCanvas({
       });
 
       const children = node.children ?? [];
-      const anglePadding = 0.1;
+      
+      // Logic FeynmanAI: Chia đều góc cho node con trong sector của node cha
+      const anglePadding = 0.05; // Giảm padding để tạo khoảng cách nhỏ hơn
       const totalAngle = angleEnd - angleStart;
       const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
       const angleStep = adjustedAngle / Math.max(children.length, 1);
 
       children.forEach((child, index) => {
+        // Tính sector cho node con: chia đều góc của node cha
         const childAngleStart = angleStart + index * angleStep;
         const childAngleEnd = childAngleStart + angleStep;
 
@@ -225,11 +231,10 @@ function MindmapCanvas({
           },
         });
 
-        radialLayoutRecursive(
+        feynmanStyleLayout(
           child,
           centerX,
           centerY,
-          radius + 160,
           level + 1,
           childAngleStart,
           childAngleEnd,
@@ -246,40 +251,120 @@ function MindmapCanvas({
     (root: Atom & { children?: Atom[] }) => {
       const nodes: Node.Metadata[] = [];
       const edges: Edge.Metadata[] = [];
-      radialLayoutRecursive(root, 400, 300, 0, 0, 0, 2 * Math.PI, nodes, edges);
+      
+      // Logic FeynmanAI: Root node ở tâm, các tầng khác tỏa ra xung quanh
+      const centerX = 400;
+      const centerY = 300;
+      
+      // Xử lý root node đặc biệt: đặt ở tâm
+      if (root) {
+        const saved = savedPositionsRef.current[root.atomId];
+        const finalX = typeof saved?.x === 'number' ? saved.x : (typeof root.positionX === 'number' ? root.positionX : centerX);
+        const finalY = typeof saved?.y === 'number' ? saved.y : (typeof root.positionY === 'number' ? root.positionY : centerY);
+        
+        const fill = levelColors[0];
+        const minWidth = 100;
+        const maxWidth = 240;
+        const paddingX = 16;
+        const paddingY = 20;
+        
+        const approxWidth = root.title.length * 7.5 + paddingX;
+        const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
+        
+        const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
+        const wrapText = (text: string, maxChars: number): string => {
+          const words = text.split(' ');
+          const lines: string[] = [];
+          let currentLine = '';
+          for (const word of words) {
+            if ((currentLine + ' ' + word).trim().length <= maxChars) {
+              currentLine += (currentLine ? ' ' : '') + word;
+            } else {
+              lines.push(currentLine);
+              currentLine = word;
+            }
+          }
+          if (currentLine) lines.push(currentLine);
+          return lines.join('\n');
+        };
+        
+        const wrappedText = wrapText(root.title, charsPerLine);
+        const lineCount = wrappedText.split('\n').length;
+        const finalHeight = paddingY + lineCount * 18;
+        
+        nodes.push({
+          id: root.atomId,
+          x: finalX,
+          y: finalY,
+          shape: "rect",
+          label: wrappedText,
+          data: root,
+          size: { width: finalWidth, height: finalHeight },
+          attrs: {
+            body: {
+              fill,
+              stroke: root.atomId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
+              strokeWidth: 2,
+              rx: 12,
+              ry: 12,
+              filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
+            },
+            label: {
+              text: wrappedText,
+              fontSize: 13,
+              fontWeight: "bold",
+              fill: "#000",
+              textVerticalAnchor: "middle",
+              refX: "50%",
+              refY: "50%",
+              textAnchor: "middle",
+              lineHeight: 18,
+            },
+          },
+          interactable: true,
+        });
+        
+        // Xử lý children của root với logic FeynmanAI
+        const children = root.children ?? [];
+        if (children.length > 0) {
+          const angleStep = (2 * Math.PI) / children.length;
+          children.forEach((child, index) => {
+            const childAngleStart = index * angleStep;
+            const childAngleEnd = (index + 1) * angleStep;
+            
+            const edgeColor = levelColors[0];
+            edges.push({
+              source: root.atomId,
+              target: child.atomId,
+              connector: { name: "smooth" },
+              zIndex: 0,
+              attrs: {
+                line: {
+                  stroke: edgeColor,
+                  strokeWidth: 2,
+                  targetMarker: null,
+                },
+              },
+            });
+            
+            feynmanStyleLayout(
+              child,
+              centerX,
+              centerY,
+              1, // Level 1 cho children của root
+              childAngleStart,
+              childAngleEnd,
+              nodes,
+              edges
+            );
+          });
+        }
+      }
+      
       return { nodes, edges };
     },
-    [radialLayoutRecursive]
+    [feynmanStyleLayout, levelColors, selectedNodeId]
   );
-
-  // Helper để tạo tên file an toàn
-  const safeTitle = (t: string) => (t || '').replace(/[^a-zA-Z0-9-_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
-  const getExportFileName = () => {
-    // Ưu tiên title prop, nếu không lấy root node title
-    let exportTitle = title;
-    if (!exportTitle && atoms.length > 0) {
-      const root = atoms.find(a => !a.parentAtomId);
-      exportTitle = root?.title || 'mindmap';
-    }
-    return `${safeTitle(exportTitle || 'mindmap')}-mindmap.png`;
-  };
-
-  const handleExportImage = () => {
-    const graph = graphRef.current;
-    if (!graph) {
-      setNotification({ title: 'Error', message: 'Mindmap not found.', type: 'error' });
-      setTimeout(() => setNotification(null), 2000);
-      return;
-    }
-
-    try {
-      graph.exportPNG(getExportFileName().replace('.png', ''));
-    } catch (err) {
-      setNotification({ title: 'Error', message: 'Export failed.', type: 'error' });
-      setTimeout(() => setNotification(null), 2000);
-      console.error(err);
-    }
-  };
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
@@ -364,7 +449,7 @@ function MindmapCanvas({
       container: containerRef.current,
       autoResize: true,
       panning: true,
-      mousewheel: { enabled: true, modifiers: ["ctrl", "meta"] },
+      mousewheel: { enabled: true },
       background: { color: theme === "dark" ? "#0e0e11" : "#f9f9f9" },
       connecting: { allowBlank: false },
       interacting: { nodeMovable: !readOnly },
@@ -476,6 +561,28 @@ function MindmapCanvas({
     }
   }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
 
+  // Thêm effect để update background khi theme thay đổi
+  useEffect(() => {
+    console.log('🎨 Theme changed to:', theme);
+    if (containerRef.current) {
+      const newBackgroundColor = theme === "dark" ? "#10141d" : "#f9f9f9";
+      console.log('🎨 Setting background to:', newBackgroundColor);
+      
+      // Thêm delay để đảm bảo SVG đã được render
+      setTimeout(() => {
+        // Tìm SVG element của graph và update background
+        const svgElement = containerRef.current?.querySelector('svg');
+        if (svgElement) {
+          svgElement.style.backgroundColor = newBackgroundColor;
+          console.log('✅ Background updated successfully');
+        } else {
+          console.log('❌ SVG element not found after delay');
+        }
+      }, 100);
+    } else {
+      console.log('❌ Container ref not found');
+    }
+  }, [theme]);
 
   // Remove context menu on click outside or Escape
   const handleClick = (e?: MouseEvent) => {
@@ -509,7 +616,8 @@ function MindmapCanvas({
       />
       {/* Context Menu (React Portal) */}
       {contextMenu.visible && contextMenu.node && (() => {
-        console.log("Render context menu", contextMenu); return createPortal(
+        const isRootNode = !contextMenu.node.parentAtomId || contextMenu.node.parentAtomId === '';
+        return createPortal(
           <div
             id="context-menu"
             className="fixed z-[99999] min-w-[200px] bg-white border border-black rounded-xl shadow-md py-2"
@@ -553,60 +661,38 @@ function MindmapCanvas({
               <Plus size={20} /> Add child node
             </button>
             <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-            <button
-              className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
-              onClick={() => {
-                setChangeParentAtom(contextMenu.node!);
-                setShowChangeParent(true);
-                setContextMenu((m) => ({ ...m, visible: false }));
-              }}
-              role="menuitem"
-            >
-              <CornerDownRight size={20} /> Change parent node
-            </button>
+            {/* Nút Change parent node chỉ hiển thị nếu không phải root node */}
+            {!isRootNode && (
+              <button
+                className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
+                onClick={() => {
+                  setChangeParentAtom(contextMenu.node!);
+                  setShowChangeParent(true);
+                  setContextMenu((m) => ({ ...m, visible: false }));
+                }}
+                role="menuitem"
+              >
+                <CornerDownRight size={20} /> Change parent node
+              </button>
+            )}
             <div className="border-t border-dashed border-[var(--border)] mx-4 my-1" />
-            <button
-              className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
-              onClick={() => {
-                onNodeEdit?.(contextMenu.node!, 'delete');
-                setContextMenu((m) => ({ ...m, visible: false }));
-              }}
-              role="menuitem"
-            >
-              <Trash2 size={20} /> Delete node
-            </button>
+            {/* Nút Delete node chỉ hiển thị nếu không phải root node */}
+            {!isRootNode && (
+              <button
+                className="w-full flex items-center gap-3 px-5 py-3 text-left text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors font-semibold"
+                onClick={() => {
+                  onNodeEdit?.(contextMenu.node!, 'delete');
+                  setContextMenu((m) => ({ ...m, visible: false }));
+                }}
+                role="menuitem"
+              >
+                <Trash2 size={20} /> Delete node
+              </button>
+            )}
           </div>,
           document.body
         );
       })()}
-      {/* Export Controls */}
-      {!readOnly && (
-        <div className="absolute top-16 right-4 z-50 bg-white border border-black rounded-xl shadow-md px-6 py-4 space-y-3 text-sm flex flex-col min-w-[220px]">
-          <div className="flex gap-2 items-center">
-            <Share size={18} className="text-[var(--primary)]" />
-            <label className="text-[var(--foreground)] font-medium">Export format: <b>PNG</b></label>
-          </div>
-          <div className="flex gap-2 items-center">
-            <input
-              type="checkbox"
-              id="crop"
-              checked={exportCrop}
-              onChange={() => setExportCrop((prev) => !prev)}
-              className="accent-[var(--primary)]"
-            />
-            <label className="text-[var(--foreground)]" htmlFor="crop">
-              Mindmap only
-            </label>
-          </div>
-          <button
-            onClick={handleExportImage}
-            className="bg-[#FFA500] text-white px-4 py-2 rounded-lg hover:bg-[#FF8800] active:scale-95 transition-all w-full flex items-center justify-center gap-2 font-semibold shadow-md"
-            type="button"
-          >
-            Export
-          </button>
-        </div>
-      )}
       {/* Change Parent Modal */}
       {showChangeParent && changeParentAtom && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">

@@ -107,9 +107,9 @@ namespace NoteManagementFunction
                     return allNotesResponse;
                 }
 
-                // Extract noteId from path for archive/restore operations
+                // Extract noteId from path for archive/restore/review-data operations
                 string noteId = null;
-                if (path.Contains("/archive") || path.Contains("/restore"))
+                if (path.Contains("/archive") || path.Contains("/restore") || path.Contains("/review-data"))
                 {
                     var pathParts = path.Split('/');
                     if (pathParts.Length >= 3)
@@ -183,6 +183,7 @@ namespace NoteManagementFunction
                     "GET" when path.EndsWith("/tags") && path.Contains("/notes/") && !path.EndsWith("/notes/tags") => await new GetNoteTagsHandler(_noteService).GetTagByNoteId(request),
                     "PUT" when path.Contains("/archive") => await new ArchiveNoteHandler(_noteService, context).HandleAsync(request),
                     "PUT" when path.Contains("/restore") => await new RestoreNoteHandler(_noteService, context).HandleAsync(request),
+                    "DELETE" when path.Contains("/review-data") => await new ClearNoteReviewDataHandler(_noteService, context).HandleAsync(request),
                     "POST" when path.EndsWith("/notes/upload-image") => await new UploadImageHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/extract-text-from-document") => await new ExtractTextFromDocumentHandler().Handle(request, context),
                     "POST" when path.EndsWith("/notes/export") => await new ExportNoteHandler().Handle(System.Text.Json.JsonSerializer.Deserialize<ExportNoteRequest>(request.Body), context),

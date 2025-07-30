@@ -1,3 +1,5 @@
+# app/agent/note_quality_agent.py - POTENTIALLY KEEP VIETNAMESE (for Vietnamese users)
+
 from openai import OpenAI
 from app.config import OPENAI_API_KEY
 import re
@@ -5,17 +7,19 @@ import re
 client = OpenAI(api_key=OPENAI_API_KEY)
 
 def note_quality_agent(user_input: str, user_id: str):
+    """Note: Keeping Vietnamese for this tool as it's specifically for Vietnamese note evaluation"""
     system_prompt = """
-Bạn là chuyên gia đánh giá chất lượng ghi chú học tập. 
-Dựa trên nội dung ghi chú được cung cấp, hãy đánh giá theo 5 tiêu chí sau:
+You are an expert in evaluating learning note quality. 
+Based on the provided note content, please evaluate according to these 5 criteria:
 
-1. Mật độ kiến thức (Knowledge Density): % nội dung chứa thông tin hữu ích.
-2. Đa dạng khái niệm (Concept Diversity): mức độ phong phú về số lượng khái niệm.
-3. Cấu trúc logic (Logical Structure): tính mạch lạc, sắp xếp có hệ thống.
-4. Độ sâu kiến thức (Depth of Knowledge): mức độ chi tiết và phân tích sâu.
-5. Mức độ liên kết (Connectivity): sự kết nối giữa các ý tưởng, chủ đề.
+1. Knowledge Density: % of content containing useful information
+2. Concept Diversity: richness in number of concepts covered
+3. Logical Structure: coherence and systematic organization
+4. Depth of Knowledge: level of detail and deep analysis
+5. Connectivity: connections between ideas and topics
 
-Trả về kết quả dạng JSON, mỗi tiêu chí chấm từ 1 đến 10.
+Return results in JSON format, scoring each criterion from 1 to 10.
+Do not start your response with confirmatory words.
 """
 
     response = client.chat.completions.create(
@@ -28,14 +32,15 @@ Trả về kết quả dạng JSON, mỗi tiêu chí chấm từ 1 đến 10.
 
     result_text = response.choices[0].message.content
 
-
+    # Clean up any JSON formatting
     result_text = re.sub(r"```(?:json)?\n?", "", result_text)
     result_text = result_text.replace("```", "").strip()
-    # Cố gắng parse JSON trả về từ GPT
+    
+    # Try to parse JSON from GPT response
     import json
     try:
         evaluation = json.loads(result_text)
     except Exception as e:
-        evaluation = {"error": "Lỗi khi parse JSON", "raw_output": result_text}
+        evaluation = {"error": "JSON parsing error", "raw_output": result_text}
 
     return evaluation

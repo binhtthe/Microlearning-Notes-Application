@@ -299,6 +299,17 @@ function UnifiedSessionPageContent() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
+  // Function to handle back navigation based on sessionType
+  const handleBackNavigation = () => {
+    if (sessionType === 'note-specific' && noteId) {
+      // Navigate to note statistics page
+      router.push(`/notes/${noteId}/statistics`);
+    } else {
+      // Navigate to daily review page for daily sessions or fallback
+      router.push('/reviews/unified/atomDueReview');
+    }
+  };
+
   // Auto-redirect when session is paused based on session type
   React.useEffect(() => {
     if (status === 'paused') {
@@ -492,7 +503,7 @@ function UnifiedSessionPageContent() {
           <h3 className="text-lg font-semibold text-gray-900 mb-2">Session Error</h3>
           <p className="text-gray-600 mb-6">{error}</p>
           <button
-            onClick={() => router.push('/review')}
+            onClick={handleBackNavigation}
             className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
             Back to Review
@@ -525,7 +536,7 @@ function UnifiedSessionPageContent() {
             </div>
           )}
           <button
-            onClick={() => router.push('/review')}
+            onClick={handleBackNavigation}
             className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
             Back to Review
@@ -551,7 +562,7 @@ function UnifiedSessionPageContent() {
             {/* Left: Navigation and Title */}
             <div className="flex items-center space-x-2">
               <button
-                onClick={() => router.push('/reviews')}
+                onClick={handleBackNavigation}
                 className="p-1.5 rounded-lg border border-gray-300 hover:bg-gray-100 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4 text-gray-600" />
@@ -583,13 +594,13 @@ function UnifiedSessionPageContent() {
 
             {/* Center Section - Current Atom Info */}
             {currentAtom && (
-              <div className="hidden md:flex items-center space-x-4 bg-gray-100 rounded-lg px-4 py-2 border border-gray-200">
-                <Brain className="w-4 h-4 text-primary" />
-                <div className="text-center">
-                  <p className="text-sm font-medium text-gray-900 truncate max-w-48">
+              <div className="hidden md:flex items-center space-x-3 bg-gray-100 rounded-lg px-3 py-1.5 border border-gray-200 max-w-xs">
+                <Brain className="w-4 h-4 text-primary flex-shrink-0" />
+                <div className="text-center min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-900 truncate">
                     {currentAtom.title}
                   </p>
-                  <div className="flex items-center justify-center space-x-3 text-xs text-gray-600">
+                  <div className="flex items-center justify-center space-x-2 text-xs text-gray-600">
                     <span>Level {
                       // Show appropriate level based on context
                       (currentQuestion?.level === 2 || (hasAnswered && feedback?.level === 2)) ? 2 :
@@ -828,8 +839,8 @@ function UnifiedSessionPageContent() {
             onAnswerChange={setUserAnswer}
             onSubmitAnswer={submitAnswer}
             onContinueAfterFeedback={continueAfterSuccess}
-            onBackToReview={() => router.push('/reviews')}
-            onEndSession={() => router.push('/reviews')}
+            onBackToReview={handleBackNavigation}
+            onEndSession={handleBackNavigation}
             onStartLevel2={generateLevel2Question}
             onContinueToNextAtom={continueToNextAtom}
             onPauseSession={pauseSession}
@@ -1161,8 +1172,8 @@ function UnifiedSessionPageContent() {
           onAnswerChange={setUserAnswer}
           onSubmitAnswer={submitAnswer}
           onContinueAfterFeedback={continueAfterSuccess}
-          onBackToReview={() => router.push('/reviews')}
-          onEndSession={() => router.push('/reviews')}
+          onBackToReview={handleBackNavigation}
+          onEndSession={handleBackNavigation}
           onGenerateLevel3Question={generateLevel3Question}
           onSwapQuestion={swapLevel3Question}
           onContinueToNextAtom={continueToNextAtom}

@@ -8,7 +8,7 @@ import {
   SmartSuggestion,
 } from "../../types/chat.types";
 import { MessageBubble } from "./MessageBubble";
-import { MemoryPanel } from "./MemoryPanel";
+// import { MemoryPanel } from "./MemoryPanel";
 import { LoadingSpinner } from "../ui/LoadingSpinner";
 
 interface ChatMessagesProps {
@@ -30,8 +30,8 @@ interface ChatMessagesProps {
 
 export const ChatMessages: React.FC<ChatMessagesProps> = ({
   messages,
-  memoryContext,
-  onPersonalizedSuggestion,
+  // memoryContext,
+  // onPersonalizedSuggestion,
   isLoading,
   waitingForApproval,
   actionLoading, // ✅ NEW: Action loading state
@@ -51,12 +51,12 @@ export const ChatMessages: React.FC<ChatMessagesProps> = ({
       <div className="px-8 py-6">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Memory Panel - Enhanced Design */}
-          {memoryContext && (
+          {/* {memoryContext && (
             <MemoryPanel
               memoryContext={memoryContext}
               onSuggestionClick={onPersonalizedSuggestion}
             />
-          )}
+          )} */}
 
           {/* Messages */}
           {messages.map((msg, idx) => {

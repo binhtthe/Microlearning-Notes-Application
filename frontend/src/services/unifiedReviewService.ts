@@ -181,6 +181,7 @@ export interface UnifiedQuestionData {
 
 export interface UnifiedAttempt {
   attemptId: string;
+  questionId?: string; // Link to specific question in UnifiedSessionQuestions
   attemptNumber: number;
   level: number;
   timestamp: string;
@@ -270,6 +271,11 @@ export interface GenerateQuestionRequest {
   level: number;
   questionType?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
+
+  // Uniqueness parameters for Level 3 question generation
+  previousQuestion?: string;
+  forceUnique?: boolean;
+  variationSeed?: string;
 }
 
 

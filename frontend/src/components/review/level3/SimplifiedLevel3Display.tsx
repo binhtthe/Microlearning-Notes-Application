@@ -79,7 +79,7 @@ export function SimplifiedLevel3Display({
   const canSwapQuestion = questionSwapCount < maxQuestionSwaps;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-h-0">
 
       {/* Main Question */}
       <div className="bg-white border-2 border-red-400 rounded-lg shadow-md">
@@ -172,7 +172,7 @@ export function SimplifiedLevel3Display({
       )}
 
       {/* Answer Input Section */}
-      <div className="bg-white border border-blue-200 rounded-lg shadow-md">
+      <div className="bg-white border border-blue-200 rounded-lg shadow-md flex-1 min-h-0">
         <div className="px-4 py-3 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-lg">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -190,15 +190,15 @@ export function SimplifiedLevel3Display({
             </div>
           </div>
         </div>
-        <div className="p-4 bg-blue-50/30">
+        <div className="p-4 bg-blue-50/30 flex-1 min-h-0">
           {/* Text Area */}
-          <div className="relative">
+          <div className="relative flex-1 min-h-0">
             <textarea
               value={userAnswer}
               onChange={(e) => onAnswerChange(e.target.value)}
               disabled={hasAnswered}
               placeholder="Provide a clear and structured response with practical examples..."
-              className={`w-full h-64 p-4 border-2 rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
+              className={`w-full min-h-[200px] max-h-[400px] p-4 border-2 rounded-lg resize-none transition-all duration-200 text-sm leading-relaxed ${
                 hasAnswered
                   ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
                   : userAnswer.length > 0

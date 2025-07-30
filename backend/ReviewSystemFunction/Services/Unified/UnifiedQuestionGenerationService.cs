@@ -15,20 +15,7 @@ using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Services.Unified
 {
-    /// <summary>
-    /// OpenAI analysis result for RAG context extraction across any field/domain
-    /// </summary>
-    public class OpenAIRAGAnalysis
-    {
-        public string DetectedField { get; set; }
-        public List<string> KeyConcepts { get; set; }
-        public List<string> RelevantSections { get; set; }
-        public List<ContextChunk> RelevantChunks { get; set; }
-        public double RelevanceScore { get; set; }
-        public double QualityScore { get; set; }
-        public string Summary { get; set; }
-        public Dictionary<string, object> FieldSpecificData { get; set; }
-    }
+
 
     /// <summary>
     /// Unified question generation service that embeds all level-specific logic
@@ -170,7 +157,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate Level 3 question (Application) - calls Python Lambda function with RAG context
+        /// Generate Level 3 question (Application) - calls Python Lambda function with enhanced RAG context, parallel processing, and ultra-quality prompting
         /// </summary>
         public async Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
             string atomId,
@@ -179,45 +166,61 @@ namespace ReviewSystemFunction.Services.Unified
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             context.Logger.LogInformation($"[UnifiedQuestionGen] Generating Level 3 question for atom: {atomId}");
 
             try
             {
-                // Step 1: Try to get RAG context from the note
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Attempting to retrieve RAG context for atom: {atomId} from note: {noteId}");
-                var ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
+                // Step 1: Parallel RAG context retrieval and content analysis
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Starting parallel RAG context retrieval and content analysis for atom: {atomId}");
 
-                // Step 2: Determine what content to send to Level3QuestionGenerationFunction
-                string contentToSend;
+                var ragContextTask = RetrieveRAGContextAsync(atomContent, noteId, context);
+                var contentAnalysisTask = AnalyzeContentForOptimization(atomContent, difficultyLevel, context);
+
+                // Wait for both tasks to complete in parallel
+                var ragContext = await ragContextTask;
+                var contentAnalysis = await contentAnalysisTask;
+
+                // Step 2: Enhanced content source determination with quality scoring
                 string contentSource;
+                string ragContextToSend = "";
+                double contextQualityScore = 0.0;
 
                 if (!string.IsNullOrEmpty(ragContext.CombinedContext) &&
                     ragContext.RelevanceScore > 0.3 &&
                     !ragContext.Metadata.ContainsKey("fallback"))
                 {
-                    // RAG worked - send the enhanced context to Python Lambda
-                    contentToSend = ragContext.CombinedContext;
-                    contentSource = "rag_context";
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using RAG context: {contentToSend.Length} chars, relevance: {ragContext.RelevanceScore:F2}");
+                    // Enhanced RAG context available - use both atom content and RAG context
+                    ragContextToSend = ragContext.CombinedContext;
+                    contentSource = "enhanced_rag_context";
+                    contextQualityScore = ragContext.RelevanceScore * ragContext.QualityScore;
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using enhanced RAG context: atom ({atomContent.Length} chars) + RAG ({ragContextToSend.Length} chars), quality: {contextQualityScore:F2}");
                 }
                 else
                 {
-                    // RAG failed or note has no content - send atom content only to Python Lambda
-                    contentToSend = atomContent;
-                    contentSource = "atom_only";
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] RAG unavailable, using atom content only: {contentToSend.Length} chars");
+                    // Use atom content with simulated enhanced context
+                    ragContextToSend = GenerateEnhancedContextFallback(atomContent, contentAnalysis);
+                    contentSource = "enhanced_atom_context";
+                    contextQualityScore = 0.7; // Good quality for enhanced atom context
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using enhanced atom context: {atomContent.Length} chars + enhanced context {ragContextToSend.Length} chars");
                 }
 
-                // Step 3: Send the determined content to Level3QuestionGenerationFunction
+                // Step 3: Send both atom content and RAG context to Level3QuestionGenerationFunction with uniqueness parameters
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
-                    contentToSend, // Either RAG context or atom content
+                    atomContent, // Always send atom content
+                    ragContextToSend, // Send RAG context if available
                     contentSource,
                     questionType,
                     difficultyLevel,
                     includeRealWorld,
-                    context);
+                    context,
+                    previousQuestion,
+                    forceUnique,
+                    variationSeed);
 
                 // Step 4: Convert Python response to UnifiedQuestionData
                 var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, difficultyLevel, context);
@@ -235,30 +238,35 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Call Level 3 question generation Python Lambda function
+        /// Call Level 3 question generation Python Lambda function with uniqueness support
         /// </summary>
         private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
-            string content,
+            string atomContent,
+            string ragContext,
             string contentSource,
             string questionType,
             string difficultyLevel,
             bool includeRealWorld,
-            ILambdaContext context)
+            ILambdaContext context,
+            string previousQuestion = null,
+            bool forceUnique = false,
+            string variationSeed = null)
         {
             if (string.IsNullOrEmpty(_level3QuestionGenerationApiUrl))
             {
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
-            // Send content to Level3QuestionGenerationFunction (either RAG context or atom content)
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: {content.Length} chars");
+            // Send both atom content and RAG context to Level3QuestionGenerationFunction
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: atom content {atomContent.Length} chars, RAG context {ragContext.Length} chars");
 
             // Prepare request data for Python Lambda function (using camelCase for consistency)
             var requestData = new
             {
-                // Primary content (either RAG context or atom content)
-                context = content,
-                contentSource = contentSource, // Indicates whether this is RAG context or atom content
+                // Separate atom content and RAG context
+                content = atomContent, // The atom content itself
+                context = ragContext, // RAG-retrieved context from the note
+                contentSource = contentSource, // Indicates whether RAG context is available
 
                 // Question generation parameters
                 questionType = questionType,
@@ -267,9 +275,16 @@ namespace ReviewSystemFunction.Services.Unified
                 includeRealWorld = includeRealWorld,
                 multiStep = false,
 
+                // NEW: Uniqueness parameters for ultra-fast generation
+                previousQuestion = previousQuestion ?? "",
+                forceUnique = forceUnique,
+                variationSeed = variationSeed ?? $"cs_{DateTime.UtcNow.Ticks}_{Guid.NewGuid().ToString("N")[..8]}",
+
                 // Backward compatibility - send content as multiple parameter names
-                atomContent = content,
-                atom_content = content,
+                atomContent = atomContent,
+                atom_content = atomContent,
+                ragContext = ragContext,
+                rag_context = ragContext,
                 difficulty_level = difficultyLevel,
                 question_type = questionType,
                 industry_focus = "auto",
@@ -1085,26 +1100,30 @@ namespace ReviewSystemFunction.Services.Unified
 
             // Log the raw response for debugging
             context.Logger.LogInformation($"[UnifiedQuestionGen] Raw Python response: {responseContent}");
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {apiResponse.questionType}");
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {apiResponse.pairs != null}");
+
+            // Extract the question data from the nested structure
+            var questionResponse = apiResponse.question ?? apiResponse;
+
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Question type: {questionResponse.questionType}");
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Has pairs: {questionResponse.pairs != null}");
 
             var questionData = new LevelQuestionData
             {
                 Level = 1,
                 AtomId = atomId,
-                QuestionType = apiResponse.questionType?.ToString() ?? "multiple_choice",
-                Question = apiResponse.questionText?.ToString() ?? "",
-                Options = apiResponse.options?.ToObject<List<string>>() ?? new List<string>(),
-                CorrectAnswer = apiResponse.correctAnswer?.ToString() ?? "",
-                Hint = apiResponse.hint?.ToString() ?? "", // Python returns single hint as string
-                Guidance = apiResponse.guidance?.ToString() ?? ""
+                QuestionType = questionResponse.questionType?.ToString() ?? "multiple_choice",
+                Question = questionResponse.questionText?.ToString() ?? "",
+                Options = questionResponse.options?.ToObject<List<string>>() ?? new List<string>(),
+                CorrectAnswer = questionResponse.correctAnswer?.ToString() ?? "",
+                Hint = questionResponse.hint?.ToString() ?? "", // Python returns single hint as string
+                Guidance = questionResponse.guidance?.ToString() ?? ""
             };
 
             // Handle matching questions - convert pairs to QuestionPair objects
-            if (apiResponse.pairs != null)
+            if (questionResponse.pairs != null)
             {
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Processing pairs: {apiResponse.pairs}");
-                var pairs = apiResponse.pairs.ToObject<List<dynamic>>();
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Processing pairs: {questionResponse.pairs}");
+                var pairs = questionResponse.pairs.ToObject<List<dynamic>>();
                 var questionPairs = new List<QuestionPair>();
                 foreach (var pair in pairs)
                 {
@@ -1125,10 +1144,10 @@ namespace ReviewSystemFunction.Services.Unified
             }
 
             // Handle flashcard questions
-            if (apiResponse.front != null && apiResponse.back != null)
+            if (questionResponse.front != null && questionResponse.back != null)
             {
-                questionData.Front = apiResponse.front.ToString();
-                questionData.Back = apiResponse.back.ToString();
+                questionData.Front = questionResponse.front.ToString();
+                questionData.Back = questionResponse.back.ToString();
             }
 
             return questionData;
@@ -1438,18 +1457,18 @@ Focus on finding content that would help create better educational questions abo
                     RelevantSections = analysisData["relevantSections"]?.ToObject<List<string>>() ?? new List<string>(),
                     RelevanceScore = analysisData["relevanceScore"]?.ToObject<double>() ?? 0.5,
                     QualityScore = analysisData["qualityScore"]?.ToObject<double>() ?? 0.5,
-                    Summary = analysisData["summary"]?.ToString() ?? "",
-                    FieldSpecificData = new Dictionary<string, object>()
+                    ContextSummary = analysisData["summary"]?.ToString() ?? "",
+                    ApplicationHints = new List<string>()
                 };
 
                 // Convert relevant sections to context chunks
                 analysis.RelevantChunks = CreateContextChunksFromSections(analysis.RelevantSections, noteContent);
 
-                // Add field-specific terms if available
+                // Add application hints if available
                 var fieldTerms = analysisData["fieldSpecificTerms"]?.ToObject<List<string>>();
                 if (fieldTerms != null)
                 {
-                    analysis.FieldSpecificData["fieldSpecificTerms"] = fieldTerms;
+                    analysis.ApplicationHints = fieldTerms;
                 }
 
                 context.Logger.LogInformation($"[RAG] Parsed OpenAI analysis: {analysis.DetectedField} field, {analysis.KeyConcepts.Count} concepts");
@@ -1528,9 +1547,9 @@ Focus on finding content that would help create better educational questions abo
             }
 
             // Add summary if available
-            if (!string.IsNullOrEmpty(analysis.Summary))
+            if (!string.IsNullOrEmpty(analysis.ContextSummary))
             {
-                contextBuilder.Add($"\nContext Summary: {analysis.Summary}");
+                contextBuilder.Add($"\nContext Summary: {analysis.ContextSummary}");
             }
 
             var combinedContext = string.Join("\n", contextBuilder);
@@ -3066,6 +3085,120 @@ This should help solve the issue.";
 
         #endregion
 
+        #region Enhanced Content Analysis and Optimization
+
+        /// <summary>
+        /// Analyze content for optimization opportunities
+        /// </summary>
+        private async Task<ContentOptimizationResult> AnalyzeContentForOptimization(string atomContent, string difficultyLevel, ILambdaContext context)
+        {
+            return await Task.Run(() =>
+            {
+                var words = atomContent.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                var complexity = CalculateContentComplexity(atomContent, words);
+                var domain = DetermineDomainContext(atomContent, new List<ContextChunk>());
+                var keyConcepts = ExtractKeyConcepts(atomContent, words);
+
+                return new ContentOptimizationResult
+                {
+                    Complexity = complexity,
+                    Domain = domain,
+                    KeyConcepts = keyConcepts,
+                    WordCount = words.Length,
+                    RecommendedQuestionType = DetermineOptimalQuestionType(complexity, domain, difficultyLevel),
+                    InterdisciplinaryPotential = CalculateInterdisciplinaryPotential(atomContent, domain)
+                };
+            });
+        }
+
+        /// <summary>
+        /// Generate enhanced context fallback when RAG is not available
+        /// </summary>
+        private string GenerateEnhancedContextFallback(string atomContent, ContentOptimizationResult analysis)
+        {
+            var enhancedContext = $@"
+Enhanced Context Analysis:
+
+Primary Domain: {analysis.Domain}
+Content Complexity: {analysis.Complexity:F2}
+Key Concepts: {string.Join(", ", analysis.KeyConcepts)}
+
+Interdisciplinary Connections:
+- Technology Integration: How this concept applies in digital transformation and automation
+- Business Applications: Strategic implications for organizational decision-making and competitive advantage
+- Social Impact: Broader societal implications, ethical considerations, and community effects
+- Innovation Opportunities: Potential for creative problem-solving and breakthrough solutions
+
+Cross-Domain Thinking Prompts:
+- Systems Perspective: How does this concept interact with larger systems and ecosystems?
+- Stakeholder Analysis: What different perspectives and interests are involved?
+- Future Implications: How might this concept evolve and impact future developments?
+- Scalability Considerations: How does implementation vary across different scales and contexts?
+
+Real-World Application Scenarios:
+- Industry Implementation: Practical applications across different sectors and use cases
+- Problem-Solving Framework: Structured approach to applying this concept to complex challenges
+- Innovation Catalyst: How this concept can drive innovation and creative solutions
+- Strategic Decision-Making: Using this concept to inform high-level strategic choices
+";
+
+            return enhancedContext.Trim();
+        }
+
+        /// <summary>
+        /// Calculate interdisciplinary potential of content
+        /// </summary>
+        private double CalculateInterdisciplinaryPotential(string content, string domain)
+        {
+            var basePotential = 0.5;
+
+            // Check for cross-domain keywords
+            var crossDomainKeywords = new[]
+            {
+                "system", "process", "strategy", "innovation", "analysis", "design", "implementation",
+                "optimization", "integration", "transformation", "collaboration", "communication"
+            };
+
+            var crossDomainScore = crossDomainKeywords.Count(keyword =>
+                content.ToLower().Contains(keyword)) * 0.1;
+
+            // Bonus for interdisciplinary domain
+            var domainBonus = domain == "interdisciplinary" ? 0.3 : 0.0;
+
+            return Math.Min(1.0, basePotential + crossDomainScore + domainBonus);
+        }
+
+        /// <summary>
+        /// Determine optimal question type based on analysis
+        /// </summary>
+        private string DetermineOptimalQuestionType(double complexity, string domain, string difficultyLevel)
+        {
+            if (complexity > 0.7 && difficultyLevel == "hard")
+                return "systems_analysis";
+            else if (domain == "technology" && complexity > 0.5)
+                return "design_challenge";
+            else if (domain == "business")
+                return "strategic_scenario";
+            else if (complexity > 0.6)
+                return "problem_solving";
+            else
+                return "application";
+        }
+
+        /// <summary>
+        /// Content optimization result
+        /// </summary>
+        public class ContentOptimizationResult
+        {
+            public double Complexity { get; set; }
+            public string Domain { get; set; }
+            public List<string> KeyConcepts { get; set; } = new List<string>();
+            public int WordCount { get; set; }
+            public string RecommendedQuestionType { get; set; }
+            public double InterdisciplinaryPotential { get; set; }
+        }
+
+        #endregion
 
     }
 }
