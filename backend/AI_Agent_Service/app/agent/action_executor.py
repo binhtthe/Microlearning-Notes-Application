@@ -116,15 +116,37 @@ class ActionExecutor:
             
             if response.status_code in [200, 201]:
                 # ✅ FIXED: Proper indentation and null checks
-                note_id = str(uuid.uuid4())  # Default fallback
+                note_id = None
                 try:
                     if response.content:  # ✅ Fixed indentation
                         response_data = response.json()  # ✅ Fixed indentation
+                        print(f"🔍 DEBUG: API Response: {response_data}")
                         if response_data and isinstance(response_data, dict):
-                            note_id = response_data.get("noteId", note_id)
+                            if "data" in response_data and isinstance(response_data["data"], dict):
+                                note_id = response_data["data"].get("noteId")
+                                print(f"✅ Found noteId in data: {note_id}")
+                            else:
+                                note_id = response_data.get("noteId")
+                                print(f"✅ Found noteId in response: {note_id}")
+                                
+                                
+                        
+                            
+                                        
                 except Exception as json_error:
                     print(f"⚠️ JSON parse error: {json_error}")
+                    print(f"🔍 Raw response text: {response.text}")
                     # Continue with default note_id
+                if not note_id:
+                    print(f"❌ CRITICAL: Could not extract noteId from API response")
+                    print(f"🔍 Response status: {response.status_code}")
+                    print(f"🔍 Response content: {response.text}")
+                    return {
+                        "note_creation_result": "❌ **Note creation failed**\n\nServer did not return a valid note ID. The note may not have been saved properly.",
+                        "action_completed": False,
+                        "error": "missing_note_id_from_api"
+                    }
+                print(f"✅ Note created successfully with ID: {note_id}")
                 
                 # ✅ FIXED: Proper follow-up suggestions logic
                 follow_up_suggestions = []
