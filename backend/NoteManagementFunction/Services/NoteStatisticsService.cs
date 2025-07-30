@@ -562,16 +562,17 @@ namespace NoteManagementFunction.Services
             try
             {
                 // Scan for sessions that contain this atom in their AtomProgresses
-                // Note: AtomProgresses is a complex JSON structure, so we'll use a broader filter
+                // Use a broader scan since AtomProgresses is a complex JSON structure
                 var scanRequest = new ScanRequest
                 {
                     TableName = _unifiedReviewSessionsTableName,
-                    FilterExpression = "contains(AtomProgresses, :atomId)",
+                    FilterExpression = "contains(AtomProgresses, :atomId) OR contains(AtomProgresses, :atomIdQuoted)",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        { ":atomId", new AttributeValue { S = atomId } }
+                        { ":atomId", new AttributeValue { S = atomId } },
+                        { ":atomIdQuoted", new AttributeValue { S = $"\"{atomId}\"" } } // Try with quotes in case JSON is formatted
                     },
-                    Limit = 50 // Limit to recent sessions
+                    Limit = 100 // Increase limit to catch more sessions
                 };
 
                 Console.WriteLine($"[DEBUG] GetOptimizedReviewSessionsForAtomAsync: Scanning table: {_unifiedReviewSessionsTableName}");
@@ -585,10 +586,18 @@ namespace NoteManagementFunction.Services
                         var session = ParseUnifiedReviewSessionFromDynamoItem(item);
                         if (session != null)
                         {
-                            // Check if this session contains the atom by examining AtomProgresses JSON
-                            // For now, we'll add all sessions and let the caller filter if needed
-                            // TODO: Implement proper AtomProgresses parsing to check for specific atomId
-                            sessions.Add(session);
+                            // Check if this session actually contains the atom in its AtomProgresses
+                            bool containsAtom = session.AtomProgresses?.Any(ap => ap.AtomId == atomId) ?? false;
+
+                            if (containsAtom)
+                            {
+                                sessions.Add(session);
+                                Console.WriteLine($"[DEBUG] GetOptimizedReviewSessionsForAtomAsync: Session {session.SessionId} contains atom {atomId}");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"[DEBUG] GetOptimizedReviewSessionsForAtomAsync: Session {session.SessionId} does not contain atom {atomId}");
+                            }
                         }
                     }
                     catch (Exception itemEx)
@@ -684,30 +693,62 @@ namespace NoteManagementFunction.Services
 
                 // Parse AtomProgresses to extract atom IDs and their positions for statistics
                 var atomProgresses = new List<UnifiedAtomProgress>();
-                if (item.ContainsKey("AtomProgresses") && item["AtomProgresses"].L != null)
+                if (item.ContainsKey("AtomProgresses"))
                 {
                     try
                     {
-                        for (int i = 0; i < item["AtomProgresses"].L.Count; i++)
+                        // Check if AtomProgresses is stored as a JSON string (new format)
+                        if (item["AtomProgresses"].S != null)
                         {
-                            var atomProgressItem = item["AtomProgresses"].L[i];
-                            if (atomProgressItem.M != null && atomProgressItem.M.ContainsKey("AtomId"))
-                            {
-                                var atomId = atomProgressItem.M["AtomId"].S;
-                                var completionStatus = atomProgressItem.M.ContainsKey("CompletionStatus")
-                                    ? atomProgressItem.M["CompletionStatus"].S
-                                    : "not_started";
+                            var atomProgressesJson = item["AtomProgresses"].S;
+                            var atomProgressList = System.Text.Json.JsonSerializer.Deserialize<List<Dictionary<string, object>>>(atomProgressesJson);
 
-                                // Create a minimal UnifiedAtomProgress with position information
-                                atomProgresses.Add(new UnifiedAtomProgress
+                            for (int i = 0; i < atomProgressList.Count; i++)
+                            {
+                                var atomProgressItem = atomProgressList[i];
+                                if (atomProgressItem.ContainsKey("AtomId"))
                                 {
-                                    AtomId = atomId,
-                                    CompletionStatus = completionStatus,
-                                    // Store the atom's position in the session for status determination
-                                    Title = i.ToString() // Temporarily store position as title for easy access
-                                });
+                                    var atomId = atomProgressItem["AtomId"].ToString();
+                                    var completionStatus = atomProgressItem.ContainsKey("CompletionStatus")
+                                        ? atomProgressItem["CompletionStatus"].ToString()
+                                        : "not_started";
+
+                                    // Create a minimal UnifiedAtomProgress with position information
+                                    atomProgresses.Add(new UnifiedAtomProgress
+                                    {
+                                        AtomId = atomId,
+                                        CompletionStatus = completionStatus,
+                                        // Store the atom's position in the session for status determination
+                                        Title = i.ToString() // Temporarily store position as title for easy access
+                                    });
+                                }
                             }
                         }
+                        // Check if AtomProgresses is stored as a DynamoDB List (old format)
+                        else if (item["AtomProgresses"].L != null)
+                        {
+                            for (int i = 0; i < item["AtomProgresses"].L.Count; i++)
+                            {
+                                var atomProgressItem = item["AtomProgresses"].L[i];
+                                if (atomProgressItem.M != null && atomProgressItem.M.ContainsKey("AtomId"))
+                                {
+                                    var atomId = atomProgressItem.M["AtomId"].S;
+                                    var completionStatus = atomProgressItem.M.ContainsKey("CompletionStatus")
+                                        ? atomProgressItem.M["CompletionStatus"].S
+                                        : "not_started";
+
+                                    // Create a minimal UnifiedAtomProgress with position information
+                                    atomProgresses.Add(new UnifiedAtomProgress
+                                    {
+                                        AtomId = atomId,
+                                        CompletionStatus = completionStatus,
+                                        // Store the atom's position in the session for status determination
+                                        Title = i.ToString() // Temporarily store position as title for easy access
+                                    });
+                                }
+                            }
+                        }
+
                         Console.WriteLine($"[DEBUG] ParseUnifiedReviewSessionFromDynamoItem: Parsed {atomProgresses.Count} atom progresses for session {sessionId}");
                     }
                     catch (Exception parseEx)
@@ -1032,10 +1073,10 @@ namespace NoteManagementFunction.Services
                 return "failed";
             }
 
-            // Check if this atom is currently active in any session
-            if (IsAtomCurrentlyActiveInSession(atomId, sessions))
+            // Check if this atom is in progress (user paused at this atom and it hasn't failed)
+            if (IsAtomInProgress(atomId, sessions, attempts))
             {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Atom is currently active in session - in_progress");
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Atom is in progress (paused at this atom) - in_progress");
                 return "in_progress";
             }
 
@@ -1051,30 +1092,40 @@ namespace NoteManagementFunction.Services
         }
 
         /// <summary>
-        /// Check if an atom is currently active (being reviewed) in any session
-        /// An atom is active if the session's CurrentAtomIndex matches the atom's position in that session
+        /// Check if an atom is currently in progress based on session pause state
+        /// An atom is in progress if:
+        /// 1. User paused at this atom's index in an active/paused session, AND
+        /// 2. The atom hasn't failed at any level
         /// </summary>
-        private bool IsAtomCurrentlyActiveInSession(string atomId, List<UnifiedReviewSession> sessions)
+        private bool IsAtomInProgress(string atomId, List<UnifiedReviewSession> sessions, List<UnifiedAttempt> attempts)
         {
+            // First check if the atom has failed - if so, it's not in progress
+            if (HasActualFailure(ValidateAttempts(attempts)))
+            {
+                Console.WriteLine($"[DEBUG] IsAtomInProgress: Atom {atomId} has failed - not in progress");
+                return false;
+            }
+
+            // Check if user paused at this atom in any active/paused session
             foreach (var session in sessions)
             {
                 // Only check active or paused sessions
                 if (session.Status != "active" && session.Status != "paused")
                     continue;
 
-                // Check if this atom is at the current position in the session
+                // Check if this atom is at the current pause position in the session
                 if (session.AtomProgresses != null && session.CurrentAtomIndex < session.AtomProgresses.Count)
                 {
                     var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
                     if (currentAtom.AtomId == atomId)
                     {
-                        Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is active at index {session.CurrentAtomIndex} in session {session.SessionId}");
+                        Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) in session {session.SessionId} - in progress");
                         return true;
                     }
                 }
             }
 
-            Console.WriteLine($"[DEBUG] IsAtomCurrentlyActiveInSession: Atom {atomId} is not currently active in any session");
+            Console.WriteLine($"[DEBUG] IsAtomInProgress: Atom {atomId} is not at current pause position in any session");
             return false;
         }
 
