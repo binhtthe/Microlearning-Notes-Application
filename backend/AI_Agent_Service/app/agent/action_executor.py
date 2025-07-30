@@ -267,8 +267,10 @@ class ActionExecutor:
                 "content": content,
                 "chunkSize": 250,
                 "chunkOverlap": 50,
-                "noteId": note_id if note_id else None,
+                "noteId": note_id
             }
+            print(f"🔄 Calling atoms extraction API with noteId: {note_id}")
+            print(f"📦 Extract payload: userId={user_id}, noteId={note_id}, content_length={len(content)}")
             
             print(f"🔄 Calling atoms extraction API...")
             
