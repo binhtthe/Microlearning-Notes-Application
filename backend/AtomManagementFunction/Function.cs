@@ -38,6 +38,9 @@ public class Function
     private readonly ExportAtomHandler _exportAtomHandler;
     private readonly BatchSoftDeleteAtomsHandler _batchSoftDeleteAtomsHandler;
     private readonly UpdateAtomPositionHandler _updateAtomPositionHandler;
+    private readonly GetTrashedAtomsByNoteHandler _getTrashedAtomsByNoteHandler;
+    private readonly BatchPermanentlyDeleteAtomsHandler _batchPermanentlyDeleteAtomsHandler;
+    private readonly BatchRestoreAtomsFromTrashHandler _batchRestoreAtomsFromTrashHandler;
     /// <summary>
     /// Constructor that initializes the dependency chain:
     /// DynamoDBClient -> Repository -> Service -> Handlers
@@ -88,6 +91,9 @@ public class Function
         _exportAtomHandler = new ExportAtomHandler(atomRepository);
         _batchSoftDeleteAtomsHandler = new BatchSoftDeleteAtomsHandler(_atomService);
         _updateAtomPositionHandler = new UpdateAtomPositionHandler(_atomService);
+        _getTrashedAtomsByNoteHandler = new GetTrashedAtomsByNoteHandler(_atomService);
+        _batchPermanentlyDeleteAtomsHandler = new BatchPermanentlyDeleteAtomsHandler(_atomService);
+        _batchRestoreAtomsFromTrashHandler = new BatchRestoreAtomsFromTrashHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -232,6 +238,21 @@ public class Function
             else if (method == "POST" && path == "/atoms/batch-soft-delete")
             {
                 response = await _batchSoftDeleteAtomsHandler.HandleAsync(request);
+            }
+            else if (method == "GET" && path == "/atoms/trashed-by-note")
+            {
+                context.Logger.LogInformation($"Routing to GetTrashedAtomsByNoteHandler for path: {path}");
+                response = await _getTrashedAtomsByNoteHandler.HandleAsync(request);
+            }
+            else if (method == "DELETE" && path == "/atoms/batch-permanent-delete")
+            {
+                context.Logger.LogInformation($"Routing to BatchPermanentlyDeleteAtomsHandler for path: {path}");
+                response = await _batchPermanentlyDeleteAtomsHandler.HandleAsync(request);
+            }
+            else if (method == "POST" && path == "/atoms/batch-restore-from-trash")
+            {
+                context.Logger.LogInformation($"Routing to BatchRestoreAtomsFromTrashHandler for path: {path}");
+                response = await _batchRestoreAtomsFromTrashHandler.HandleAsync(request);
             }
             else
             {

@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { router } from 'expo-router';
+import { AppState, AppStateStatus } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { authService } from '../services/api/authService';
 import { setAuthContextRefreshFunction } from '../services/api/client';
@@ -49,10 +50,12 @@ const TOKEN_KEY = 'notesprint_auth_token';
 const REFRESH_TOKEN_KEY = 'notesprint_refresh_token';
 const USER_DATA_KEY = 'notesprint_user_data';
 
-// Token refresh configuration
-const TOKEN_REFRESH_THRESHOLD = 5 * 60; // 5 minutes before expiry
-const MAX_REFRESH_RETRIES = 3;
-const REFRESH_RETRY_DELAY = 1000; // 1 second
+// Token refresh configuration - More aggressive refresh strategy
+const TOKEN_REFRESH_THRESHOLD = 10 * 60; // 10 minutes before expiry (more aggressive)
+const MAX_REFRESH_RETRIES = 5; // More retries
+const REFRESH_RETRY_DELAY = 2000; // 2 seconds between retries
+const BACKGROUND_REFRESH_INTERVAL = 60 * 1000; // Check every 1 minute
+const PROACTIVE_REFRESH_THRESHOLD = 15 * 60; // 15 minutes before expiry for proactive refresh
 
 // Auth provider component
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -60,6 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState<UserData | null>(null);
   const [tokenExpiryWarning, setTokenExpiryWarning] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastRefreshAttempt, setLastRefreshAttempt] = useState<number>(0);
 
   // Set up API client integration on mount
   useEffect(() => {
@@ -198,30 +203,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isLoading, isAuthenticated]);
 
-  // Background token refresh timer
+  // Enhanced background token refresh timer with more aggressive strategy
   useEffect(() => {
-    if (!isAuthenticated) {
-      return; // Don't run timer if not authenticated
+    if (!isAuthenticated || isRefreshing) {
+      return; // Don't run timer if not authenticated or already refreshing
     }
 
     const checkAndRefreshToken = async () => {
       try {
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
-        if (!token) return;
+        if (!token) {
+          console.log('⚠️ [AUTH] No token found during background check');
+          return;
+        }
 
-        const { isExpired, shouldWarn } = checkTokenExpiration(token);
-        
+        const { isExpired, timeUntilExpiry, shouldWarn } = checkTokenExpiration(token);
+        const shouldProactiveRefresh = timeUntilExpiry <= PROACTIVE_REFRESH_THRESHOLD && timeUntilExpiry > 0;
+
+        console.log('🕐 [AUTH] Background token check:', {
+          isExpired,
+          timeUntilExpiry,
+          shouldWarn,
+          shouldProactiveRefresh,
+          minutesUntilExpiry: Math.floor(timeUntilExpiry / 60)
+        });
+
         if (isExpired) {
           console.log('⏰ [AUTH] Background check: Token expired, refreshing...');
           const success = await refreshTokenWithRetry();
           if (!success) {
-            console.log('🚨 [AUTH] Background refresh failed, logging out...');
-            await logout();
+            console.log('🚨 [AUTH] Background refresh failed, but NOT logging out automatically');
+            // Don't auto-logout on background refresh failure - let user continue using app
+            // Only logout when they explicitly try to make an API call that fails
           }
-        } else if (shouldWarn) {
-          console.log('⚠️ [AUTH] Background check: Token expiring soon, refreshing...');
+        } else if (shouldProactiveRefresh || shouldWarn) {
+          console.log('⚠️ [AUTH] Background check: Token expiring soon, proactively refreshing...');
+          // Proactive refresh - don't wait for expiry
           refreshTokenWithRetry().catch(error => {
-            console.error('❌ [AUTH] Background refresh failed:', error);
+            console.error('❌ [AUTH] Proactive background refresh failed:', error);
+            // Don't logout on proactive refresh failure
           });
         }
       } catch (error) {
@@ -229,15 +249,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    // Check every 2 minutes
-    const interval = setInterval(checkAndRefreshToken, 2 * 60 * 1000);
-    
-    // Initial check after 30 seconds
-    const initialCheck = setTimeout(checkAndRefreshToken, 30 * 1000);
+    // More frequent checks - every 1 minute
+    const interval = setInterval(checkAndRefreshToken, BACKGROUND_REFRESH_INTERVAL);
+
+    // Initial check after 10 seconds (faster startup)
+    const initialCheck = setTimeout(checkAndRefreshToken, 10 * 1000);
 
     return () => {
       clearInterval(interval);
       clearTimeout(initialCheck);
+    };
+  }, [isAuthenticated, isRefreshing]);
+
+  // App state listener - refresh token when app comes back from background
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
+    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+      console.log('📱 [AUTH] App state changed to:', nextAppState);
+
+      if (nextAppState === 'active') {
+        console.log('📱 [AUTH] App became active, checking token status...');
+
+        try {
+          const token = await SecureStore.getItemAsync(TOKEN_KEY);
+          if (!token) {
+            console.log('⚠️ [AUTH] No token found when app became active');
+            return;
+          }
+
+          const { isExpired, timeUntilExpiry, shouldWarn } = checkTokenExpiration(token);
+          const shouldProactiveRefresh = timeUntilExpiry <= PROACTIVE_REFRESH_THRESHOLD && timeUntilExpiry > 0;
+
+          console.log('🕐 [AUTH] Token status on app activation:', {
+            isExpired,
+            timeUntilExpiry,
+            shouldWarn,
+            shouldProactiveRefresh,
+            minutesUntilExpiry: Math.floor(timeUntilExpiry / 60)
+          });
+
+          if (isExpired || shouldProactiveRefresh || shouldWarn) {
+            console.log('🔄 [AUTH] Refreshing token on app activation...');
+            refreshTokenWithRetry().catch(error => {
+              console.error('❌ [AUTH] App activation token refresh failed:', error);
+            });
+          }
+        } catch (error) {
+          console.error('❌ [AUTH] Error checking token on app activation:', error);
+        }
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+    return () => {
+      subscription?.remove();
     };
   }, [isAuthenticated]);
 
@@ -274,53 +343,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { isExpired, timeUntilExpiry, shouldWarn };
   };
 
-  // Proactive token refresh with retry mechanism
+  // Enhanced proactive token refresh with retry mechanism and better error handling
   const refreshTokenWithRetry = async (retryCount: number = 0): Promise<boolean> => {
+    // Prevent concurrent refresh attempts
+    if (isRefreshing) {
+      console.log('🔄 [AUTH] Refresh already in progress, waiting...');
+      // Wait for current refresh to complete
+      let attempts = 0;
+      while (isRefreshing && attempts < 30) { // Wait up to 30 seconds
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        attempts++;
+      }
+      // Check if refresh was successful
+      const token = await SecureStore.getItemAsync(TOKEN_KEY);
+      return !!token && !checkTokenExpiration(token).isExpired;
+    }
+
+    // Prevent too frequent refresh attempts
+    const now = Date.now();
+    if (now - lastRefreshAttempt < 5000) { // 5 seconds minimum between attempts
+      console.log('🔄 [AUTH] Refresh attempted too recently, skipping...');
+      return false;
+    }
+
+    setIsRefreshing(true);
+    setLastRefreshAttempt(now);
+
     try {
-      console.log(`🔄 Attempting token refresh (attempt ${retryCount + 1}/${MAX_REFRESH_RETRIES})`);
-      
+      console.log(`🔄 [AUTH] Attempting token refresh (attempt ${retryCount + 1}/${MAX_REFRESH_RETRIES})`);
+
       const currentRefreshToken = await getRefreshToken();
       if (!currentRefreshToken) {
         console.error('❌ [AUTH] No refresh token available for refresh attempt');
-        
-        // If no refresh token but user is authenticated, force logout
-        if (isAuthenticated) {
-          console.log('🚨 [AUTH] No refresh token but user authenticated - forcing logout');
-          await logout();
-        }
+
+        // Only force logout if this is NOT a background refresh
+        // Let the user continue using the app until they make an API call
+        console.log('⚠️ [AUTH] No refresh token - will require re-login on next API call');
         return false;
       }
 
       const response = await authService.refreshToken(currentRefreshToken);
-      
+
       if (response.error) {
         const errorMessage = response.error.message || 'Unknown error';
         console.error(`❌ [AUTH] Refresh token failed: ${errorMessage}`);
-        
-        // Check if it's a "refresh token expired" error - don't retry for these
+
+        // Check if it's a "refresh token expired" error
         if (errorMessage.includes('expired') || errorMessage.includes('Invalid') || response.status === 403) {
-          console.log('🚨 [AUTH] Refresh token expired or invalid - forcing logout');
-          await logout();
+          console.log('🚨 [AUTH] Refresh token expired or invalid');
+
+          // Only force logout if this is a user-initiated action, not background refresh
+          if (retryCount === 0) {
+            console.log('🚨 [AUTH] User-initiated refresh failed - forcing logout');
+            await logout();
+          } else {
+            console.log('⚠️ [AUTH] Background refresh failed - user can continue until next API call');
+          }
           return false;
         }
-        
+
         // Retry for other errors (network issues, etc.)
         if (retryCount < MAX_REFRESH_RETRIES - 1) {
           console.log(`⏳ [AUTH] Retrying refresh in ${REFRESH_RETRY_DELAY}ms... (attempt ${retryCount + 2}/${MAX_REFRESH_RETRIES})`);
           await new Promise(resolve => setTimeout(resolve, REFRESH_RETRY_DELAY));
           return refreshTokenWithRetry(retryCount + 1);
         }
-        
-        console.log('🚨 [AUTH] All refresh attempts failed - forcing logout');
-        await logout();
+
+        console.log('🚨 [AUTH] All refresh attempts failed');
+        // Don't auto-logout on network failures - let user continue
         return false;
       }
 
       if (response.data?.token) {
-        console.log('✅ Token refreshed successfully');
-        
+        console.log('✅ [AUTH] Token refreshed successfully');
+
         const decoded = decodeJWT(response.data.token);
-        
+
         if (decoded) {
           const userData: UserData = {
             userid: decoded?.userid || decoded?.sub || decoded?.nameid || decoded?.id || decoded?.user_id || '',
@@ -335,23 +433,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await SecureStore.setItemAsync(USER_DATA_KEY, JSON.stringify(userData));
           setUser(userData);
           setTokenExpiryWarning(false);
-          
-          console.log('✅ Token and user data updated');
+
+          console.log('✅ [AUTH] Token and user data updated');
           return true;
         }
       }
-      
+
       return false;
     } catch (error) {
-      console.error('❌ Error refreshing token:', error);
-      
+      console.error('❌ [AUTH] Error refreshing token:', error);
+
       if (retryCount < MAX_REFRESH_RETRIES - 1) {
-        console.log(`⏳ Retrying in ${REFRESH_RETRY_DELAY}ms...`);
+        console.log(`⏳ [AUTH] Retrying in ${REFRESH_RETRY_DELAY}ms...`);
         await new Promise(resolve => setTimeout(resolve, REFRESH_RETRY_DELAY));
         return refreshTokenWithRetry(retryCount + 1);
       }
-      
+
+      console.log('❌ [AUTH] All refresh attempts exhausted');
       return false;
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -486,11 +587,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Check token expiration and handle proactively
       const { isExpired, timeUntilExpiry, shouldWarn } = checkTokenExpiration(token);
-      
+      const shouldProactiveRefresh = timeUntilExpiry <= PROACTIVE_REFRESH_THRESHOLD && timeUntilExpiry > 0;
+
       console.log('🕐 [AUTH] Token expiration check:', {
         isExpired,
         timeUntilExpiry,
         shouldWarn,
+        shouldProactiveRefresh,
         minutesUntilExpiry: Math.floor(timeUntilExpiry / 60)
       });
 
@@ -500,20 +603,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isExpired) {
         console.log('⏰ [AUTH] Token is expired, attempting refresh...');
         const refreshSuccess = await refreshTokenWithRetry();
-        
+
         if (refreshSuccess) {
           // Get the new token after successful refresh
           const newToken = await SecureStore.getItemAsync(TOKEN_KEY);
           return newToken;
         } else {
-          console.log('🚨 [AUTH] Token refresh failed - forcing logout');
-          await logout();
-          return null;
+          console.log('🚨 [AUTH] Token refresh failed - returning expired token, API will handle');
+          // Return the expired token - let the API client handle the 401 and retry
+          return token;
         }
       }
 
       // If token is expiring soon but not expired, try to refresh proactively
-      if (shouldWarn) {
+      if (shouldProactiveRefresh || shouldWarn) {
         console.log('⚠️ [AUTH] Token expiring soon, attempting proactive refresh...');
         // Don't block the current request, refresh in background
         refreshTokenWithRetry().catch(error => {

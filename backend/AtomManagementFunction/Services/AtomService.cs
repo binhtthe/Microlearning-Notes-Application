@@ -1116,6 +1116,34 @@ namespace AtomManagementFunction.Services
             }).ToList();
         }
 
+        // Get atoms in trash by note ID - for pre-deletion analysis
+        public async Task<List<AtomResponse>> GetTrashedAtomsByNoteIdAsync(string noteId)
+        {
+            var atoms = await _atomRepository.GetByNoteIdAsync(noteId, includeDeleted: true);
+            var trashAtoms = atoms.Where(a => a.IsDeleted).ToList();
+
+            Console.WriteLine($"[DEBUG] GetTrashedAtomsByNoteIdAsync - Found {atoms.Count} total atoms for note {noteId}");
+            Console.WriteLine($"[DEBUG] GetTrashedAtomsByNoteIdAsync - Found {trashAtoms.Count} trashed atoms for note {noteId}");
+
+            return trashAtoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt,
+                IsArchived = atom.IsArchived,
+                IsDeleted = atom.IsDeleted,
+                DeletedAt = atom.DeletedAt
+            }).ToList();
+        }
+
         // Empty trash - permanently delete all atoms in trash for a user
         public async Task<bool> EmptyTrashAsync(string userId)
         {
@@ -1197,6 +1225,66 @@ namespace AtomManagementFunction.Services
 
             var result = await _atomRepository.DeleteAsync(atomId);
             // Nếu có search index thì xóa khỏi index ở đây
+            return result;
+        }
+
+        // Batch permanently delete multiple atoms from trash
+        public async Task<BatchPermanentDeleteResult> BatchPermanentlyDeleteAtomsAsync(List<string> atomIds, string userId)
+        {
+            var result = new BatchPermanentDeleteResult();
+
+            Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Processing {atomIds.Count} atoms for user {userId}");
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    // Verify atom exists and belongs to user
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        result.Errors.Add($"Atom {atomId} not found");
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Atom {atomId} not found");
+                        continue;
+                    }
+
+                    if (atom.UserId != userId)
+                    {
+                        result.Errors.Add($"Atom {atomId} does not belong to user {userId}");
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Atom {atomId} does not belong to user {userId}");
+                        continue;
+                    }
+
+                    if (!atom.IsDeleted)
+                    {
+                        result.Errors.Add($"Atom {atomId} is not in trash");
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Atom {atomId} is not in trash");
+                        continue;
+                    }
+
+                    // Permanently delete the atom using the same logic as single deletion
+                    var deleted = await PermanentlyDeleteAtomAsync(atomId);
+                    if (deleted)
+                    {
+                        result.DeletedCount++;
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Successfully deleted atom {atomId}");
+                    }
+                    else
+                    {
+                        result.Errors.Add($"Failed to delete atom {atomId}");
+                        Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Failed to delete atom {atomId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"Error deleting atom {atomId}: {ex.Message}");
+                    Console.WriteLine($"[ERROR] BatchPermanentlyDeleteAtomsAsync - Error deleting atom {atomId}: {ex.Message}");
+                }
+            }
+
+            result.Success = result.Errors.Count == 0;
+            Console.WriteLine($"[DEBUG] BatchPermanentlyDeleteAtomsAsync - Completed: {result.DeletedCount} deleted, {result.Errors.Count} errors");
+
             return result;
         }
 
@@ -1377,5 +1465,85 @@ namespace AtomManagementFunction.Services
 
             return ((float)positionX, (float)positionY);
         }
+
+        // Batch restore multiple atoms from trash
+        public async Task<BatchRestoreResult> BatchRestoreAtomsFromTrashAsync(List<string> atomIds, string userId)
+        {
+            var result = new BatchRestoreResult();
+
+            Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Processing {atomIds.Count} atoms for user {userId}");
+
+            foreach (var atomId in atomIds)
+            {
+                try
+                {
+                    // Verify atom exists and belongs to user
+                    var atom = await _atomRepository.GetByIdAsync(atomId);
+                    if (atom == null)
+                    {
+                        result.Errors.Add($"Atom {atomId} not found");
+                        Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Atom {atomId} not found");
+                        continue;
+                    }
+
+                    if (atom.UserId != userId)
+                    {
+                        result.Errors.Add($"Atom {atomId} does not belong to user {userId}");
+                        Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Atom {atomId} does not belong to user {userId}");
+                        continue;
+                    }
+
+                    if (!atom.IsDeleted)
+                    {
+                        result.Errors.Add($"Atom {atomId} is not in trash");
+                        Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Atom {atomId} is not in trash");
+                        continue;
+                    }
+
+                    // Restore the atom using the existing single restoration logic
+                    var restored = await RestoreAtomAsync(atomId);
+                    if (restored)
+                    {
+                        result.RestoredCount++;
+                        Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Successfully restored atom {atomId}");
+                    }
+                    else
+                    {
+                        result.Errors.Add($"Failed to restore atom {atomId}");
+                        Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Failed to restore atom {atomId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"Error restoring atom {atomId}: {ex.Message}");
+                    Console.WriteLine($"[ERROR] BatchRestoreAtomsFromTrashAsync - Error restoring atom {atomId}: {ex.Message}");
+                }
+            }
+
+            result.Success = result.Errors.Count == 0;
+            Console.WriteLine($"[DEBUG] BatchRestoreAtomsFromTrashAsync - Completed: {result.RestoredCount} restored, {result.Errors.Count} errors");
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Result model for batch permanent deletion operations
+    /// </summary>
+    public class BatchPermanentDeleteResult
+    {
+        public bool Success { get; set; } = false;
+        public int DeletedCount { get; set; } = 0;
+        public List<string> Errors { get; set; } = new List<string>();
+    }
+
+    /// <summary>
+    /// Result model for batch restoration operations
+    /// </summary>
+    public class BatchRestoreResult
+    {
+        public bool Success { get; set; } = false;
+        public int RestoredCount { get; set; } = 0;
+        public List<string> Errors { get; set; } = new List<string>();
     }
 }

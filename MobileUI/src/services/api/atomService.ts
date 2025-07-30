@@ -684,4 +684,118 @@ export const atomService = {
       return false;
     }
   },
+
+  /**
+   * Get atoms that belong to a specific note and are currently in trash
+   */
+  getTrashedAtomsByNoteId: async (noteId: string): Promise<UIAtom[]> => {
+    try {
+      console.log('[API] Getting trashed atoms for note:', noteId);
+      const queryParams = new URLSearchParams({ noteId });
+      const response = await api.get<any>(`${ATOMS_ENDPOINT}/trashed-by-note?${queryParams}`);
+
+      if (response.error) {
+        console.error('[API] Error getting trashed atoms by note:', response.error.message);
+        return [];
+      }
+
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for getTrashedAtomsByNoteId');
+        return [];
+      }
+
+      // Handle different response formats
+      let atomsRaw = [];
+      if (response.data.data && Array.isArray(response.data.data.atoms)) {
+        atomsRaw = response.data.data.atoms;
+      } else if (Array.isArray(response.data.atoms)) {
+        atomsRaw = response.data.atoms;
+      } else {
+        console.error('[API] Trashed atoms by note response format not recognized:', response.data);
+        return [];
+      }
+
+      console.log('[API] Trashed atoms by note fetched successfully:', atomsRaw.length);
+      return atomService.transformAtomsForUI(atomsRaw);
+    } catch (error) {
+      console.error('[API] Exception in getTrashedAtomsByNoteId:', error);
+      return [];
+    }
+  },
+
+  /**
+   * Permanently delete multiple atoms in a batch operation
+   */
+  batchPermanentlyDeleteAtoms: async (atomIds: string[], userId: string): Promise<{ success: boolean; deletedCount: number; errors: string[] }> => {
+    try {
+      console.log('[API] Batch permanently deleting atoms:', atomIds.length, 'atoms for user:', userId);
+      console.log('[API] Atom IDs:', atomIds);
+
+      const request = { AtomIds: atomIds, UserId: userId };
+      const response = await api.delete<any>(`${ATOMS_ENDPOINT}/batch-permanent-delete`, { data: request });
+
+      if (response.error) {
+        console.error('[API] Error batch permanently deleting atoms:', response.error.message);
+        return { success: false, deletedCount: 0, errors: [response.error.message] };
+      }
+
+      if (!response.data) {
+        console.error('[API] No response data for batch permanent delete');
+        return { success: false, deletedCount: 0, errors: ['No response data'] };
+      }
+
+      // Handle response format
+      const success = response.data.success === true;
+      const deletedCount = response.data.data?.deletedCount || 0;
+      const errors = response.data.data?.errors || [];
+
+      console.log('[API] Batch permanent delete result:', { success, deletedCount, errors: errors.length });
+      return { success, deletedCount, errors };
+    } catch (error) {
+      console.error('[API] Exception in batchPermanentlyDeleteAtoms:', error);
+      return {
+        success: false,
+        deletedCount: 0,
+        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+      };
+    }
+  },
+
+  /**
+   * Restore multiple atoms from trash in a batch operation
+   */
+  batchRestoreAtomsFromTrash: async (atomIds: string[], userId: string): Promise<{ success: boolean; restoredCount: number; errors: string[] }> => {
+    try {
+      console.log('[API] Batch restoring atoms from trash:', atomIds.length, 'atoms for user:', userId);
+      console.log('[API] Atom IDs:', atomIds);
+
+      const request = { AtomIds: atomIds, UserId: userId };
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/batch-restore-from-trash`, request);
+
+      if (response.error) {
+        console.error('[API] Error batch restoring atoms from trash:', response.error.message);
+        return { success: false, restoredCount: 0, errors: [response.error.message] };
+      }
+
+      if (!response.data) {
+        console.error('[API] No response data for batch restore from trash');
+        return { success: false, restoredCount: 0, errors: ['No response data'] };
+      }
+
+      // Handle response format
+      const success = response.data.success === true;
+      const restoredCount = response.data.data?.restoredCount || 0;
+      const errors = response.data.data?.errors || [];
+
+      console.log('[API] Batch restore from trash result:', { success, restoredCount, errors: errors.length });
+      return { success, restoredCount, errors };
+    } catch (error) {
+      console.error('[API] Exception in batchRestoreAtomsFromTrash:', error);
+      return {
+        success: false,
+        restoredCount: 0,
+        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+      };
+    }
+  },
 };

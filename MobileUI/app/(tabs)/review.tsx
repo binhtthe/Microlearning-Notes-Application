@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, SafeAreaView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import EnhancedReviewIntro from '@/src/components/review/intro/EnhancedReviewIntro';
 
 export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
@@ -11,7 +10,6 @@ export default function ReviewScreen() {
   try {
     return (
       <SafeAreaView style={{ flex: 1 }}>
-        <EnhancedReviewIntro />
       </SafeAreaView>
     );
   } catch (error) {

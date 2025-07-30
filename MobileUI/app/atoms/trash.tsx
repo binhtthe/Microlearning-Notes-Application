@@ -18,6 +18,8 @@ import { ThemedView, ThemedText } from '@/src/components/shared/common';
 import { TrashAtomCard } from '@/src/components/atoms/TrashAtomCard';
 import { EmptyTrashModal } from '@/src/components/atoms/EmptyTrashModal';
 import { TrashNoteCard } from '@/src/components/notes/TrashNoteCard';
+import { EnhancedPermanentDeleteModal } from '@/src/components/notes/EnhancedPermanentDeleteModal';
+import { EnhancedRestoreModal } from '@/src/components/notes/EnhancedRestoreModal';
 
 // Hooks
 import { useThemeColor } from '@/src/hooks';
@@ -29,6 +31,7 @@ import { useAuth } from '@/src/context/AuthContext';
 
 // Services
 import { TrashNoteResponse } from '@/src/services/api/notesService';
+import { atomService } from '@/src/services/api/atomService';
 import { currentColors } from '@/src/constants';
 
 export default function TrashScreen() {
@@ -66,6 +69,22 @@ export default function TrashScreen() {
   const [selectedAtoms, setSelectedAtoms] = useState<Set<string>>(new Set());
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [showEmptyTrashModal, setShowEmptyTrashModal] = useState(false);
+
+  // Enhanced permanent delete modal state
+  const [showEnhancedDeleteModal, setShowEnhancedDeleteModal] = useState(false);
+  const [selectedNoteForEnhancedDelete, setSelectedNoteForEnhancedDelete] = useState<{
+    noteId: string;
+    title: string;
+  } | null>(null);
+  const [isEnhancedDeleting, setIsEnhancedDeleting] = useState(false);
+
+  // Enhanced restore modal state
+  const [showEnhancedRestoreModal, setShowEnhancedRestoreModal] = useState(false);
+  const [selectedNoteForEnhancedRestore, setSelectedNoteForEnhancedRestore] = useState<{
+    noteId: string;
+    title: string;
+  } | null>(null);
+  const [isEnhancedRestoring, setIsEnhancedRestoring] = useState(false);
 
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -318,30 +337,153 @@ export default function TrashScreen() {
   );
 
   const handleRestoreNote = async (noteId: string) => {
-    const success = await restoreNoteFromHook(noteId);
-    if (success) {
-      Alert.alert('Success', 'Note restored successfully');
+    // Find the note to get its title
+    const note = trashNotes.find(n => n.noteId === noteId);
+    if (!note) {
+      Alert.alert('Error', 'Note not found');
+      return;
+    }
+
+    // Show enhanced restore modal
+    setSelectedNoteForEnhancedRestore({
+      noteId: noteId,
+      title: note.title
+    });
+    setShowEnhancedRestoreModal(true);
+  };
+
+  const handleEnhancedRestoreConfirm = async (selectedAtomIds: string[]) => {
+    if (!selectedNoteForEnhancedRestore || !userId) {
+      Alert.alert('Error', 'Missing required information');
+      return;
+    }
+
+    setIsEnhancedRestoring(true);
+
+    try {
+      console.log('🔄 [ENHANCED RESTORE] Starting enhanced restoration');
+      console.log('🔄 [ENHANCED RESTORE] Note:', selectedNoteForEnhancedRestore.noteId);
+      console.log('🔄 [ENHANCED RESTORE] Selected atoms:', selectedAtomIds.length);
+
+      // First, restore selected atoms if any
+      if (selectedAtomIds.length > 0) {
+        console.log('🔄 [ENHANCED RESTORE] Restoring atoms...');
+        const atomRestoreResult = await atomService.batchRestoreAtomsFromTrash(selectedAtomIds, userId);
+
+        if (!atomRestoreResult.success) {
+          console.error('❌ [ENHANCED RESTORE] Failed to restore some atoms:', atomRestoreResult.errors);
+          Alert.alert(
+            'Partial Success',
+            `${atomRestoreResult.restoredCount} atoms restored successfully. ${atomRestoreResult.errors.length} errors occurred.`
+          );
+        } else {
+          console.log('✅ [ENHANCED RESTORE] All atoms restored successfully');
+        }
+      }
+
+      // Then, restore the note
+      console.log('🔄 [ENHANCED RESTORE] Restoring note...');
+      const noteRestoreSuccess = await restoreNoteFromHook(selectedNoteForEnhancedRestore.noteId);
+
+      if (noteRestoreSuccess) {
+        console.log('✅ [ENHANCED RESTORE] Note restored successfully');
+        Alert.alert(
+          'Success',
+          `Note and ${selectedAtomIds.length} atom(s) restored successfully`
+        );
+      } else {
+        console.error('❌ [ENHANCED RESTORE] Failed to restore note');
+        Alert.alert('Error', 'Failed to restore note');
+      }
+
+    } catch (error) {
+      console.error('💥 [ENHANCED RESTORE] Error during enhanced restoration:', error);
+      Alert.alert('Error', 'An error occurred during restoration');
+    } finally {
+      setIsEnhancedRestoring(false);
+      setShowEnhancedRestoreModal(false);
+      setSelectedNoteForEnhancedRestore(null);
     }
   };
 
+  const handleEnhancedRestoreCancel = () => {
+    setShowEnhancedRestoreModal(false);
+    setSelectedNoteForEnhancedRestore(null);
+  };
+
   const handlePermanentDeleteNote = async (noteId: string) => {
-    Alert.alert(
-      'Permanent Delete',
-      'Are you sure you want to permanently delete this note? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Forever',
-          style: 'destructive',
-          onPress: async () => {
-            const success = await permanentlyDeleteNoteFromHook(noteId);
-            if (success) {
-              Alert.alert('Success', 'Note permanently deleted');
-            }
-          }
+    // Find the note to get its title
+    const note = trashNotes.find(n => n.noteId === noteId);
+    if (!note) {
+      Alert.alert('Error', 'Note not found');
+      return;
+    }
+
+    // Show enhanced permanent delete modal
+    setSelectedNoteForEnhancedDelete({
+      noteId: noteId,
+      title: note.title
+    });
+    setShowEnhancedDeleteModal(true);
+  };
+
+  const handleEnhancedDeleteConfirm = async (selectedAtomIds: string[]) => {
+    if (!selectedNoteForEnhancedDelete || !userId) {
+      Alert.alert('Error', 'Missing required information');
+      return;
+    }
+
+    setIsEnhancedDeleting(true);
+
+    try {
+      console.log('🗑️ [ENHANCED DELETE] Starting enhanced permanent deletion');
+      console.log('🗑️ [ENHANCED DELETE] Note:', selectedNoteForEnhancedDelete.noteId);
+      console.log('🗑️ [ENHANCED DELETE] Selected atoms:', selectedAtomIds.length);
+
+      // First, permanently delete selected atoms if any
+      if (selectedAtomIds.length > 0) {
+        console.log('🗑️ [ENHANCED DELETE] Permanently deleting atoms...');
+        const atomDeleteResult = await atomService.batchPermanentlyDeleteAtoms(selectedAtomIds, userId);
+
+        if (!atomDeleteResult.success) {
+          console.error('❌ [ENHANCED DELETE] Failed to delete some atoms:', atomDeleteResult.errors);
+          Alert.alert(
+            'Partial Success',
+            `${atomDeleteResult.deletedCount} atoms deleted successfully. ${atomDeleteResult.errors.length} errors occurred.`
+          );
+        } else {
+          console.log('✅ [ENHANCED DELETE] All atoms deleted successfully');
         }
-      ]
-    );
+      }
+
+      // Then, permanently delete the note
+      console.log('🗑️ [ENHANCED DELETE] Permanently deleting note...');
+      const noteDeleteSuccess = await permanentlyDeleteNoteFromHook(selectedNoteForEnhancedDelete.noteId);
+
+      if (noteDeleteSuccess) {
+        console.log('✅ [ENHANCED DELETE] Note deleted successfully');
+        Alert.alert(
+          'Success',
+          `Note and ${selectedAtomIds.length} atom(s) permanently deleted`
+        );
+      } else {
+        console.error('❌ [ENHANCED DELETE] Failed to delete note');
+        Alert.alert('Error', 'Failed to permanently delete note');
+      }
+
+    } catch (error) {
+      console.error('💥 [ENHANCED DELETE] Error during enhanced deletion:', error);
+      Alert.alert('Error', 'An error occurred during deletion');
+    } finally {
+      setIsEnhancedDeleting(false);
+      setShowEnhancedDeleteModal(false);
+      setSelectedNoteForEnhancedDelete(null);
+    }
+  };
+
+  const handleEnhancedDeleteCancel = () => {
+    setShowEnhancedDeleteModal(false);
+    setSelectedNoteForEnhancedDelete(null);
   };
 
   const renderEmptyState = () => (
@@ -492,6 +634,30 @@ export default function TrashScreen() {
         onConfirm={confirmEmptyTrash}
         onCancel={() => setShowEmptyTrashModal(false)}
       />
+
+      {/* Enhanced Permanent Delete Modal */}
+      {selectedNoteForEnhancedDelete && (
+        <EnhancedPermanentDeleteModal
+          visible={showEnhancedDeleteModal}
+          noteId={selectedNoteForEnhancedDelete.noteId}
+          noteTitle={selectedNoteForEnhancedDelete.title}
+          onConfirm={handleEnhancedDeleteConfirm}
+          onCancel={handleEnhancedDeleteCancel}
+          isLoading={isEnhancedDeleting}
+        />
+      )}
+
+      {/* Enhanced Restore Modal */}
+      {selectedNoteForEnhancedRestore && (
+        <EnhancedRestoreModal
+          visible={showEnhancedRestoreModal}
+          noteId={selectedNoteForEnhancedRestore.noteId}
+          noteTitle={selectedNoteForEnhancedRestore.title}
+          onConfirm={handleEnhancedRestoreConfirm}
+          onCancel={handleEnhancedRestoreCancel}
+          isLoading={isEnhancedRestoring}
+        />
+      )}
     </ThemedView>
   );
 }

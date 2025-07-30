@@ -235,8 +235,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statTextRow: {
-    fontSize: 13,
+    fontSize: 11,
     marginLeft: 2,
+    opacity: 0.7,
   },
   actionButtons: {
     flexDirection: 'row',
