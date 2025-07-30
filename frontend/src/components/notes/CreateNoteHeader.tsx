@@ -39,7 +39,6 @@ export function CreateNoteHeader({
   hasExtractedCurrentContent,
   hasExistingMindmap = false,
   autoSaveStatus = "idle",
-  isEditMode = false,
 }: CreateNoteHeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
@@ -138,8 +137,8 @@ export function CreateNoteHeader({
 
           {/* Mindmap Buttons */}
           <div className="flex items-center space-x-2">
-            {/* Generate Mindmap Button */}
-            {!isEditMode && (
+            {/* Generate Mindmap Button - Show if no mindmap exists (both create and edit mode) */}
+            {!hasExistingMindmap && (
               <button
                 onClick={onMindmapClick}
                 className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${

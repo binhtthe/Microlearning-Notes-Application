@@ -93,14 +93,117 @@ export default function ChangeParentDialog({
     console.log("👉 atomId:", currentAtom.atomId);
     console.log("👉 parentAtomId:", selectedParentId);
     try {
+      // Update parent relationship
       await axiosInstance.patch(`/atoms/${currentAtom.atomId}/parent`, {
         parentAtomId: selectedParentId,
       });
       console.log("✅ Đã cập nhật node cha mới");
+
+      // Calculate new position near the new parent
+      if (selectedParentId) {
+        const newParent = atoms.find(atom => atom.atomId === selectedParentId);
+        if (newParent && typeof newParent.positionX === 'number' && typeof newParent.positionY === 'number') {
+          // Calculate position for the child node near the parent
+          const siblings = atoms.filter(a => a.parentAtomId === selectedParentId);
+          const siblingCount = siblings.length;
+          
+          // Improved logic: more flexible positioning
+          const baseRadius = 100; // Increased base distance
+          
+          // Calculate optimal angle and distance
+          let angle: number;
+          let distance: number;
+          
+          if (siblingCount === 0) {
+            // First child: place directly below parent
+            angle = Math.PI / 2; // 90 degrees (down)
+            distance = baseRadius;
+          } else {
+            // Distribute children in a circle around parent
+            const angleStep = (2 * Math.PI) / Math.max(siblingCount + 1, 8); // More spacing
+            angle = angleStep * (siblingCount + 1); // +1 to avoid overlap with existing siblings
+            
+            // Dynamic distance based on number of siblings
+            const distanceMultiplier = Math.min(1.2 + (siblingCount * 0.1), 2.0); // Scale distance with siblings
+            distance = baseRadius * distanceMultiplier;
+          }
+          
+          // Calculate new position
+          const newPositionX = newParent.positionX + Math.cos(angle) * distance;
+          const newPositionY = newParent.positionY + Math.sin(angle) * distance;
+          
+          // Check for potential overlaps and adjust if needed
+          let finalPositionX = newPositionX;
+          let finalPositionY = newPositionY;
+          
+          // Enhanced overlap detection: check against ALL nodes, not just siblings
+          const nodeSize = 80; // Approximate node size
+          const safetyMargin = 20; // Extra margin
+          
+          for (let attempt = 0; attempt < 8; attempt++) { // Increased attempts
+            let hasOverlap = false;
+            
+            // Check overlap with parent
+            const distanceToParent = Math.sqrt(
+              Math.pow(finalPositionX - newParent.positionX, 2) + 
+              Math.pow(finalPositionY - newParent.positionY, 2)
+            );
+            
+            if (distanceToParent < (nodeSize + safetyMargin)) {
+              hasOverlap = true;
+            }
+            
+            // Check overlap with ALL existing nodes (not just siblings)
+            for (const existingNode of atoms) {
+              // Skip the current node being moved
+              if (existingNode.atomId === currentAtom.atomId) continue;
+              
+              if (typeof existingNode.positionX === 'number' && typeof existingNode.positionY === 'number') {
+                const distanceToExisting = Math.sqrt(
+                  Math.pow(finalPositionX - existingNode.positionX, 2) + 
+                  Math.pow(finalPositionY - existingNode.positionY, 2)
+                );
+                
+                // Require more distance between nodes
+                const minDistance = nodeSize * 1.5 + safetyMargin;
+                if (distanceToExisting < minDistance) {
+                  hasOverlap = true;
+                  break;
+                }
+              }
+            }
+            
+            if (!hasOverlap) {
+              break; // No overlap found, use this position
+            }
+            
+            // Progressive adjustment: try different angles and distances
+            const adjustmentAngle = angle + (Math.PI / 6) * (attempt + 1); // Smaller angle steps
+            const adjustmentDistance = distance + (30 * (attempt + 1)); // Smaller distance increments
+            finalPositionX = newParent.positionX + Math.cos(adjustmentAngle) * adjustmentDistance;
+            finalPositionY = newParent.positionY + Math.sin(adjustmentAngle) * adjustmentDistance;
+          }
+          
+          // Update node position
+          await axiosInstance.patch(`/atoms/${currentAtom.atomId}/position`, {
+            positionX: finalPositionX,
+            positionY: finalPositionY,
+          });
+          console.log("✅ Đã cập nhật vị trí node gần parent mới:", { 
+            finalPositionX, 
+            finalPositionY,
+            distance: Math.sqrt(
+              Math.pow(finalPositionX - newParent.positionX, 2) + 
+              Math.pow(finalPositionY - newParent.positionY, 2)
+            )
+          });
+        }
+      }
+
       if (onSuccess) onSuccess();
       onClose();
-    } catch {
-      console.error("❌ Không thể cập nhật node cha");
+    } catch (error) {
+      console.error("❌ Không thể cập nhật node cha hoặc vị trí:", error);
     } finally {
       setIsLoading(false);
     }

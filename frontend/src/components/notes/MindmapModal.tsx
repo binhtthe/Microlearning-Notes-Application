@@ -10,6 +10,7 @@ import { Graph } from "@antv/x6";
 import NodeEditPanel from "./NodeEditPanel";
 import MindmapCanvas from "../mindmap/MindmapCanvas";
 import Notification from "@/components/common/Notification";
+import ChangeParentDialog from "../mindmap/ChangeParentDialog";
 
 // Mindmap Empty State component
 function MindmapEmptyState() {
@@ -41,6 +42,8 @@ interface MindmapModalProps {
   onClose: () => void;
   mode: "create" | "view";
   readOnly?: boolean;
+  onSwitchToViewMode?: () => void;
+  showSuccessNotification?: boolean; // New prop to control success notification
 }
 
 type LottieData = LottieComponentProps["animationData"];
@@ -51,6 +54,8 @@ export default function MindmapModal({
   onClose,
   mode,
   readOnly = false,
+  onSwitchToViewMode,
+  showSuccessNotification = true, // Default to true
 }: MindmapModalProps) {
   console.log("🔁 RERENDER <MindmapModal>");
   const [atoms, setAtoms] = useState<Atom[]>([]);
@@ -68,6 +73,8 @@ export default function MindmapModal({
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [exportCrop, setExportCrop] = useState(true);
+  const [showChangeParent, setShowChangeParent] = useState(false);
+  const [changeParentAtom] = useState<Atom | null>(null);
   // const theme = useMindmapStore((state) => state.theme);
   // const orientation = useMindmapStore((state) => state.orientation);
   // const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
@@ -113,8 +120,10 @@ export default function MindmapModal({
         const data: Atom[] = res.data.data.atoms;
         if (data && data.length > 0) {
           setAtoms(data);
-          setNotification({ title: 'Success', message: 'Mindmap created successfully', type: 'success' });
-          setTimeout(() => setNotification(null), 4000);
+          if (showSuccessNotification) {
+            setNotification({ title: 'Success', message: 'Mindmap created successfully', type: 'success' });
+            setTimeout(() => setNotification(null), 4000);
+          }
           break;
         }
         await new Promise((r) => setTimeout(r, pollInterval));
@@ -126,7 +135,7 @@ export default function MindmapModal({
     } finally {
       setIsLoading(false);
     }
-  }, [noteId]);
+  }, [noteId, showSuccessNotification]);
 
   useEffect(() => {
     if (!noteId || !mode || isFetchingRef.current) return;
@@ -220,18 +229,75 @@ export default function MindmapModal({
         const siblings = atoms.filter(a => a.parentAtomId === parentAtomId);
         const siblingCount = siblings.length;
         
-        // Logic FeynmanAI: mỗi tầng có vòng tròn riêng với khoảng cách 200px
-        const baseRadius = 200; // Khoảng cách giữa các tầng
-        const level = 1; // Node con luôn ở tầng 1 so với node cha
+        // Improved logic: more flexible positioning
+        const baseRadius = 250; // Increased base distance
         
-        // Tính góc cho node con trong sector của node cha
-        const angleStep = (2 * Math.PI) / Math.max(siblingCount + 1, 6); // Chia đều 360 độ
-        const angle = angleStep * siblingCount; // Góc của node mới
+        // Calculate optimal angle and distance
+        let angle: number;
+        let distance: number;
         
-        // Tính vị trí dựa trên vị trí node cha
-        const radius = baseRadius * level;
-        positionX = selectedNode.positionX + Math.cos(angle) * radius;
-        positionY = selectedNode.positionY + Math.sin(angle) * radius;
+        if (siblingCount === 0) {
+          // First child: place directly below parent
+          angle = Math.PI / 2; // 90 degrees (down)
+          distance = baseRadius;
+        } else {
+          // Distribute children in a circle around parent
+          const angleStep = (2 * Math.PI) / Math.max(siblingCount + 1, 8); // More spacing
+          angle = angleStep * (siblingCount + 1); // +1 to avoid overlap with existing siblings
+          
+          // Dynamic distance based on number of siblings
+          const distanceMultiplier = Math.min(1.2 + (siblingCount * 0.1), 2.0); // Scale distance with siblings
+          distance = baseRadius * distanceMultiplier;
+        }
+        
+        // Calculate initial position
+        positionX = selectedNode.positionX + Math.cos(angle) * distance;
+        positionY = selectedNode.positionY + Math.sin(angle) * distance;
+        
+        // Check for potential overlaps and adjust if needed
+        const nodeSize = 80; // Approximate node size
+        const safetyMargin = 20; // Extra margin
+        
+        for (let attempt = 0; attempt < 8; attempt++) { // Increased attempts
+          let hasOverlap = false;
+          
+          // Check overlap with parent
+          const distanceToParent = Math.sqrt(
+            Math.pow(positionX - selectedNode.positionX, 2) + 
+            Math.pow(positionY - selectedNode.positionY, 2)
+          );
+          
+          if (distanceToParent < (nodeSize + safetyMargin)) {
+            hasOverlap = true;
+          }
+          
+          // Check overlap with ALL existing nodes (not just siblings)
+          for (const existingNode of atoms) {
+            if (typeof existingNode.positionX === 'number' && typeof existingNode.positionY === 'number') {
+              const distanceToExisting = Math.sqrt(
+                Math.pow(positionX - existingNode.positionX, 2) + 
+                Math.pow(positionY - existingNode.positionY, 2)
+              );
+              
+              // Require more distance between nodes
+              const minDistance = nodeSize * 1.5 + safetyMargin;
+              if (distanceToExisting < minDistance) {
+                hasOverlap = true;
+                break;
+              }
+            }
+          }
+          
+          if (!hasOverlap) {
+            break; // No overlap found, use this position
+          }
+          
+          // Progressive adjustment: try different angles and distances
+          const adjustmentAngle = angle + (Math.PI / 6) * (attempt + 1); // Smaller angle steps
+          const adjustmentDistance = distance + (30 * (attempt + 1)); // Smaller distance increments
+          positionX = selectedNode.positionX + Math.cos(adjustmentAngle) * adjustmentDistance;
+          positionY = selectedNode.positionY + Math.sin(adjustmentAngle) * adjustmentDistance;
+        }
       }
     }
 
@@ -481,6 +547,24 @@ export default function MindmapModal({
           {/* Action buttons - only show when mindmap exists */}
           {atoms.length > 0 && (
             <div className="flex items-center gap-3">
+              {/* View Mode button - only show when onSwitchToViewMode is provided */}
+              {onSwitchToViewMode && (
+                <button
+                  onClick={onSwitchToViewMode}
+                  className={`p-2 rounded-lg transition-colors ${
+                    isDarkTheme
+                      ? 'text-green-400 hover:text-green-300 hover:bg-gray-800'
+                      : 'text-gray-600 hover:text-green-600 hover:bg-gray-100'
+                  }`}
+                  title="Switch to view mode"
+                >
+                  <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </button>
+              )}
+
               {/* Export button */}
               <button
                 onClick={() => setShowExportModal(true)}
@@ -691,6 +775,21 @@ export default function MindmapModal({
           </div>
         )}
         {/* Toolbar and export features would also be hidden if readOnly */}
+        
+        {/* Change Parent Dialog */}
+        {showChangeParent && changeParentAtom && (
+          <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
+            <ChangeParentDialog
+              atoms={atoms}
+              currentAtom={changeParentAtom}
+              onClose={() => setShowChangeParent(false)}
+              onSuccess={() => {
+                // Refresh atoms to show updated positions
+                fetchAtoms();
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

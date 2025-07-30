@@ -27,6 +27,8 @@ import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
+import MindmapViewer from "@/components/notes/MindmapViewer";
+import { Badge } from "@/components/ui/badge";
 
 // Hooks
 import { useCreateNote } from "@/hooks/useCreateNote";
@@ -38,7 +40,6 @@ import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
 import { getCurrentUserId } from "@/utils/auth";
-import axiosInstance from "@/API/axiosInstance";
 
 const md = new MarkdownIt();
 
@@ -434,6 +435,11 @@ function CreateNotePage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const router = useRouter();
 
+  // Mindmap state
+  const [hasExistingMindmap, setHasExistingMindmap] = useState(false);
+  const [showMindmapViewer, setShowMindmapViewer] = useState(false);
+  const [mindmapViewMode, setMindmapViewMode] = useState<'view' | 'edit'>('view');
+
   // Auto-save hook
   const { saveStatus } = useNoteAutoSave({
     title: documentTitle,
@@ -539,25 +545,50 @@ function CreateNotePage() {
       return;
     }
 
-    // check if note has mindmap
-    try {
-      const res = await axiosInstance.get(`/notes/${savedNoteId}`);
-      const noteData = res.data?.data;
-      
-      if (noteData?.mindmap && noteData.mindmap.trim() !== '') {
-        showNotification(
-          "Mindmap Already Exists",
-          "This note already has a mindmap. Please create a new document to generate a mindmap for different content.",
-          "info"
-        );
-        return;
-      }
-    } catch (error) {
-      console.error("Error checking existing mindmap:", error);
-      // if error, continue to generate mindmap
-    }
-
     setShowMindmapModal(true);
+  };
+
+  // Handle view mindmap
+  const handleViewMindmap = () => {
+    if (!savedNoteId) {
+      showNotification(
+        "Note Not Saved",
+        "Please save your note before viewing the mindmap.",
+        "error"
+      );
+      return;
+    }
+    setMindmapViewMode('view');
+    setShowMindmapViewer(true);
+    // Show helpful guidance
+    showNotification(
+      "View Mode",
+      "This is a read-only view. Click 'Edit Mode' to modify nodes and structure.",
+      "info"
+    );
+  };
+
+  // Handle switching to edit mode
+  const handleSwitchToEditMode = () => {
+    setShowMindmapViewer(false);
+    setShowMindmapModal(true);
+    showNotification(
+      "Edit Mode",
+      "You can now edit nodes, add new nodes, and modify the mindmap structure.",
+      "success"
+    );
+  };
+
+  // Handle switching back to view mode
+  const handleSwitchToViewMode = () => {
+    setShowMindmapModal(false);
+    setMindmapViewMode('view');
+    setShowMindmapViewer(true);
+    showNotification(
+      "View Mode",
+      "Switched to read-only view mode.",
+      "info"
+    );
   };
 
   // Cleanup effect for editor
@@ -866,9 +897,11 @@ function CreateNotePage() {
           onMenuToggle={toggleMenu}
           onExtractAtoms={handleExtractAtoms}
           onMindmapClick={handleMindmapClick}
+          onViewMindmap={handleViewMindmap}
           hasContent={hasContent}
           isExtracting={isExtracting}
           hasExtractedCurrentContent={hasExtractedCurrentContent}
+          hasExistingMindmap={hasExistingMindmap}
           autoSaveStatus={saveStatus}
           isEditMode={false}
         />
@@ -925,8 +958,68 @@ function CreateNotePage() {
                 title={documentTitle}
                 content={editor?.getHTML() || ""}
                 mode="create"
-                onClose={() => setShowMindmapModal(false)}
+                onClose={() => {
+                  setShowMindmapModal(false);
+                  // After mindmap modal closes, assume mindmap was created successfully
+                  setHasExistingMindmap(true);
+                }}
+                onSwitchToViewMode={handleSwitchToViewMode}
+                showSuccessNotification={true}
               />
+            )}
+
+            {/* Mindmap Viewer - Show when mindmap exists */}
+            {showMindmapViewer && savedNoteId && (
+              <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                <div className="relative w-[95vw] max-w-7xl h-[90vh] bg-white rounded-xl shadow-2xl overflow-hidden">
+                  {/* Header with action buttons */}
+                  <div className="absolute top-0 left-0 right-0 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-gray-200 px-6 py-4 z-10">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                          <span className="text-white text-lg">🧠</span>
+                        </div>
+                        <h2 className="text-xl font-semibold text-gray-800">
+                          {documentTitle} - Mindmap
+                        </h2>
+                        {/* Mode indicator */}
+                        <Badge variant="secondary" className="ml-2">
+                          {mindmapViewMode === 'view' ? 'View Mode' : 'Edit Mode'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center space-x-3">
+                        {/* Toggle Mode Button */}
+                        <button
+                          onClick={handleSwitchToEditMode}
+                          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium flex items-center space-x-2"
+                          title="Switch to edit mode"
+                        >
+                          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                          <span>Edit Mode</span>
+                        </button>
+                        {/* Close button */}
+                        <button
+                          onClick={() => setShowMindmapViewer(false)}
+                          className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+                          title="Close mindmap viewer"
+                        >
+                          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="w-full h-full pt-20">
+                    <MindmapViewer 
+                      noteId={savedNoteId} 
+                      readOnly={true} 
+                    />
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </main>
