@@ -35,8 +35,11 @@ function EnhancedChatModalWrapperInner({
     loadSession,
     deleteSession,
     handlePersonalizedSuggestion,
+    handleSmartSuggestion,
     handleQuickReply,
     openChat,
+    hasShownInitialSuggestions,
+    hasUserInteracted,
   } = useAIChat();
 
   // Initialize chat when modal becomes visible
@@ -89,6 +92,8 @@ function EnhancedChatModalWrapperInner({
    */
   const handleNewChat = () => {
     startNewSession();
+    // Close the history panel to show the new chat
+    setShowChatHistory(false);
   };
 
   /**
@@ -152,7 +157,10 @@ function EnhancedChatModalWrapperInner({
         currentSessionId={chatState.currentSessionId}
         memoryContext={chatState.memoryContext}
         onPersonalizedSuggestion={handlePersonalizedSuggestion}
+        onSmartSuggestionPress={handleSmartSuggestion}
         onQuickReply={handleQuickReply}
+        hasShownInitialSuggestions={hasShownInitialSuggestions}
+        hasUserInteracted={hasUserInteracted}
       />
 
       <ChatHistoryPanel
@@ -163,8 +171,9 @@ function EnhancedChatModalWrapperInner({
         onLoadChatHistory={handleLoadChatHistory}
         onDeleteChat={handleDeleteChat}
         onStartNewChat={handleNewChat}
-        isLoading={chatState.isLoading}
       />
+
+
     </>
   );
 }

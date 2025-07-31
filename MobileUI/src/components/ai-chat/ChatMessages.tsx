@@ -14,12 +14,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
-import { ChatMessage, MemoryContext, PersonalizedSuggestion } from '@/src/types/aiChat';
+import { ChatMessage, MemoryContext, PersonalizedSuggestion, SmartSuggestion, ChatMode } from '@/src/types/aiChat';
 import { MessageBubble } from './MessageBubble';
 import { EnhancedTypingIndicator } from './EnhancedTypingIndicator';
 import { ApprovalMessage } from './ApprovalMessage';
 import { MemoryPanel } from './MemoryPanel';
 import { ResearchContentModifier } from './ResearchContentModifier';
+
 
 interface ChatMessagesProps {
   messages: ChatMessage[];
@@ -28,6 +29,7 @@ interface ChatMessagesProps {
   onRetry: () => void;
   memoryContext?: MemoryContext | null;
   onPersonalizedSuggestion?: (suggestion: PersonalizedSuggestion) => void;
+  onSmartSuggestionPress?: (suggestion: SmartSuggestion) => void;
   onQuickReply?: (text: string, action: string) => void;
 }
 
@@ -38,6 +40,7 @@ export function ChatMessages({
   onRetry,
   memoryContext,
   onPersonalizedSuggestion,
+  onSmartSuggestionPress,
   onQuickReply,
 }: ChatMessagesProps) {
   // Theme colors
@@ -150,6 +153,8 @@ export function ChatMessages({
           />
         )}
 
+
+
         {/* Messages + Typing Indicator after last user message */}
         {(() => {
           try {
@@ -162,6 +167,7 @@ export function ChatMessages({
                   message={message}
                   isFirst={index === 0}
                   isLast={index === (messages || []).length - 1}
+                  onSmartSuggestionPress={onSmartSuggestionPress}
                 />
               );
               if (message.role === 'user') {

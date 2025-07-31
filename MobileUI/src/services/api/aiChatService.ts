@@ -130,6 +130,15 @@ interface SendMessageRequest {
   confirmed: boolean;
   chat_mode?: ChatMode;
   approval_context?: any;
+  // Add smart suggestion context support
+  smart_suggestion_context?: {
+    action: string;
+    data: any;
+    execute_directly: boolean;
+  };
+  conversation_history?: any[];
+  conversation_metadata?: any;
+  context_window?: any;
 }
 
 // Updated to match LangGraph response format
@@ -217,6 +226,98 @@ export const aiChatService = {
 
     } catch (error) {
       console.error('[AI Chat] Error sending message:', error);
+
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred',
+      };
+    }
+  },
+
+  /**
+   * Send a smart suggestion action to the AI Agent
+   *
+   * @param suggestion - The smart suggestion to execute
+   * @param userId - The user ID
+   * @param conversationId - The conversation ID
+   * @param chatMode - The current chat mode
+   * @param messages - Recent conversation messages for context
+   * @returns Promise with AI Agent response
+   */
+  sendSmartSuggestion: async (
+    suggestion: { text: string; action: string; data?: any },
+    userId: string,
+    conversationId: string,
+    chatMode: ChatMode,
+    messages: ChatMessage[] = []
+  ): Promise<ChatResponse> => {
+    try {
+      console.log('[AI Chat] Sending smart suggestion:', {
+        action: suggestion.action,
+        text: suggestion.text.substring(0, 50) + '...',
+        userId,
+        chatMode,
+      });
+
+      const payload: SendMessageRequest = {
+        query: `Execute ${suggestion.action} action`,
+        user_id: userId,
+        conversation_id: conversationId,
+        confirmed: true,
+        chat_mode: chatMode,
+        conversation_history: messages.slice(-20),
+        conversation_metadata: {
+          session_start: new Date().toISOString(),
+          total_turns: Math.floor(messages.length / 2),
+          current_topic: undefined,
+          last_user_intent: suggestion.action,
+          entities_mentioned: [],
+        },
+        context_window: {
+          recent_messages: messages.slice(-5),
+          important_messages: [],
+          reference_entities: {},
+          token_count: undefined,
+        },
+        // Smart suggestion context for backend
+        smart_suggestion_context: {
+          action: suggestion.action,
+          data: suggestion.data || {},
+          execute_directly: true,
+        },
+      };
+
+      // Use the agent endpoint
+      const response = await api.post<SendMessageResponse>(
+        AGENT_ENDPOINTS.QUERY,
+        payload
+      );
+
+      if (response.error) {
+        throw response.error;
+      }
+
+      if (!response.data) {
+        throw new Error('No response data received');
+      }
+
+      // Extract response from tool_results
+      const agentResponse = parseAgentResponse(response.data);
+
+      console.log('[AI Chat] Smart suggestion response parsed:', {
+        responseLength: agentResponse.length,
+        hasError: !!response.data.error,
+        action: suggestion.action,
+      });
+
+      return {
+        success: true,
+        message: agentResponse,
+        data: response.data,
+      };
+
+    } catch (error) {
+      console.error('[AI Chat] Error sending smart suggestion:', error);
 
       return {
         success: false,

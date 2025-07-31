@@ -22,7 +22,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeColor } from '@/src/hooks';
 import { currentColors, Shadows } from '@/src/constants/Colors';
-import { ChatMessage, ChatMode, MemoryContext, PersonalizedSuggestion } from '@/src/types/aiChat';
+import { ChatMessage, ChatMode, MemoryContext, PersonalizedSuggestion, SmartSuggestion } from '@/src/types/aiChat';
 
 // Enhanced components
 import { EnhancedChatHeader } from './EnhancedChatHeader';
@@ -31,6 +31,7 @@ import { EnhancedChatInput } from './EnhancedChatInput';
 import { EnhancedChatModeSelector } from './EnhancedChatModeSelector';
 import { EnhancedTypingIndicator } from './EnhancedTypingIndicator';
 import { QuickReplies } from './QuickReplies';
+import SmartSuggestions from './SmartSuggestions';
 
 interface EnhancedChatModalProps {
   visible: boolean;
@@ -43,13 +44,17 @@ interface EnhancedChatModalProps {
   mode: ChatMode;
   onModeChange: (mode: ChatMode) => void;
   onNewChat: () => void;
-  onClearMessages: () => void;
+  onClearMessages?: () => void;
   onChatHistory?: () => void;
   isHistoryPanelVisible?: boolean;
   currentSessionId?: string | null;
   memoryContext?: MemoryContext | null;
   onPersonalizedSuggestion?: (suggestion: PersonalizedSuggestion) => void;
+  onSmartSuggestionPress?: (suggestion: SmartSuggestion) => void;
   onQuickReply?: (text: string, action: string) => void;
+  // Props for controlling initial suggestions display
+  hasShownInitialSuggestions?: boolean;
+  hasUserInteracted?: boolean;
 }
 
 export function EnhancedChatModal({
@@ -69,10 +74,49 @@ export function EnhancedChatModal({
   currentSessionId,
   memoryContext,
   onPersonalizedSuggestion,
+  onSmartSuggestionPress,
   onQuickReply,
+  hasShownInitialSuggestions = false,
+  hasUserInteracted = false,
 }: EnhancedChatModalProps) {
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
+
+  // Extract smart suggestions from the latest agent message
+  const getLatestSmartSuggestions = () => {
+    try {
+      if (!messages || !Array.isArray(messages) || messages.length === 0) return [];
+
+      // Find the latest agent message with smart suggestions
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i];
+        if (message && message.role === 'agent') {
+          const smartSuggestions = Array.isArray(message.smart_suggestions) ? message.smart_suggestions : [];
+          const followUpSuggestions = Array.isArray(message.memory_context?.follow_up_suggestions)
+            ? message.memory_context.follow_up_suggestions
+            : [];
+
+          const allSuggestions = [...smartSuggestions, ...followUpSuggestions];
+
+          // Filter out invalid suggestions
+          return allSuggestions.filter(suggestion =>
+            suggestion &&
+            typeof suggestion === 'object' &&
+            suggestion.text &&
+            typeof suggestion.text === 'string' &&
+            suggestion.action &&
+            typeof suggestion.action === 'string'
+          );
+        }
+      }
+      return [];
+    } catch (error) {
+      console.error('Error getting smart suggestions:', error);
+      return [];
+    }
+  };
+
+  const latestSmartSuggestions = getLatestSmartSuggestions();
 
   // Animation values
   const slideAnim = useRef(new Animated.Value(0)).current;
@@ -173,12 +217,9 @@ export function EnhancedChatModal({
             {/* Header */}
             <EnhancedChatHeader
               onClose={onClose}
-              onClearMessages={onClearMessages}
               onChatHistory={onChatHistory}
               onNewChat={onNewChat}
               isLoading={isLoading}
-              messageCount={(messages || []).length}
-              isViewingHistory={!!currentSessionId}
             />
 
             {/* Messages area */}
@@ -195,6 +236,7 @@ export function EnhancedChatModal({
                   onRetry={() => {}}
                   memoryContext={memoryContext}
                   onPersonalizedSuggestion={onPersonalizedSuggestion}
+                  onSmartSuggestionPress={onSmartSuggestionPress}
                   onQuickReply={onQuickReply}
                 />
               </View>
@@ -205,6 +247,20 @@ export function EnhancedChatModal({
                   quickReplies={[]}
                   onQuickReply={onQuickReply || (() => {})}
                   chatMode={mode}
+                  isLoading={isLoading}
+                  showInitialSuggestions={!hasShownInitialSuggestions}
+                  hasUserInteracted={hasUserInteracted}
+                />
+              )}
+
+              {/* Smart Suggestions - displayed above input like QuickReplies */}
+              {!isLoading &&
+               Array.isArray(latestSmartSuggestions) &&
+               latestSmartSuggestions.length > 0 &&
+               onSmartSuggestionPress && (
+                <SmartSuggestions
+                  suggestions={latestSmartSuggestions}
+                  onSuggestionPress={onSmartSuggestionPress}
                   isLoading={isLoading}
                 />
               )}

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5, Feather } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { ChatModal } from '@/src/components/ai-chat';
+import { EnhancedChatModalWrapper } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
@@ -2412,7 +2412,7 @@ export default function NotesScreen() {
       </Modal>
 
       {/* AI Chat Modal */}
-      <ChatModal
+      <EnhancedChatModalWrapper
         visible={isChatVisible}
         onClose={() => setIsChatVisible(false)}
       />
