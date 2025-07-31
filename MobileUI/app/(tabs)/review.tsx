@@ -323,7 +323,7 @@ export default function ReviewScreen() {
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       {/* Custom Header */}
-      <View style={[styles.headerContainer, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
@@ -331,11 +331,9 @@ export default function ReviewScreen() {
           <Ionicons name="chevron-back" size={24} color={currentColors.text} />
         </TouchableOpacity>
 
-        <View style={styles.titleContainer}>
-          <ThemedText style={styles.headerTitle}>
-            Atom Review
-          </ThemedText>
-        </View>
+        <ThemedText type="title" style={styles.headerTitle}>
+          Atom Review
+        </ThemedText>
 
         <View style={styles.headerActions}>
           {reviewAtoms.length > 0 && (
@@ -524,28 +522,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Custom Header Styles (same as create notes page)
-  headerContainer: {
+  // Header Styles (matching notes.tsx template)
+  header: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: currentColors.border,
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingHorizontal: 20,
   },
   backButton: {
     padding: 8,
-    alignSelf: 'flex-start',
-  },
-  titleContainer: {
-    flex: 1,
-    alignItems: 'center',
-    marginHorizontal: 16,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: 'bold',
+    flex: 1,
     textAlign: 'center',
   },
   headerActions: {
@@ -554,7 +545,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   startAllButton: {
-    padding: 4,
+    padding: 8,
   },
 
   content: {

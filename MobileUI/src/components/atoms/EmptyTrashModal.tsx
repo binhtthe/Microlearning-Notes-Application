@@ -175,6 +175,7 @@ const styles = StyleSheet.create({
   warningText: {
     fontSize: 14,
     lineHeight: 20,
+    textAlign: 'center',
   },
   buttonContainer: {
     flexDirection: 'row',

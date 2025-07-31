@@ -65,8 +65,7 @@ export function CreateAtomHeader({
 
 
   return (
-    <View style={[styles.headerContainer, { 
-      paddingTop: insets.top + 8,
+    <View style={[styles.headerContainer, {
       backgroundColor,
       borderBottomColor: borderColor
     }]}>
@@ -106,13 +105,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    marginBottom: 16,
   },
   backButton: {
     padding: 8,
-    alignSelf: 'flex-start',
   },
   titleContainer: {
     flex: 1,
@@ -120,8 +117,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: 'bold',
     textAlign: 'center',
   },
   autoSaveIndicator: {

@@ -513,10 +513,10 @@ export default function TrashScreen() {
     );
   }
   return (
-    <ThemedView style={[styles.container, { backgroundColor }]}>
+    <ThemedView style={[styles.container, { backgroundColor, paddingTop: insets.top }]}>
       {/* Header - Custom giống trang chi tiết atom */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity 
+      <View style={styles.header}>
+        <TouchableOpacity
           style={styles.backButton}
           onPress={handleBack}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -672,19 +672,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: currentColors.card,
+    marginBottom: 16,
+    paddingHorizontal: 20,
   },
   backButton: {
-    padding: 4,
+    padding: 8,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: 'bold',
     flex: 1,
     textAlign: 'center',
-    marginHorizontal: 16,
   },
   headerRight: {
     width: 40,

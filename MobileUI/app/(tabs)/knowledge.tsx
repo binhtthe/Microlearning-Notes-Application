@@ -63,6 +63,8 @@ export default function KnowledgeScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
+        <View style={styles.headerSpacer} />
+        <ThemedText type="title" style={styles.headerTitle}>Knowledge Graph</ThemedText>
         <View style={styles.headerButtons}>
           <TouchableOpacity style={styles.headerButton}>
             <Ionicons name="search-outline" size={24} color={colors.tint} />
@@ -192,12 +194,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
+    paddingHorizontal: 20,
+  },
+  headerSpacer: {
+    width: 40, // Same width as action buttons area for balance
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    flex: 1,
+    textAlign: 'center',
   },
   headerButtons: {
     flexDirection: 'row',
   },
   headerButton: {
-    marginLeft: 16,
+    padding: 8,
+    marginLeft: 8,
   },
   filtersContainer: {
     flexDirection: 'row',

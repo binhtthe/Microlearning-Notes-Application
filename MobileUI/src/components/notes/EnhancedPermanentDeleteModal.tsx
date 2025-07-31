@@ -391,6 +391,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: currentColors.error,
     lineHeight: 20,
+    textAlign: 'center',
   },
   selectionControls: {
     paddingHorizontal: 20,
