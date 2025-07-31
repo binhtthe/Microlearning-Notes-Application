@@ -16,6 +16,7 @@ export { atomService, UIAtom } from './atomService';
 export { reviewService } from './unifiedReviewService';
 export { userService, UserProfile, UserPreference } from './userService';
 export { aiChatService } from './aiChatService';
+export { paymentService, PaymentService } from './paymentService';
 
 // Export common types
 export type { ApiResponse } from './notesService';

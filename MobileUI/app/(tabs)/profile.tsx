@@ -388,6 +388,17 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
         
+        <TouchableOpacity
+          style={styles.optionItem}
+          onPress={() => router.push('/payment' as any)}
+        >
+          <View style={styles.optionIcon}>
+            <Ionicons name="card-outline" size={20} color={currentColors.primary} />
+          </View>
+          <ThemedText style={styles.optionText}>Payment & Billing</ThemedText>
+          <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
             <Ionicons name="notifications-outline" size={20} color={currentColors.primary} />
@@ -395,7 +406,7 @@ export default function ProfileScreen() {
           <ThemedText style={styles.optionText}>Notifications</ThemedText>
           <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
-        
+
         <TouchableOpacity style={styles.optionItem}>
           <View style={styles.optionIcon}>
             <Ionicons name="lock-closed-outline" size={20} color={currentColors.primary} />
