@@ -3830,6 +3830,7 @@ const styles = StyleSheet.create({
     color: currentColors.muted,
     marginTop: 4,
     marginBottom: 8,
+    fontStyle: 'italic',
   },
   deleteSelectionModeButton: {
     flex: 1,

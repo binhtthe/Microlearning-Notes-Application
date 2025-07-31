@@ -2,6 +2,18 @@
 // Migrated from web frontend with React Native compatibility
 
 import { api } from './client';
+import * as SecureStore from 'expo-secure-store';
+
+// Helper function to get authentication token for mobile
+async function getAuthToken(): Promise<string> {
+  try {
+    const token = await SecureStore.getItemAsync('notesprint_auth_token');
+    return token || 'test-token';
+  } catch (error) {
+    console.error('Error getting auth token:', error);
+    return 'test-token';
+  }
+}
 
 // =============================================================================
 // INTERFACES AND TYPES
@@ -250,11 +262,8 @@ export interface GenerateQuestionRequest {
   difficulty?: 'easy' | 'medium' | 'hard';
 }
 
-// Helper function to get authentication token
-function getAuthToken(): string {
-  // In React Native, you might use AsyncStorage or SecureStore
-  return 'test-token'; // Replace with actual token retrieval
-}
+// Helper function to get authentication token - now handled by API client
+// No longer needed as the API client handles authentication automatically
 
 /**
  * Unified Review Service Class - Mobile Implementation
@@ -282,11 +291,12 @@ class UnifiedReviewService {
       }
 
       // Validate the cached session
+      const authToken = await getAuthToken();
       const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${cachedSessionId}?userId=${encodeURIComponent(userId)}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
+          'Authorization': `Bearer ${authToken}`,
         }
       });
 
@@ -325,16 +335,11 @@ class UnifiedReviewService {
    */
   async startUnifiedSession(userId: string, maxAtoms: number = 20): Promise<UnifiedSessionData> {
     try {
-      console.log('🚀 Starting unified session for user:', userId);
+      console.log('🚀 [REVIEW SERVICE] Starting unified session for user:', userId);
 
       if (!userId || userId.trim() === '') {
         throw new Error('Invalid user ID: cannot be empty');
       }
-
-      const headers = {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getAuthToken()}`,
-      };
 
       const requestBody = {
         userId: userId.trim(),
@@ -348,21 +353,22 @@ class UnifiedReviewService {
         }
       };
 
-      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody)
-      });
+      const response = await api.post<ApiResponse<UnifiedSessionResponse>>(
+        '/reviews/unified/sessions',
+        requestBody
+      );
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to start session: ${response.statusText} - ${errorData.message || ''}`);
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to start session:', response.error);
+        throw new Error(`Failed to start session: ${response.error.message}`);
       }
 
-      const data = await response.json();
-      const sessionResponse = data.data;
+      if (!response.data?.success || !response.data?.data) {
+        throw new Error('Invalid response format from session start');
+      }
 
-      console.log('✅ Unified session started:', sessionResponse.sessionId);
+      const sessionResponse = response.data.data;
+      console.log('✅ [REVIEW SERVICE] Unified session started:', sessionResponse.sessionId);
 
       const atoms = sessionResponse.currentAtom ? [{
         atomId: sessionResponse.currentAtom.atomId,
@@ -370,9 +376,9 @@ class UnifiedReviewService {
         content: sessionResponse.currentAtom.content,
         currentReviewLevel: sessionResponse.currentAtom.currentLevel,
         noteId: sessionResponse.currentAtom.noteId,
-        noteTitle: sessionResponse.currentAtom.noteTitle,
-        difficultyScore: sessionResponse.currentAtom.difficultyScore,
-        importanceScore: sessionResponse.currentAtom.importanceScore
+        noteTitle: undefined, // Not available in UnifiedAtomProgress
+        difficultyScore: undefined, // Not available in UnifiedAtomProgress
+        importanceScore: undefined // Not available in UnifiedAtomProgress
       }] : [];
 
       return {
@@ -381,7 +387,7 @@ class UnifiedReviewService {
         estimatedTimeMinutes: sessionResponse.currentQuestion?.estimatedTimeMinutes || 15
       };
     } catch (error) {
-      console.error('❌ Error starting unified session:', error);
+      console.error('❌ [REVIEW SERVICE] Error starting unified session:', error);
       throw error;
     }
   }
@@ -391,23 +397,22 @@ class UnifiedReviewService {
    */
   async getSessionState(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
     try {
-      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
-        }
-      });
+      const response = await api.get<ApiResponse<UnifiedSessionResponse>>(
+        `/reviews/unified/sessions/${sessionId}?userId=${encodeURIComponent(userId)}`
+      );
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to get session state: ${response.statusText} - ${errorData.message || ''}`);
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to get session state:', response.error);
+        throw new Error(`Failed to get session state: ${response.error.message}`);
       }
 
-      const data = await response.json();
-      return data.data;
+      if (!response.data?.success || !response.data?.data) {
+        throw new Error('Invalid response format from session state');
+      }
+
+      return response.data.data;
     } catch (error) {
-      console.error('Error getting session state:', error);
+      console.error('❌ [REVIEW SERVICE] Error getting session state:', error);
       throw error;
     }
   }
@@ -417,27 +422,28 @@ class UnifiedReviewService {
    */
   async submitAnswer(sessionId: string, request: SubmitAnswerRequest, userId: string): Promise<UnifiedSessionResponse> {
     try {
-      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/answers`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
-        },
-        body: JSON.stringify({
-          userId: userId,
-          ...request
-        })
-      });
+      const requestBody = {
+        userId: userId,
+        ...request
+      };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to submit answer: ${response.statusText} - ${errorData.message || ''}`);
+      const response = await api.post<ApiResponse<UnifiedSessionResponse>>(
+        `/reviews/unified/sessions/${sessionId}/answers`,
+        requestBody
+      );
+
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to submit answer:', response.error);
+        throw new Error(`Failed to submit answer: ${response.error.message}`);
       }
 
-      const data = await response.json();
-      return data.data;
+      if (!response.data?.success || !response.data?.data) {
+        throw new Error('Invalid response format from submit answer');
+      }
+
+      return response.data.data;
     } catch (error) {
-      console.error('Error submitting answer:', error);
+      console.error('❌ [REVIEW SERVICE] Error submitting answer:', error);
       throw error;
     }
   }
@@ -447,27 +453,28 @@ class UnifiedReviewService {
    */
   async generateQuestion(sessionId: string, request: GenerateQuestionRequest, userId: string): Promise<UnifiedSessionResponse> {
     try {
-      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/questions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
-        },
-        body: JSON.stringify({
-          userId: userId,
-          ...request
-        })
-      });
+      const requestBody = {
+        userId: userId,
+        ...request
+      };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to generate question: ${response.statusText} - ${errorData.message || ''}`);
+      const response = await api.post<ApiResponse<UnifiedSessionResponse>>(
+        `/reviews/unified/sessions/${sessionId}/questions`,
+        requestBody
+      );
+
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to generate question:', response.error);
+        throw new Error(`Failed to generate question: ${response.error.message}`);
       }
 
-      const data = await response.json();
-      return data.data;
+      if (!response.data?.success || !response.data?.data) {
+        throw new Error('Invalid response format from generate question');
+      }
+
+      return response.data.data;
     } catch (error) {
-      console.error('Error generating question:', error);
+      console.error('❌ [REVIEW SERVICE] Error generating question:', error);
       throw error;
     }
   }
@@ -477,26 +484,27 @@ class UnifiedReviewService {
    */
   async endSession(sessionId: string, userId: string): Promise<UnifiedSessionResponse> {
     try {
-      const response = await fetch(`${this.baseUrl}/reviews/unified/sessions/${sessionId}/end`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
-        },
-        body: JSON.stringify({
-          userId: userId
-        })
-      });
+      const requestBody = {
+        userId: userId
+      };
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to end session: ${response.statusText} - ${errorData.message || ''}`);
+      const response = await api.post<ApiResponse<UnifiedSessionResponse>>(
+        `/reviews/unified/sessions/${sessionId}/end`,
+        requestBody
+      );
+
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to end session:', response.error);
+        throw new Error(`Failed to end session: ${response.error.message}`);
       }
 
-      const data = await response.json();
-      return data.data;
+      if (!response.data?.success || !response.data?.data) {
+        throw new Error('Invalid response format from end session');
+      }
+
+      return response.data.data;
     } catch (error) {
-      console.error('Error ending session:', error);
+      console.error('❌ [REVIEW SERVICE] Error ending session:', error);
       throw error;
     }
   }
@@ -506,29 +514,26 @@ class UnifiedReviewService {
    */
   async getTodayReviewAtoms(userId: string, maxAtoms: number = 15): Promise<GetDueReviewsResponse | null> {
     try {
-      const response = await fetch(`${this.baseUrl}/reviews/today?userId=${encodeURIComponent(userId)}&maxAtoms=${maxAtoms}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getAuthToken()}`,
-        }
-      });
+      console.log('📡 [REVIEW SERVICE] Fetching today\'s review atoms:', { userId, maxAtoms });
 
-      if (!response.ok) {
-        console.error('❌ Failed to fetch today\'s atoms:', response.status, response.statusText);
+      const response = await api.get<ApiResponse<GetDueReviewsResponse>>(
+        `/reviews/today?userId=${encodeURIComponent(userId)}&maxAtoms=${maxAtoms}`
+      );
+
+      if (response.error) {
+        console.error('❌ [REVIEW SERVICE] Failed to fetch today\'s atoms:', response.error);
         return null;
       }
 
-      const result = await response.json();
-
-      if (result.success && result.data) {
-        return result.data;
+      if (response.data?.success && response.data?.data) {
+        console.log('✅ [REVIEW SERVICE] Successfully fetched today\'s atoms:', response.data.data);
+        return response.data.data;
       } else {
-        console.warn('❌ Invalid response format for today\'s atoms:', result);
+        console.warn('❌ [REVIEW SERVICE] Invalid response format for today\'s atoms:', response.data);
         return null;
       }
     } catch (error) {
-      console.error('❌ Error fetching today\'s review atoms:', error);
+      console.error('❌ [REVIEW SERVICE] Error fetching today\'s review atoms:', error);
       return null;
     }
   }
