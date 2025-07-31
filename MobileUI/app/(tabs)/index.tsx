@@ -329,10 +329,22 @@ export default function HomeScreen() {
   useEffect(() => {
     const fetchUserProfile = async () => {
       if (user?.userid) {
+        console.log('🏠 [HOME] Fetching user profile for:', user.userid);
         const profileResponse = await userService.getUserProfile(user.userid);
         if (profileResponse && profileResponse.success && profileResponse.data) {
-          setUserProfile(profileResponse.data);
-          setUserName(profileResponse.data.fullName || profileResponse.data.firstName + ' ' + profileResponse.data.lastName || user.email || 'User');
+          const profile = userService.convertToUserProfile(profileResponse.data);
+          setUserProfile(profile);
+          setUserName(profile.fullName || profile.firstName + ' ' + profile.lastName || user.email || 'User');
+
+          console.log('🏠 [HOME] User profile loaded:', {
+            userId: profile.userId,
+            fullName: profile.fullName,
+            hasAvatar: !!profile.avatar,
+            avatar: profile.avatar,
+            avatarLength: profile.avatar?.length || 0
+          });
+        } else {
+          console.error('❌ [HOME] Failed to fetch user profile:', profileResponse?.message);
         }
       }
     };

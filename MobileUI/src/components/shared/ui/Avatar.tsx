@@ -47,12 +47,30 @@ export const Avatar: React.FC<AvatarProps> = ({
   const [imageLoadError, setImageLoadError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
 
-  const handleImageError = () => {
+  // Debug avatar URI
+  React.useEffect(() => {
+    console.log('🖼️ [AVATAR] Avatar component rendered with:', {
+      hasUri: !!uri,
+      uri,
+      uriLength: uri?.length || 0,
+      fallbackText,
+      size
+    });
+  }, [uri, fallbackText, size]);
+
+  const handleImageError = (error: any) => {
+    console.log('❌ [AVATAR] Image failed to load:', {
+      uri,
+      error: error?.nativeEvent?.error || 'Unknown error',
+      hasUri: !!uri,
+      uriLength: uri?.length || 0
+    });
     setImageLoadError(true);
     setImageLoading(false);
   };
 
   const handleImageLoad = () => {
+    console.log('🖼️ [AVATAR] Image loaded successfully:', uri);
     setImageLoading(false);
     setImageLoadError(false);
   };
@@ -77,7 +95,7 @@ export const Avatar: React.FC<AvatarProps> = ({
     {
       color: textColor,
       fontSize: size * 0.4, // Scale text size with avatar size
-      fontWeight: '700',
+      fontWeight: '700' as const,
     },
   ];
 

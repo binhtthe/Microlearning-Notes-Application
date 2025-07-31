@@ -9,7 +9,6 @@ import { api } from './client';
 
 // API Configuration
 const API_BASE_URL = 'https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com';
-const DEFAULT_AVATAR = '/images/default-avatar.png';
 
 /**
  * Process avatar URL to handle different formats (S3 keys, full URLs, etc.)
@@ -19,7 +18,7 @@ const DEFAULT_AVATAR = '/images/default-avatar.png';
 const processAvatarUrl = (avatarUrl: string | undefined): string | null => {
   if (!avatarUrl || avatarUrl.trim() === '') return null;
 
-  // If it's already a full URL, return as-is
+  // If it's already a full URL (including S3 URLs), return as-is
   if (avatarUrl.startsWith('http')) {
     return avatarUrl;
   }
@@ -34,7 +33,7 @@ const processAvatarUrl = (avatarUrl: string | undefined): string | null => {
     return `${API_BASE_URL}${avatarUrl}`;
   }
 
-  // For any other format, treat as S3 key
+  // For any other format, treat as S3 key and construct URL
   return `${API_BASE_URL}/images/avatars/${avatarUrl}`;
 };
 
@@ -322,6 +321,15 @@ export class UserService {
    * @returns UserProfile with camelCase fields
    */
   convertToUserProfile(backendProfile: UserProfileResponse): UserProfile {
+    // Process avatar URL and log for debugging
+    const processedAvatar = processAvatarUrl(backendProfile.avatar);
+    console.log('🖼️ [USER_SERVICE] Avatar processing:', {
+      original: backendProfile.avatar,
+      processed: processedAvatar,
+      hasOriginal: !!backendProfile.avatar,
+      hasProcessed: !!processedAvatar
+    });
+
     return {
       userId: backendProfile.userId,
       email: backendProfile.email,
@@ -333,7 +341,7 @@ export class UserService {
       isVerified: backendProfile.isVerified,
       subscriptionTier: backendProfile.subscriptionTier,
       subscriptionExpiry: backendProfile.subscriptionExpiry,
-      avatar: processAvatarUrl(backendProfile.avatar) || '',
+      avatar: processedAvatar || '', // Keep as empty string if no valid avatar
       timezone: backendProfile.timezone,
       language: backendProfile.language,
       bio: backendProfile.bio,
@@ -487,15 +495,25 @@ export class UserService {
         name: fileName,
       } as any);
 
-      console.log('📡 Uploading avatar:', endpoint);
-      console.log('📡 File info:', { fileName, fileExtension, imageUri });
+      console.log('📡 [AVATAR_UPLOAD] Starting upload:', {
+        endpoint,
+        fileName,
+        fileExtension,
+        imageUri: imageUri.substring(0, 50) + '...',
+        userId
+      });
 
       const response = await api.postFormData<ApiResponse<{ url: string }>>(endpoint, formData);
 
-      console.log('📥 Avatar upload response:', response);
+      console.log('📥 [AVATAR_UPLOAD] Upload response:', {
+        success: response.data?.success,
+        hasUrl: !!response.data?.data?.url,
+        url: response.data?.data?.url,
+        error: response.error?.message
+      });
 
       if (response.error) {
-        console.error('❌ API Error:', response.error.message);
+        console.error('❌ [AVATAR_UPLOAD] API Error:', response.error.message);
         return {
           success: false,
           message: response.error.message || 'Failed to upload avatar'
@@ -503,14 +521,19 @@ export class UserService {
       }
 
       if (!response.data) {
-        console.error('❌ No data received from API');
+        console.error('❌ [AVATAR_UPLOAD] No data received from API');
         return { success: false, message: 'No data received from server' };
       }
 
-      console.log('✅ Avatar uploaded successfully');
+      if (!response.data.data?.url) {
+        console.error('❌ [AVATAR_UPLOAD] No URL in response data');
+        return { success: false, message: 'No avatar URL returned from server' };
+      }
+
+      console.log('✅ [AVATAR_UPLOAD] Avatar uploaded successfully:', response.data.data.url);
       return response.data;
     } catch (error) {
-      console.error('❌ Network error uploading avatar:', error);
+      console.error('❌ [AVATAR_UPLOAD] Network error uploading avatar:', error);
       return {
         success: false,
         message: 'Network error occurred while uploading avatar'

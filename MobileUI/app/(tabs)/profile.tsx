@@ -49,9 +49,15 @@ export default function ProfileScreen() {
         if (profileResponse.success && profileResponse.data) {
           const profile = userService.convertToUserProfile(profileResponse.data);
           setUserProfile(profile);
-          console.log('✅ User profile loaded:', profile);
+          console.log('✅ [PROFILE] User profile loaded:', {
+            userId: profile.userId,
+            fullName: profile.fullName,
+            hasAvatar: !!profile.avatar,
+            avatar: profile.avatar,
+            avatarLength: profile.avatar?.length || 0
+          });
         } else {
-          console.error('❌ Failed to fetch user profile:', profileResponse.message);
+          console.error('❌ [PROFILE] Failed to fetch user profile:', profileResponse.message);
           setError(profileResponse.message || 'Failed to load user profile');
         }
 
