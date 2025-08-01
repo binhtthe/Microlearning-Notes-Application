@@ -1,0 +1,1529 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Dimensions,
+} from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { currentColors, Shadows, BorderRadius } from '@/src/constants';
+import { ThemedView, ThemedText } from '@/src/components/shared/common';
+
+// Import mobile dependencies
+import { useUnifiedSession } from '@/src/hooks/unifiedReview/useUnifiedSession';
+import { QuestionType } from '@/src/types/unifiedReviewSession';
+import { SubmitReportRequest, SubmitReportResponse } from '@/src/types/report';
+import reportService from '@/src/services/api/reportService';
+import { useAuth } from '@/src/context/AuthContext';
+
+// Import mobile components
+import SkipAtomConfirmation from '@/src/components/unifiedReview/SkipAtomConfirmation';
+import SkipLoadingOverlay from '@/src/components/unifiedReview/SkipLoadingOverlay';
+import ReportPopup from '@/src/components/unifiedReview/ReportPopup';
+import SegmentedProgressBar from '@/src/components/unifiedReview/SegmentedProgressBar';
+
+// Import level-specific components
+import { Level3SessionOrchestrator } from '@/src/components/unifiedReview/level3/Level3SessionOrchestrator';
+import { QuestionContentRenderer } from '@/src/components/unifiedReview/level1/QuestionContentRenderer';
+
+// Notification system for mobile
+interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  type: 'success' | 'error' | 'info';
+  timestamp: number;
+}
+
+// Mobile notification hook
+function useNotifications() {
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+
+  const showNotification = (title: string, message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    const notification: Notification = {
+      id: Date.now().toString(),
+      title,
+      message,
+      type,
+      timestamp: Date.now(),
+    };
+    setNotifications(prev => [...prev, notification]);
+
+    // Auto-remove after 5 seconds
+    setTimeout(() => {
+      removeNotification(notification.id);
+    }, 5000);
+  };
+
+  const removeNotification = (id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+  };
+
+  return {
+    notifications,
+    showNotification,
+    removeNotification,
+  };
+}
+
+// Auto-adjusting text component
+function AutoAdjustText({ 
+  text, 
+  style, 
+  maxWidth, 
+  minFontSize = 10, 
+  maxFontSize = 16 
+}: { 
+  text: string; 
+  style?: any; 
+  maxWidth: number; 
+  minFontSize?: number; 
+  maxFontSize?: number; 
+}) {
+  const [fontSize, setFontSize] = useState(maxFontSize);
+  const screenWidth = Dimensions.get('window').width;
+
+  useEffect(() => {
+    if (!text) return;
+    
+    // Calculate available width (accounting for back button and action icons)
+    const availableWidth = maxWidth || (screenWidth - 120); // 120px for back button + action icons
+    
+    // Start with max font size and reduce until text fits
+    let currentFontSize = maxFontSize;
+    const textLength = text.length;
+    
+    // Simple heuristic: longer text needs smaller font
+    if (textLength > 50) currentFontSize = 12;
+    else if (textLength > 30) currentFontSize = 14;
+    else if (textLength > 20) currentFontSize = 15;
+    else currentFontSize = 16;
+    
+    // Ensure font size is within bounds
+    currentFontSize = Math.max(minFontSize, Math.min(maxFontSize, currentFontSize));
+    
+    setFontSize(currentFontSize);
+  }, [text, maxWidth, minFontSize, maxFontSize, screenWidth]);
+
+  return (
+    <Text style={[style, { fontSize }]} numberOfLines={1}>
+      {text}
+    </Text>
+  );
+}
+
+// Mobile notification display component
+function NotificationSystem({
+  notifications,
+  onRemoveNotification
+}: {
+  notifications: Notification[];
+  onRemoveNotification: (id: string) => void;
+}) {
+  if (notifications.length === 0) return null;
+
+  return (
+    <View style={styles.notificationContainer}>
+      {notifications.map((notification) => (
+        <View
+          key={notification.id}
+          style={[
+            styles.notification,
+            {
+              backgroundColor: notification.type === 'success'
+                ? '#f0fdf4'
+                : notification.type === 'error'
+                  ? '#fef2f2'
+                  : '#eff6ff',
+              borderColor: notification.type === 'success'
+                ? '#bbf7d0'
+                : notification.type === 'error'
+                  ? '#fecaca'
+                  : '#bfdbfe',
+            }
+          ]}
+        >
+          <View style={styles.notificationContent}>
+            <Text style={[
+              styles.notificationTitle,
+              {
+                color: notification.type === 'success'
+                  ? '#15803d'
+                  : notification.type === 'error'
+                    ? '#b91c1c'
+                    : '#1d4ed8',
+              }
+            ]}>
+              {notification.title}
+            </Text>
+            <Text style={[
+              styles.notificationMessage,
+              {
+                color: notification.type === 'success'
+                  ? '#166534'
+                  : notification.type === 'error'
+                    ? '#991b1b'
+                    : '#1e40af',
+              }
+            ]}>
+              {notification.message}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => onRemoveNotification(notification.id)}
+            style={styles.notificationClose}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="close" size={16} color="#6b7280" />
+          </TouchableOpacity>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function UnifiedSessionContent() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const sessionId = params.sessionId as string | undefined;
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+
+  // Use the unified session hook - native state management
+  const {
+    status,
+    currentAtomIndex,
+    currentAtom,
+    currentQuestion,
+    userAnswer,
+    hasAnswered,
+    isSubmitting,
+    isLoading,
+    isSwappingQuestion,
+    isPausing,
+    questionSwapCount,
+    feedback,
+    sessionMetrics,
+    error,
+    isWaitingForQuestionTypeSelection,
+    selectedDifficulty,
+    showDifficultySelection,
+    currentAction,
+    allAtoms,
+    sessionType,
+    noteId,
+    submitAnswer,
+    setUserAnswer,
+    generateLevel1Question,
+    generateLevel2Question,
+    generateLevel3Question,
+    swapLevel3Question,
+    selectDifficulty,
+    showLevel3DifficultySelection,
+    continueAfterSuccess,
+    continueToNextAtom,
+    pauseSession,
+    resetCurrentAction,
+    skipAtom,
+    getCurrentAttemptNumber
+  } = useUnifiedSession(sessionId, user?.userid);
+
+  // Question type selection state
+  const [selectedQuestionType, setSelectedQuestionType] = useState<QuestionType | null>(null);
+  const [isGeneratingLevel1Question, setIsGeneratingLevel1Question] = useState(false);
+  const [userHasSelectedQuestionType, setUserHasSelectedQuestionType] = useState(false);
+  const [questionTypesLocked, setQuestionTypesLocked] = useState(false);
+
+  // Flashcard state for Level 1
+  const [showFlashcardBack, setShowFlashcardBack] = useState(false);
+
+  // Handle flashcard answer
+  const handleFlashcardAnswer = (remembered: boolean) => {
+    const answer = remembered ? 'correct' : 'incorrect';
+    setUserAnswer(answer);
+    submitAnswer(answer);
+  };
+
+  // Skip confirmation state
+  const [showSkipConfirmation, setShowSkipConfirmation] = useState(false);
+  const [isSkipping, setIsSkipping] = useState(false);
+  const [skipProgress, setSkipProgress] = useState({ current: 0, total: 0, message: '' });
+
+  // Report popup state
+  const [showReportPopup, setShowReportPopup] = useState(false);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+
+  // Notification system
+  const {
+    notifications,
+    showNotification,
+    removeNotification,
+  } = useNotifications();
+
+  // Level popup states
+  const [level3PopupClosed, setLevel3PopupClosed] = useState(false);
+
+  // Level 2 preview state management
+  const [level2PreviewState, setLevel2PreviewState] = useState({
+    showContentPreview: false,
+    contentPreviewTimeLeft: 0,
+    canStartTyping: false,
+    previewPhase: 'showing' as 'showing' | 'waiting' | 'ready' | 'completed'
+  });
+
+  // Handle Android back button
+  useEffect(() => {
+    const backAction = () => {
+      handleBackNavigation();
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+    return () => backHandler.remove();
+  }, []);
+
+  // Skip confirmation handlers
+  const handleSkipAtomClick = () => {
+    console.log('🚀 Skip Atom button clicked', {
+      currentLevel: currentAtom?.currentLevel,
+      isSkipping,
+      hasCurrentQuestion: !!currentQuestion,
+      isWaitingForQuestionTypeSelection,
+      showDifficultySelection
+    });
+    setShowSkipConfirmation(true);
+  };
+
+  const handleSkipConfirm = async () => {
+    console.log('✅ Skip confirmed - starting skip process', {
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
+    setShowSkipConfirmation(false);
+    setIsSkipping(true);
+
+    // Custom skip function with progress tracking
+    await skipAtomWithProgress();
+  };
+
+  const skipAtomWithProgress = async () => {
+    console.log('🔄 skipAtomWithProgress called', {
+      hasCurrentAtom: !!currentAtom,
+      currentLevel: currentAtom?.currentLevel,
+      currentAtomId: currentAtom?.atomId
+    });
+
+    if (!currentAtom) {
+      console.log('❌ No current atom, resetting skip state');
+      setIsSkipping(false);
+      setSkipProgress({ current: 0, total: 0, message: '' });
+      return;
+    }
+
+    try {
+      // Progress callback to update the UI
+      const progressCallback = (current: number, total: number, message: string) => {
+        setSkipProgress({ current, total, message });
+      };
+
+      if (currentAtom.currentLevel === 1) {
+        console.log('🔄 Processing Level 1 skip');
+        const currentAttempts = currentAtom.level1Attempts?.length || 0;
+        const maxAttempts = 3;
+        const remainingAttempts = maxAttempts - currentAttempts;
+
+        setSkipProgress({
+          current: 0,
+          total: remainingAttempts,
+          message: 'Preparing your study session...'
+        });
+
+        await skipAtom(progressCallback);
+      } else {
+        console.log(`🔄 Processing Level ${currentAtom.currentLevel} skip`);
+        setSkipProgress({
+          current: 0,
+          total: 1,
+          message: 'Preparing your study session...'
+        });
+
+        await skipAtom(progressCallback);
+      }
+
+      console.log('✅ Skip process completed successfully');
+      setTimeout(() => {
+        setIsSkipping(false);
+        setSkipProgress({ current: 0, total: 0, message: '' });
+        console.log('✅ Skip state reset after successful completion');
+      }, 500);
+
+    } catch (error) {
+      console.error('❌ Error skipping atom:', error);
+      setIsSkipping(false);
+      setSkipProgress({ current: 0, total: 0, message: '' });
+
+      showNotification(
+        'Skip Failed',
+        'Failed to skip atom. Please try again.',
+        'error'
+      );
+    }
+  };
+
+  const handleSkipCancel = () => {
+    setShowSkipConfirmation(false);
+  };
+
+  // Report handlers (removed unused handlers)
+
+  const handleReportSubmit = async (reportRequest: SubmitReportRequest) => {
+    setIsSubmittingReport(true);
+    try {
+      const response: SubmitReportResponse = await reportService.submitReport(reportRequest);
+
+      showNotification(
+        'Report Submitted Successfully! 🎉',
+        `Thank you for your feedback!`,
+        'success'
+      );
+
+      console.log('Report submitted successfully:', response);
+    } catch (error: unknown) {
+      console.error('Failed to submit report:', error);
+
+      const errorMessage = error instanceof Error ? error.message : 'Failed to submit report. Please try again.';
+      showNotification(
+        'Report Submission Failed',
+        errorMessage,
+        'error'
+      );
+
+      throw error;
+    } finally {
+      setIsSubmittingReport(false);
+    }
+  };
+
+  // Function to handle back navigation based on sessionType
+  const handleBackNavigation = () => {
+    if (sessionType === 'note-specific' && noteId) {
+      // Navigate to note statistics page
+      router.push(`/notes/${noteId}/statistics`);
+    } else {
+      // Navigate to review tab for daily sessions or fallback
+      router.push('/(tabs)/review');
+    }
+  };
+
+  // Calculate next atom information for skip confirmation
+  const getNextAtomInfo = () => {
+    if (!sessionMetrics || !currentAtom) return null;
+
+    const totalAtoms = sessionMetrics.totalAtoms || 0;
+    const currentIndex = currentAtomIndex || 0;
+    const isLastAtom = currentIndex >= totalAtoms - 1;
+
+    if (isLastAtom) {
+      return { isLastAtom: true, nextAtom: null };
+    }
+
+    return {
+      isLastAtom: false,
+      nextAtom: {
+        title: "Next atom in your learning sequence",
+        currentLevel: 1
+      }
+    };
+  };
+
+  const nextAtomInfo = getNextAtomInfo();
+
+  // Generate Level 2 question if missing
+  useEffect(() => {
+    if (currentAtom && currentAtom.currentLevel === 2 && !currentQuestion && !hasAnswered && !isSubmitting) {
+      generateLevel2Question();
+    }
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, generateLevel2Question]);
+
+  // Show difficulty selection for Level 3 if no question and not already showing difficulty selection
+  useEffect(() => {
+    if (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion && !hasAnswered && !isSubmitting && !showDifficultySelection) {
+      console.log('🎯 Triggering Level 3 difficulty selection - no question exists');
+      showLevel3DifficultySelection();
+    } else if (currentAtom && currentAtom.currentLevel === 3 && currentQuestion) {
+      console.log('✅ Level 3 question already exists, skipping difficulty selection', {
+        questionId: currentQuestion.questionId,
+        difficultyLevel: currentQuestion.difficultyLevel
+      });
+    }
+  }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
+
+  // Auto-redirect when session is paused based on session type
+  useEffect(() => {
+    if (status === 'paused') {
+      if (sessionType === 'note-specific' && noteId) {
+        console.log('🔄 Redirecting to note statistics page for note-specific session:', {
+          noteId,
+          sessionType,
+          sessionId
+        });
+        router.push(`/notes/${noteId}/statistics?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+      } else {
+        console.log('🔄 Redirecting to review tab for daily session:', {
+          sessionType: sessionType || 'daily (fallback)',
+          sessionId
+        });
+        router.push(`/(tabs)/review?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+      }
+    }
+  }, [status, router, sessionId, currentAtom, sessionType, noteId]);
+
+  // Initialize Level 2 preview when question loads
+  useEffect(() => {
+    if (currentQuestion && currentQuestion.level === 2 && !hasAnswered) {
+      setLevel2PreviewState({
+        showContentPreview: true,
+        contentPreviewTimeLeft: 8,
+        canStartTyping: false,
+        previewPhase: 'showing'
+      });
+
+      // Start preview timer
+      const previewTimer = setTimeout(() => {
+        setLevel2PreviewState(prev => ({
+          ...prev,
+          showContentPreview: false,
+          contentPreviewTimeLeft: 3,
+          previewPhase: 'waiting'
+        }));
+
+        // Start wait timer
+        const waitTimer = setTimeout(() => {
+          setLevel2PreviewState(prev => ({
+            ...prev,
+            canStartTyping: true,
+            contentPreviewTimeLeft: 0,
+            previewPhase: 'ready'
+          }));
+        }, 3000);
+
+        return () => clearTimeout(waitTimer);
+      }, 8000);
+
+      return () => clearTimeout(previewTimer);
+    }
+  }, [currentQuestion, hasAnswered]);
+
+  // Countdown timer for Level 2 preview
+  useEffect(() => {
+    if (level2PreviewState.contentPreviewTimeLeft > 0) {
+      const timer = setInterval(() => {
+        setLevel2PreviewState(prev => ({
+          ...prev,
+          contentPreviewTimeLeft: Math.max(0, prev.contentPreviewTimeLeft - 1)
+        }));
+      }, 1000);
+
+      return () => clearInterval(timer);
+    }
+  }, [level2PreviewState.contentPreviewTimeLeft]);
+
+  // Handle question type state for Level 1
+  useEffect(() => {
+    console.log('🔄 useEffect triggered:', {
+      currentQuestion: currentQuestion?.questionType,
+      selectedQuestionType,
+      feedback: !!feedback,
+      hasAnswered,
+      isWaitingForQuestionTypeSelection,
+      userHasSelectedQuestionType
+    });
+
+    if (currentQuestion && currentQuestion.level === 1) {
+      // When user submits answer and gets it wrong, unlock for retry
+      if (feedback && !feedback.isCorrect && hasAnswered) {
+        console.log('🔄 Unlocking question types after wrong answer');
+        setQuestionTypesLocked(false);
+        // Don't clear selection immediately - let user choose to change or retry
+      } else if (!hasAnswered && currentQuestion) {
+        // Lock when question is active and not yet answered
+        setQuestionTypesLocked(true);
+      }
+
+      // Set initial question type only when first loading a question (not after user selections)
+      if (!selectedQuestionType && !feedback && !userHasSelectedQuestionType && !isGeneratingLevel1Question) {
+        console.log('🔄 Setting selectedQuestionType to:', currentQuestion.questionType);
+        setSelectedQuestionType(currentQuestion.questionType as QuestionType);
+      }
+    } else if (isWaitingForQuestionTypeSelection) {
+      console.log('🔄 Resetting for question type selection');
+      setSelectedQuestionType(null);
+      setUserHasSelectedQuestionType(false);
+      setQuestionTypesLocked(false);
+    }
+  }, [currentQuestion, selectedQuestionType, feedback, hasAnswered, isWaitingForQuestionTypeSelection, userHasSelectedQuestionType, isGeneratingLevel1Question, getCurrentAttemptNumber]);
+
+  // Sync selectedQuestionType with newly generated question
+  useEffect(() => {
+    if (currentQuestion && currentQuestion.level === 1 && userHasSelectedQuestionType && !isGeneratingLevel1Question) {
+      if (selectedQuestionType !== currentQuestion.questionType) {
+        console.log('🔄 Syncing selectedQuestionType with generated question:', {
+          from: selectedQuestionType,
+          to: currentQuestion.questionType
+        });
+        setSelectedQuestionType(currentQuestion.questionType as QuestionType);
+      }
+    }
+  }, [currentQuestion, selectedQuestionType, userHasSelectedQuestionType, isGeneratingLevel1Question]);
+
+  // Reset popup states when currentAction changes
+  useEffect(() => {
+    if (currentAction !== 'show_level3_feedback') {
+      setLevel3PopupClosed(false);
+    }
+  }, [currentAction]);
+
+  // Level 1 question type selection handlers
+  const handleQuestionTypeSelect = async (questionType: QuestionType) => {
+    console.log('🎯 Question type selected:', questionType);
+    setSelectedQuestionType(questionType);
+    setUserHasSelectedQuestionType(true);
+    setQuestionTypesLocked(true); // Lock other question types after selection
+    setIsGeneratingLevel1Question(true);
+
+    try {
+      await generateLevel1Question(questionType);
+    } catch (error) {
+      console.error('❌ Error generating Level 1 question:', error);
+      showNotification(
+        'Question Generation Failed',
+        'Failed to generate question. Please try again.',
+        'error'
+      );
+      // Reset states on error
+      setQuestionTypesLocked(false);
+      setSelectedQuestionType(null);
+      setUserHasSelectedQuestionType(false);
+    } finally {
+      setIsGeneratingLevel1Question(false);
+    }
+  };
+
+  // Handle changing question type (for retry after wrong answer)
+  const handleChangeQuestionType = () => {
+    setQuestionTypesLocked(false);
+    setSelectedQuestionType(null);
+    setUserHasSelectedQuestionType(false);
+    setShowFlashcardBack(false);
+    // Reset the session to question type selection mode
+    // The unified session hook will handle the state reset
+    console.log('🔄 Changing question type - resetting to selection mode');
+  };
+
+  // Error state
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIcon}>
+            <Ionicons name="alert-circle" size={32} color="#dc2626" />
+          </View>
+          <Text style={styles.errorTitle}>Session Error</Text>
+          <Text style={styles.errorMessage}>{error}</Text>
+          <TouchableOpacity
+            onPress={handleBackNavigation}
+            style={[styles.actionButton, styles.primaryButton]}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionButtonText}>Back to Review</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // Loading state
+  if (isLoading && !currentAtom) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#7c3aed" />
+          <Text style={styles.loadingText}>Loading session...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  // No current atom state
+  if (!currentAtom) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIcon}>
+            <Ionicons name="help-circle" size={32} color="#6b7280" />
+          </View>
+          <Text style={styles.errorTitle}>No Atom Available</Text>
+          <Text style={styles.errorMessage}>No atom is currently available for review.</Text>
+          <TouchableOpacity
+            onPress={handleBackNavigation}
+            style={[styles.actionButton, styles.primaryButton]}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionButtonText}>Back to Review</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // Main render
+  return (
+    <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Custom Header */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={handleBackNavigation}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="chevron-back" size={24} color={currentColors.text} />
+          </TouchableOpacity>
+
+          <View style={styles.headerTitleContainer}>
+            <AutoAdjustText
+              text={currentAtom?.title || 'Review Session'}
+              style={styles.headerTitle}
+              maxWidth={Dimensions.get('window').width - 140}
+              minFontSize={10}
+              maxFontSize={16}
+            />
+            {currentAtom && (
+              <ThemedText style={styles.headerSubtitle}>
+                Level {currentAtom.currentLevel}: {
+                  currentAtom.currentLevel === 1 ? 'Recognition' :
+                  currentAtom.currentLevel === 2 ? 'Expression' :
+                  currentAtom.currentLevel === 3 ? 'Application' : 'Review'
+                }
+              </ThemedText>
+            )}
+          </View>
+        </View>
+
+        {/* Action Icons in Header */}
+        {sessionMetrics && currentAtom && (
+          <View style={styles.headerActionIcons}>
+            <TouchableOpacity
+              onPress={handleSkipAtomClick}
+              style={styles.headerActionIcon}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="play-skip-forward" size={18} color="#3b82f6" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={pauseSession}
+              style={styles.headerActionIcon}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="pause" size={18} color="#f59e0b" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setShowReportPopup(true)}
+              style={styles.headerActionIcon}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="flag" size={18} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Progress Bar */}
+      {sessionMetrics && currentAtom && (
+        <View style={styles.progressContainer}>
+          <SegmentedProgressBar
+            currentAtomIndex={currentAtomIndex || 0}
+            totalAtoms={sessionMetrics.totalAtoms || 1}
+            currentAtom={{
+              atomId: currentAtom.atomId,
+              isCompleted: false,
+              completionStatus: 'in-progress'
+            }}
+            allAtoms={allAtoms}
+          />
+        </View>
+      )}
+
+
+
+      {/* Main Content */}
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Question Type Selection Row - Always Visible */}
+        {currentAtom && currentAtom.currentLevel === 1 && (
+          <View style={styles.questionTypeContainer}>
+            <View style={styles.questionTypeHeader}>
+              <ThemedText style={styles.questionTypeTitle}>Question Types</ThemedText>
+              <ThemedText style={styles.questionTypeSubtitle}>Choose your preferred learning format</ThemedText>
+            </View>
+            <View style={styles.questionTypeRow}>
+              {(['multiple_choice', 'true_false', 'flashcard', 'fill_in_blank', 'matching'] as QuestionType[]).map((type) => {
+                const isSelected = selectedQuestionType === type;
+                const isLocked = questionTypesLocked && !isSelected;
+                const isDisabled = isGeneratingLevel1Question || isLocked;
+
+                return (
+                <TouchableOpacity
+                  key={type}
+                  onPress={() => {
+                    if (!isLocked) {
+                      handleQuestionTypeSelect(type);
+                    }
+                  }}
+                  disabled={isDisabled}
+                  style={[
+                    styles.questionTypeButton,
+                    type === 'multiple_choice' && styles.multipleChoiceButton,
+                    type === 'true_false' && styles.trueFalseButton,
+                    type === 'flashcard' && styles.flashcardButton,
+                    type === 'fill_in_blank' && styles.fillBlankButton,
+                    type === 'matching' && styles.matchingButton,
+                    isSelected && styles.questionTypeButtonSelected,
+                    isDisabled && styles.questionTypeButtonDisabled,
+                    isLocked && styles.questionTypeButtonDisabled // Use existing disabled style for locked state
+                  ]}
+                  activeOpacity={isLocked ? 1 : 0.8}
+                >
+                  <View style={styles.questionTypeButtonContent}>
+                    <View style={styles.questionTypeButtonIcon}>
+                      {type === 'multiple_choice' && <MaterialCommunityIcons name="view-grid" size={20} color={isLocked ? currentColors.muted : currentColors.primary} />}
+                      {type === 'true_false' && <MaterialCommunityIcons name="close-circle" size={20} color={isLocked ? currentColors.muted : "#10b981"} />}
+                      {type === 'flashcard' && <MaterialCommunityIcons name="swap-horizontal" size={20} color={isLocked ? currentColors.muted : "#3b82f6"} />}
+                      {type === 'fill_in_blank' && <MaterialCommunityIcons name="text-box" size={20} color={isLocked ? currentColors.muted : currentColors.warning} />}
+                      {type === 'matching' && <MaterialCommunityIcons name="connection" size={20} color={isLocked ? currentColors.muted : currentColors.error} />}
+                    </View>
+                    <ThemedText style={[
+                      styles.questionTypeButtonText,
+                      isLocked && { color: currentColors.muted },
+                      !isLocked && type === 'multiple_choice' && { color: currentColors.primary },
+                      !isLocked && type === 'true_false' && { color: '#10b981' },
+                      !isLocked && type === 'flashcard' && { color: '#3b82f6' },
+                      !isLocked && type === 'fill_in_blank' && { color: currentColors.warning },
+                      !isLocked && type === 'matching' && { color: currentColors.error }
+                    ]}>
+                      {type === 'multiple_choice' && 'Multiple Choice'}
+                      {type === 'true_false' && 'True/False'}
+                      {type === 'flashcard' && 'Flashcard'}
+                      {type === 'fill_in_blank' && 'Fill in Blank'}
+                      {type === 'matching' && 'Matching'}
+                    </ThemedText>
+                  </View>
+                  {isGeneratingLevel1Question && selectedQuestionType === type && (
+                    <View style={styles.questionTypeButtonLoading}>
+                      <ActivityIndicator size="small" color={currentColors.primary} />
+                    </View>
+                  )}
+                </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Main Content Container */}
+        <View style={styles.unifiedContainer}>
+          {/* Level 1 Content - Unified Flow */}
+          {currentAtom && currentAtom.currentLevel === 1 && (
+            <>
+
+              {/* Question Content Area */}
+              {isGeneratingLevel1Question ? (
+                <View style={styles.generationSection}>
+                  <ActivityIndicator size="large" color={currentColors.primary} />
+                  <ThemedText style={styles.generationText}>
+                    Generating {selectedQuestionType?.replace('_', ' ')} question...
+                  </ThemedText>
+                </View>
+              ) : currentQuestion ? (
+                <View style={styles.questionSection}>
+                  {/* Question Type Badge */}
+                  <View style={[styles.questionTypeButtonContent, { marginBottom: 16, alignSelf: 'flex-start' }]}>
+                    <View style={styles.questionTypeButtonIcon}>
+                      <MaterialCommunityIcons
+                        name={
+                          currentQuestion.questionType === 'multiple_choice' ? 'view-grid' :
+                          currentQuestion.questionType === 'true_false' ? 'close-circle' :
+                          currentQuestion.questionType === 'flashcard' ? 'swap-horizontal' :
+                          currentQuestion.questionType === 'fill_in_blank' ? 'text-box' :
+                          currentQuestion.questionType === 'matching' ? 'connection' : 'help-circle'
+                        }
+                        size={16}
+                        color={currentColors.primary}
+                      />
+                    </View>
+                    <ThemedText style={[styles.questionTypeButtonText, { color: currentColors.primary, fontSize: 12 }]}>
+                      {currentQuestion.questionType === 'multiple_choice' && 'Multiple Choice'}
+                      {currentQuestion.questionType === 'true_false' && 'True/False'}
+                      {currentQuestion.questionType === 'flashcard' && 'Flashcard'}
+                      {currentQuestion.questionType === 'fill_in_blank' && 'Fill in Blank'}
+                      {currentQuestion.questionType === 'matching' && 'Matching'}
+                    </ThemedText>
+                  </View>
+
+                  {/* Question Text */}
+                  <ThemedText style={styles.questionText}>
+                    {currentQuestion.question || currentQuestion.text || 'Question content'}
+                  </ThemedText>
+
+                  {/* Answer Interface using QuestionContentRenderer */}
+                  <QuestionContentRenderer
+                    currentQuestion={currentQuestion}
+                    selectedAnswer={userAnswer || ''}
+                    setSelectedAnswer={setUserAnswer}
+                    showFlashcardBack={showFlashcardBack}
+                    setShowFlashcardBack={setShowFlashcardBack}
+                    hasAnswered={hasAnswered}
+                    currentAttempt={getCurrentAttemptNumber()}
+                    maxAttempts={3}
+                    onFlashcardAnswer={handleFlashcardAnswer}
+                    onSubmitAnswer={submitAnswer}
+                  />
+
+                  {/* Change Question Type Button - Show after wrong answer */}
+                  {hasAnswered && feedback && !feedback.isCorrect && getCurrentAttemptNumber() < 3 && (
+                    <View style={styles.changeQuestionTypeContainer}>
+                      <TouchableOpacity
+                        onPress={handleChangeQuestionType}
+                        style={styles.changeQuestionTypeButton}
+                        activeOpacity={0.8}
+                      >
+                        <MaterialCommunityIcons name="refresh" size={16} color={currentColors.primary} />
+                        <ThemedText style={styles.changeQuestionTypeText}>
+                          Try Different Question Type
+                        </ThemedText>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+            </>
+          )}
+
+          {/* Level 2 Content */}
+          {currentAtom && currentAtom.currentLevel === 2 && (
+            <View style={styles.levelSection}>
+              <ThemedText style={styles.sectionTitle}>Level 2: Expression</ThemedText>
+              <ThemedText style={styles.sectionSubtitle}>
+                Express your understanding by writing about this concept
+              </ThemedText>
+
+              <View style={styles.placeholderContainer}>
+                <ThemedText style={styles.placeholderText}>
+                  Level 2 content will be implemented with Level2SessionOrchestrator
+                </ThemedText>
+              </View>
+            </View>
+          )}
+
+          {/* Level 3 Content */}
+          {currentAtom && currentAtom.currentLevel === 3 && (
+            <View style={styles.levelSection}>
+              <Level3SessionOrchestrator
+                state={{
+                  isLoading,
+                  error: null,
+                  currentAtom,
+                  currentQuestion,
+                  userAnswer,
+                  hasAnswered,
+                  feedback,
+                  showFeedback: !!feedback,
+                  isSubmitting,
+                  isPausing,
+                  ragContextLoading: false,
+                  isSwappingQuestion,
+                  questionSwapCount,
+                  selectedDifficulty,
+                  showDifficultySelection,
+                  showCompletionChoice: false
+                }}
+                atomIndex={currentAtomIndex || 0}
+                totalAtoms={sessionMetrics?.totalAtoms || 1}
+                onAnswerChange={setUserAnswer}
+                onSubmitAnswer={submitAnswer}
+                onContinueAfterFeedback={continueAfterSuccess}
+                onBackToReview={handleBackNavigation}
+                onEndSession={pauseSession}
+                onGenerateLevel3Question={generateLevel3Question}
+                onSwapQuestion={swapLevel3Question}
+                onContinueToNextAtom={continueToNextAtom}
+                onPauseSession={pauseSession}
+                onDifficultySelect={selectDifficulty}
+                onCloseCompletionChoice={() => setLevel3PopupClosed(true)}
+                onResetCurrentAction={resetCurrentAction}
+                currentAction={currentAction}
+                level3PopupClosed={level3PopupClosed}
+              />
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Overlays */}
+      <NotificationSystem
+        notifications={notifications}
+        onRemoveNotification={removeNotification}
+      />
+
+      {/* Skip Confirmation */}
+      <SkipAtomConfirmation
+        isOpen={showSkipConfirmation}
+        onConfirm={handleSkipConfirm}
+        onCancel={handleSkipCancel}
+        atomTitle={currentAtom?.title}
+        currentLevel={currentAtom?.currentLevel}
+        nextAtom={nextAtomInfo?.nextAtom || undefined}
+        isLastAtom={nextAtomInfo?.isLastAtom || false}
+      />
+
+      {/* Skip Loading Overlay */}
+      <SkipLoadingOverlay
+        isOpen={isSkipping}
+        progress={skipProgress}
+        atomTitle={currentAtom?.title}
+        currentLevel={currentAtom?.currentLevel}
+      />
+
+      {/* Report Popup */}
+      <ReportPopup
+        isOpen={showReportPopup}
+        onClose={() => setShowReportPopup(false)}
+        onSubmit={handleReportSubmit}
+        isSubmitting={isSubmittingReport}
+        questionId={currentQuestion?.questionId}
+        atomId={currentAtom.atomId}
+        atomTitle={currentAtom.title}
+        currentLevel={currentAtom.currentLevel}
+        questionText={currentQuestion?.question || currentQuestion?.text}
+        userAnswer={userAnswer}
+      />
+    </ThemedView>
+  );
+}
+
+export default function UnifiedSessionPage() {
+  return <UnifiedSessionContent />;
+}
+
+const styles = StyleSheet.create({
+  // Main container
+  container: {
+    flex: 1,
+    backgroundColor: currentColors.background,
+  },
+
+  // Header styles (optimized for mobile with action buttons)
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    flex: 1,
+  },
+  backButton: {
+    padding: 8,
+    marginTop: 4,
+    marginLeft: -4,
+  },
+  headerTitleContainer: {
+    marginLeft: 8,
+    flex: 1,
+  },
+  headerTitle: {
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 4,
+    flexWrap: 'wrap',
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    opacity: 0.7,
+    textAlign: 'center',
+  },
+  headerActionIcons: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 0,
+    marginTop: 12,
+  },
+  headerActionIcon: {
+    padding: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  progressContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'white',
+    borderBottomWidth: 1,
+    borderBottomColor: currentColors.border,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  progressBarContainer: {
+    flex: 1,
+    maxWidth: '60%',
+    marginRight: 16,
+  },
+  progressActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+    minWidth: 120,
+  },
+  progressActionButton: {
+    padding: 4,
+    borderRadius: 6,
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    width: 32,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+
+  // Content styles
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    padding: 16,
+    paddingBottom: 32,
+  },
+
+  // Unified container
+  unifiedContainer: {
+    gap: 20,
+  },
+
+  // Section styles
+  questionTypeSection: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    padding: 20,
+    ...Shadows.md,
+  },
+  generationSection: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    padding: 32,
+    alignItems: 'center',
+    ...Shadows.md,
+  },
+  questionSection: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    padding: 20,
+    ...Shadows.md,
+  },
+  levelSection: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    padding: 20,
+    ...Shadows.md,
+  },
+  answerSection: {
+    backgroundColor: currentColors.card,
+    borderRadius: BorderRadius.lg,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    marginVertical: 16,
+  },
+  instructionSection: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    padding: 32,
+    alignItems: 'center',
+    ...Shadows.md,
+  },
+  instructionText: {
+    fontSize: 16,
+    textAlign: 'center',
+    opacity: 0.7,
+    lineHeight: 24,
+  },
+
+  // Text styles
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  sectionSubtitle: {
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 24,
+    opacity: 0.7,
+  },
+  generationText: {
+    fontSize: 16,
+    marginTop: 16,
+    textAlign: 'center',
+    opacity: 0.7,
+  },
+
+  // Instruction bar (subtle notification)
+  instructionBar: {
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    backgroundColor: currentColors.card,
+  },
+  instructionBarText: {
+    fontSize: 13,
+    textAlign: 'center',
+    opacity: 0.5,
+    fontWeight: '400',
+    color: '#6b7280',
+  },
+
+  // Question type selection (horizontal row - styled like action buttons)
+  questionTypeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 0,
+    paddingVertical: 12,
+    backgroundColor: 'white',
+    gap: 8,
+  },
+  questionTypeButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: currentColors.border,
+    backgroundColor: currentColors.card,
+    position: 'relative',
+  },
+  multipleChoiceButton: {
+    borderColor: `${currentColors.primary}30`,
+    backgroundColor: `${currentColors.primary}08`,
+  },
+  trueFalseButton: {
+    borderColor: '#10b98130',
+    backgroundColor: '#10b98108',
+  },
+  flashcardButton: {
+    borderColor: '#3b82f630',
+    backgroundColor: '#3b82f608',
+  },
+  fillBlankButton: {
+    borderColor: `${currentColors.warning}30`,
+    backgroundColor: `${currentColors.warning}08`,
+  },
+  matchingButton: {
+    borderColor: `${currentColors.error}30`,
+    backgroundColor: `${currentColors.error}08`,
+  },
+  questionTypeButtonSelected: {
+    borderColor: currentColors.primary,
+    backgroundColor: `${currentColors.primary}08`,
+  },
+  questionTypeButtonDisabled: {
+    opacity: 0.6,
+  },
+  questionTypeButtonContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  questionTypeButtonIcon: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  questionTypeButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: currentColors.text,
+    textAlign: 'center',
+  },
+  questionTypeButtonLoading: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.1)',
+    borderRadius: 12,
+  },
+
+  // Question type selection (legacy - keep for compatibility)
+  questionTypeContainer: {
+    alignItems: 'center',
+    marginTop: -8,
+  },
+  questionTypeHeader: {
+    alignItems: 'center',
+    marginBottom: 4,
+    paddingHorizontal: 16,
+  },
+  questionTypeTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: currentColors.text,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  questionTypeSubtitle: {
+    fontSize: 12,
+    color: currentColors.muted,
+    textAlign: 'center',
+    lineHeight: 16,
+  },
+  questionTypeGrid: {
+    width: '100%',
+    gap: 16,
+  },
+  questionTypeCard: {
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.lg,
+    borderWidth: 2,
+    borderColor: currentColors.border,
+    padding: 20,
+    alignItems: 'center',
+    position: 'relative',
+    ...Shadows.sm,
+  },
+  questionTypeCardSelected: {
+    borderColor: '#7c3aed',
+    backgroundColor: '#faf5ff',
+  },
+  questionTypeCardDisabled: {
+    opacity: 0.6,
+  },
+  questionTypeIcon: {
+    width: 48,
+    height: 48,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  questionTypeCardTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: currentColors.foreground,
+    marginBottom: 8,
+  },
+  questionTypeCardDescription: {
+    fontSize: 14,
+    color: currentColors.muted,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  questionTypeLoading: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+  },
+
+  // Question container
+  questionContainer: {
+    gap: 20,
+  },
+  questionText: {
+    fontSize: 16,
+    lineHeight: 24,
+    marginBottom: 16,
+  },
+  placeholderText: {
+    fontSize: 14,
+    color: currentColors.muted,
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  placeholderContainer: {
+    backgroundColor: currentColors.card,
+    borderRadius: BorderRadius.lg,
+    padding: 32,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: currentColors.border,
+  },
+
+  // Submit button
+  submitButton: {
+    backgroundColor: currentColors.primary,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    alignItems: 'center',
+    marginTop: 16,
+    ...Shadows.md,
+  },
+  submitButtonDisabled: {
+    backgroundColor: currentColors.muted,
+    opacity: 0.6,
+  },
+  submitButtonText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: 'white',
+  },
+
+  // Loading states
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: currentColors.muted,
+    marginTop: 16,
+    textAlign: 'center',
+  },
+
+  // Error states
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  errorIcon: {
+    width: 64,
+    height: 64,
+    backgroundColor: '#fef2f2',
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: currentColors.foreground,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 14,
+    color: currentColors.muted,
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 20,
+  },
+
+  // Action buttons
+  actionButton: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: BorderRadius.lg,
+    alignItems: 'center',
+    ...Shadows.sm,
+  },
+  primaryButton: {
+    backgroundColor: '#3b82f6',
+  },
+  actionButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: 'white',
+  },
+
+  // Notification styles
+  notificationContainer: {
+    position: 'absolute',
+    top: 60, // Below status bar and header
+    left: 16,
+    right: 16,
+    zIndex: 1000,
+    gap: 8,
+  },
+  notification: {
+    borderRadius: BorderRadius.lg,
+    padding: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    ...Shadows.md,
+  },
+  notificationContent: {
+    flex: 1,
+  },
+  notificationTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  notificationMessage: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  notificationClose: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+
+  // Change question type styles
+  changeQuestionTypeContainer: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  changeQuestionTypeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: currentColors.primary,
+    backgroundColor: 'transparent',
+    gap: 8,
+  },
+  changeQuestionTypeText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: currentColors.primary,
+  },
+});

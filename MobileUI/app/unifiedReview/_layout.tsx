@@ -17,9 +17,7 @@ export default function ReviewLayout() {
         <Stack.Screen
           name="session"
           options={{
-            title: 'Review Session',
-            presentation: 'fullScreenModal',
-            headerShown: true,
+            headerShown: false,
           }}
         />
         <Stack.Screen

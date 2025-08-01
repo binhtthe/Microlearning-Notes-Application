@@ -77,9 +77,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const checkAuth = async () => {
       try {
+        // Add a small delay to ensure SecureStore is ready
+        await new Promise(resolve => setTimeout(resolve, 50));
+
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
         const refreshTokenValue = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
-        
+
         console.log('🔍 [AUTH] Initial auth check:', {
           hasToken: !!token,
           hasRefreshToken: !!refreshTokenValue,
@@ -182,6 +185,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         console.error('Error checking authentication:', error);
+
+        // Check if the error is related to NativeModule
+        if (error && typeof error === 'object' && 'message' in error) {
+          const errorMessage = (error as Error).message;
+          if (errorMessage.includes('NativeModule') || errorMessage.includes('undefined')) {
+            console.warn('SecureStore NativeModule not available in AuthContext - delaying initialization');
+            // Retry after a longer delay
+            setTimeout(() => {
+              checkAuth();
+            }, 1000);
+            return;
+          }
+        }
+
         setIsAuthenticated(false);
         setUser(null);
         // On error, redirect to login for safety

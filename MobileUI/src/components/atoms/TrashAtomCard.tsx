@@ -42,6 +42,19 @@ export function TrashAtomCard({
 }: TrashAtomCardProps) {
   const router = useRouter();
   const { success: showToastSuccess, error: showToastError } = useToastContext();
+  
+  // Debug logging for atom properties
+  const displayLevel = atom.level !== undefined ? atom.level : (atom.reviewLevel !== undefined ? atom.reviewLevel : 1);
+  console.log(`[TRASH ATOM] Atom ${atom.atomId}:`, {
+    title: atom.title,
+    level: atom.level,
+    reviewLevel: atom.reviewLevel,
+    displayLevel: displayLevel,
+    hasLevel: 'level' in atom,
+    hasReviewLevel: 'reviewLevel' in atom,
+    atomKeys: Object.keys(atom)
+  });
+  
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
@@ -228,6 +241,11 @@ export function TrashAtomCard({
               {typeof atom.content === 'string' ? atom.content.trim().split(/\s+/).filter(Boolean).length : 0} words
             </Text>
           </View>
+          <View style={styles.statItemRow}>
+            <Text style={[styles.statTextRow, { color: textColor, opacity: 0.6 }]}>
+              Level {displayLevel}
+            </Text>
+          </View>
         </View>
         {/* Source Note */}
         {atom.noteId && atom.noteTitle && atom.noteTitle !== 'No Source Note' ? (
@@ -336,6 +354,7 @@ const styles = StyleSheet.create({
   },
   statsFooterRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 10,
     opacity: 0.6,

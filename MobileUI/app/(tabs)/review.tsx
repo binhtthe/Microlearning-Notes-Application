@@ -149,6 +149,47 @@ export default function ReviewScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hasExistingSession, setHasExistingSession] = useState(false);
+  const [isExistingSessionPaused, setIsExistingSessionPaused] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(false);
+
+  // Function to check for existing sessions (similar to web frontend)
+  const checkForExistingSession = useCallback(async () => {
+    if (!user?.userid) return;
+
+    try {
+      setCheckingSession(true);
+      console.log('🔍 [REVIEW] Checking for existing session (backend-based)...');
+      console.log('🔍 [REVIEW] User ID:', user.userid);
+
+      // This is a READ-ONLY check that queries the backend directly
+      const sessionCheck = await unifiedReviewService.checkForExistingSession(user.userid);
+
+      console.log('🔍 [REVIEW] Raw session check response:', sessionCheck);
+
+      setHasExistingSession(sessionCheck.hasSession);
+      setIsExistingSessionPaused(sessionCheck.isPaused || false);
+
+      console.log('🔍 [REVIEW] Session check result (READ-ONLY):', {
+        hasSession: sessionCheck.hasSession,
+        isPaused: sessionCheck.isPaused,
+        sessionId: sessionCheck.sessionData?.sessionId
+      });
+
+      console.log('🔍 [REVIEW] Button state will be:', {
+        hasExistingSession: sessionCheck.hasSession,
+        buttonIcon: sessionCheck.hasSession ? 'pause' : 'play',
+        buttonText: sessionCheck.hasSession ? 'Continue Review Session' : 'Start Review Session'
+      });
+    } catch (error) {
+      console.error('❌ [REVIEW] Error checking for existing session:', error);
+      // Default to no existing session on error
+      setHasExistingSession(false);
+      setIsExistingSessionPaused(false);
+    } finally {
+      setCheckingSession(false);
+    }
+  }, [user?.userid]);
 
   // Function to enrich review atoms with proper note titles
   const enrichAtomsWithNoteTitles = useCallback(async (atoms: ReviewAtom[]): Promise<ReviewAtom[]> => {
@@ -244,6 +285,7 @@ export default function ReviewScreen() {
     if (!authLoading && isAuthenticated && user && user.userid) {
       const timer = setTimeout(() => {
         fetchReviewAtoms();
+        checkForExistingSession(); // Check for existing session
       }, 100);
 
       return () => clearTimeout(timer);
@@ -252,12 +294,13 @@ export default function ReviewScreen() {
       setError('Please log in to view your review atoms');
       setLoading(false);
     }
-  }, [authLoading, isAuthenticated, user, fetchReviewAtoms]);
+  }, [authLoading, isAuthenticated, user, fetchReviewAtoms, checkForExistingSession]);
 
   // Handle refresh
   const handleRefresh = () => {
     setRefreshing(true);
     fetchReviewAtoms();
+    checkForExistingSession(); // Also refresh session state
   };
 
   // Handle start review
@@ -287,7 +330,7 @@ export default function ReviewScreen() {
     }
   };
 
-  // Handle start all reviews
+  // Handle start all reviews - Navigate to unified review session
   const handleStartAllReviews = async () => {
     try {
       if (!user) {
@@ -300,19 +343,32 @@ export default function ReviewScreen() {
         return;
       }
 
-      console.log('🎯 [REVIEW] Starting review session for all atoms');
+      console.log('🎯 [REVIEW] Starting/continuing daily unified review session');
 
-      // Start a unified review session with all atoms
+      // Check for existing session first (similar to web frontend logic)
+      const existingSessionCheck = await unifiedReviewService.checkForExistingSession(user.userid);
+
+      if (existingSessionCheck.hasSession && existingSessionCheck.sessionData) {
+        console.log('✅ [REVIEW] Found existing session to resume:', existingSessionCheck.sessionData.sessionId);
+
+        // Navigate to resume existing session
+        router.push(`/unifiedReview/session?sessionId=${existingSessionCheck.sessionData.sessionId}`);
+        return;
+      }
+
+      // No existing session, start a new unified review session
+      console.log('🆕 [REVIEW] No existing session found, starting new session');
       const sessionData = await unifiedReviewService.startUnifiedSession(user.userid, reviewAtoms.length);
 
-      console.log('✅ [REVIEW] Session started:', sessionData.sessionId);
+      console.log('✅ [REVIEW] New daily session started:', sessionData.sessionId);
 
-      // For now, show an alert since review session screen doesn't exist yet
-      Alert.alert(
-        'Review Session Started',
-        `Session ${sessionData.sessionId} created for ${reviewAtoms.length} atoms. Review session screen coming soon!`,
-        [{ text: 'OK' }]
-      );
+      // Update local state to reflect new session
+      setHasExistingSession(true);
+      setIsExistingSessionPaused(false);
+
+      // Navigate to the unified review session
+      router.push(`/unifiedReview/session?sessionId=${sessionData.sessionId}`);
+
     } catch (error) {
       console.error('❌ [REVIEW] Error starting review session:', error);
       Alert.alert('Error', 'Failed to start review session. Please try again.');
@@ -348,8 +404,15 @@ export default function ReviewScreen() {
             <TouchableOpacity
               style={styles.startAllButton}
               onPress={handleStartAllReviews}
+              disabled={checkingSession}
             >
-              <Ionicons name="play-circle" size={24} color={currentColors.primary} />
+              {checkingSession ? (
+                <ActivityIndicator size={24} color={currentColors.primary} />
+              ) : hasExistingSession ? (
+                <Ionicons name="pause-circle" size={24} color={currentColors.primary} />
+              ) : (
+                <Ionicons name="play-circle" size={24} color={currentColors.primary} />
+              )}
             </TouchableOpacity>
           )}
         </View>

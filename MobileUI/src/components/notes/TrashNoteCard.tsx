@@ -18,6 +18,7 @@ import { currentColors } from '@/src/constants';
 
 interface TrashNoteCardProps {
   note: TrashNoteResponse;
+  atomCount: number;
   isSelected: boolean;
   isSelectMode: boolean;
   onSelect: () => void;
@@ -27,6 +28,7 @@ interface TrashNoteCardProps {
 
 export function TrashNoteCard({
   note,
+  atomCount,
   isSelected,
   isSelectMode,
   onSelect,
@@ -148,14 +150,12 @@ export function TrashNoteCard({
             {getWordCount(note.content, note.wordCount)} words
           </ThemedText>
         </View>
-        {'atomCount' in note && typeof (note as any).atomCount === 'number' ? (
-          <View style={styles.statItemRow}>
-            <Ionicons name="book-outline" size={14} color={textColor} style={{ opacity: 0.6, marginRight: 4 }} />
-            <ThemedText style={styles.statTextRow}>
-              {(note as any).atomCount} atoms
-            </ThemedText>
-          </View>
-        ) : null}
+        <View style={styles.statItemRow}>
+          <Ionicons name="book-outline" size={14} color={textColor} style={{ opacity: 0.6, marginRight: 4 }} />
+          <ThemedText style={styles.statTextRow}>
+            {atomCount} {atomCount === 0 || atomCount === 1 ? 'atom' : 'atoms'}
+          </ThemedText>
+        </View>
       </View>
     </TouchableOpacity>
   );

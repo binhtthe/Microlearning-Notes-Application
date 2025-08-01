@@ -751,7 +751,22 @@ export const atomService = {
       console.log('[API] Permanently deleting atom:', atomId, userId);
       const request = { AtomId: atomId, UserId: userId };
       // Lấy token nếu có
-      const token = await SecureStore.getItemAsync('notesprint_auth_token');
+      let token: string | null = null;
+      try {
+        // Add a small delay to ensure SecureStore is ready
+        await new Promise(resolve => setTimeout(resolve, 10));
+        token = await SecureStore.getItemAsync('notesprint_auth_token');
+      } catch (error) {
+        console.warn('Error getting token from SecureStore:', error);
+        // Check if the error is related to NativeModule
+        if (error && typeof error === 'object' && 'message' in error) {
+          const errorMessage = (error as Error).message;
+          if (errorMessage.includes('NativeModule') || errorMessage.includes('undefined')) {
+            console.warn('SecureStore NativeModule not available in atomService');
+          }
+        }
+      }
+
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',

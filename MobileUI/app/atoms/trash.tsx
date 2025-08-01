@@ -67,6 +67,13 @@ export default function TrashScreen() {
   } = useTrashNotes(userId);
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(new Set());
 
+  // Calculate atom count for each note
+  const getAtomCountForNote = useCallback((noteId: string) => {
+    const count = trashAtoms.filter(atom => atom.noteId === noteId).length;
+    console.log(`[TRASH] Note ${noteId} has ${count} atoms in trash`);
+    return count;
+  }, [trashAtoms]);
+
   // Common state
   const [selectedAtoms, setSelectedAtoms] = useState<Set<string>>(new Set());
   const [isSelectMode, setIsSelectMode] = useState(false);
@@ -106,6 +113,13 @@ export default function TrashScreen() {
       refreshTrashNotes();
     }
   }, [activeTab, refreshTrashNotes]);
+
+  // Debug logging for trash data
+  useEffect(() => {
+    console.log(`[TRASH] Total notes in trash: ${trashNotes.length}`);
+    console.log(`[TRASH] Total atoms in trash: ${trashAtoms.length}`);
+    console.log(`[TRASH] Atoms with noteId:`, trashAtoms.map(atom => ({ atomId: atom.atomId, noteId: atom.noteId })));
+  }, [trashNotes, trashAtoms]);
 
   const handleRefresh = useCallback(async () => {
     if (activeTab === 'atoms') {
@@ -330,6 +344,7 @@ export default function TrashScreen() {
   const renderNoteItem = ({ item }: { item: TrashNoteResponse }) => (
     <TrashNoteCard
       note={item}
+      atomCount={getAtomCountForNote(item.noteId)}
       isSelected={selectedNotes.has(item.noteId)}
       isSelectMode={isSelectMode}
       onSelect={() => handleSelectNote(item.noteId)}

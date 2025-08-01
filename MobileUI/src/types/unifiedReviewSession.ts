@@ -1,5 +1,4 @@
-// Unified Review Session Types - Mobile Implementation
-// Migrated from web frontend with React Native compatibility
+// Unified Review Session Types
 
 // Question types for Level 1 (Recognition)
 export type QuestionType =
@@ -109,6 +108,9 @@ export interface ReviewQuestion {
   deepeningQuestions?: string[];  // Follow-up questions for deeper learning
   successIndicators?: string;     // What makes a good answer
   challengeLevel?: string;        // Why this question is challenging
+
+  // Flexible metadata for compatibility with web frontend and nested question data
+  metadata?: Record<string, any>;
 }
 
 export interface ReviewAnswer {
@@ -129,14 +131,20 @@ export interface UnifiedSessionState {
   userId: string;
 
   // Current atom and question
-  currentAtom: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null;
+  currentAtom: {
+    title?: string;
+    atomId?: string;
+    content?: string;
+    currentLevel?: number;
+    questionSwapCount?: number; // Level 3 difficulty swap count
+  } | null; // Will be typed based on unified atom interface
   currentQuestion: ReviewQuestion | null;
 
   // Level 1 specific state
   selectedQuestionType: QuestionType | null;
   questionTypesLocked: boolean;
   showFlashcardBack: boolean;
-  isWaitingForQuestionTypeSelection: boolean;
+  isWaitingForQuestionTypeSelection: boolean; // New: indicates Level 1 is waiting for user selection
 
   // Common question state
   selectedAnswer: string;
@@ -184,10 +192,19 @@ export interface GenerateLevel1QuestionRequest {
 export interface UnifiedSessionResponse {
   sessionId: string;
   status: string;
-  currentAtom?: { title?: string; atomId?: string; content?: string; currentLevel?: number } | null;
+  currentAtom?: {
+    title?: string;
+    atomId?: string;
+    content?: string;
+    currentLevel?: number;
+    questionSwapCount?: number; // Level 3 difficulty swap count
+  } | null;
   currentQuestion?: ReviewQuestion;
   metrics?: unknown;
   isSessionComplete: boolean;
   nextAction: string; // "select_question_type", "next_question", "session_complete"
   messages: string[];
+  // Session type and note ID for navigation
+  sessionType?: string;
+  noteId?: string;
 }
