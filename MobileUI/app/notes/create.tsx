@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import {
@@ -54,7 +55,8 @@ export default function CreateNoteScreen() {
   // State for confirmation modal
   const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
 
-
+  // Safe area insets
+  const insets = useSafeAreaInsets();
 
   // Auto-save hook with enhanced features
   const { savedNoteId, saveStatus } = useNoteAutoSave({
@@ -160,7 +162,13 @@ export default function CreateNoteScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}
+      style={[styles.container, { 
+        backgroundColor: useThemeColor({}, 'background'), 
+        paddingTop: insets.top,
+        paddingHorizontal: insets.left > 0 ? insets.left : 0,
+        paddingRight: insets.right > 0 ? insets.right : 0,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+      }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >

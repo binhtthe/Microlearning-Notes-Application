@@ -10,6 +10,7 @@ import {
   Text,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import {
@@ -35,6 +36,8 @@ export default function EditAtomScreen() {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
+  // Safe area insets
+  const insets = useSafeAreaInsets();
 
   // Theme colors - must be called at top level
   const backgroundColor = useThemeColor({}, 'background');
@@ -160,7 +163,13 @@ export default function EditAtomScreen() {
   // Show loading state
   if (isLoading) {
     return (
-      <View style={[styles.container, styles.centered, { backgroundColor }]}>
+      <View style={[styles.container, styles.centered, { 
+        backgroundColor, 
+        paddingTop: insets.top,
+        paddingHorizontal: insets.left > 0 ? insets.left : 0,
+        paddingRight: insets.right > 0 ? insets.right : 0,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+      }]}>
         <ActivityIndicator size="large" color={tintColor} />
         <Text style={[styles.loadingText, { color: textColor }]}>
           Loading atom...
@@ -172,7 +181,13 @@ export default function EditAtomScreen() {
   // Show error state
   if (loadError) {
     return (
-      <View style={[styles.container, styles.centered, { backgroundColor }]}>
+      <View style={[styles.container, styles.centered, { 
+        backgroundColor, 
+        paddingTop: insets.top,
+        paddingHorizontal: insets.left > 0 ? insets.left : 0,
+        paddingRight: insets.right > 0 ? insets.right : 0,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+      }]}>
         <Text style={[styles.errorText, { color: errorColor }]}>
           Error: {loadError}
         </Text>
@@ -187,7 +202,13 @@ export default function EditAtomScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor }]}>
+    <View style={[styles.container, { 
+      backgroundColor, 
+      paddingTop: insets.top,
+      paddingHorizontal: insets.left > 0 ? insets.left : 0,
+      paddingRight: insets.right > 0 ? insets.right : 0,
+      paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+    }]}>
       {/* Custom Header */}
       <CreateAtomHeader
         hasContent={hasContent}

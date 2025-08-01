@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColor } from '@/src/hooks';
 import type { AutoSaveStatus } from '@/src/hooks/atoms/useAtomAutoSave';
 import { AutoSaveStatusIndicator } from '../notes/AutoSaveStatusIndicator';
@@ -31,7 +30,6 @@ export function CreateAtomHeader({
 }: CreateAtomHeaderProps) {
 
   // Call all hooks at the top level to avoid conditional hook calls
-  const insets = useSafeAreaInsets();
   const textColor = useThemeColor({}, 'text');
   const tintColor = useThemeColor({}, 'tint');
   const backgroundColor = useThemeColor({}, 'background');
@@ -67,7 +65,7 @@ export function CreateAtomHeader({
   return (
     <View style={[styles.headerContainer, {
       backgroundColor,
-      borderBottomColor: borderColor
+      borderBottomColor: borderColor,
     }]}>
       <TouchableOpacity
         style={styles.backButton}

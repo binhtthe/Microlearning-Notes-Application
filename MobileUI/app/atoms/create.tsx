@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import {
@@ -74,6 +75,9 @@ export default function CreateAtomScreen() {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showMetadataSidebar, setShowMetadataSidebar] = useState(false);
 
+  // Safe area insets
+  const insets = useSafeAreaInsets();
+
   // Handle more actions
   const handleDuplicateAtom = () => {
     duplicateAtom();
@@ -102,7 +106,13 @@ export default function CreateAtomScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: useThemeColor({}, 'background') }]}>
+    <View style={[styles.container, { 
+      backgroundColor: useThemeColor({}, 'background'), 
+      paddingTop: insets.top,
+      paddingHorizontal: insets.left > 0 ? insets.left : 0,
+      paddingRight: insets.right > 0 ? insets.right : 0,
+      paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+    }]}>
       {/* Custom Header */}
       <CreateAtomHeader
         hasContent={hasContent}

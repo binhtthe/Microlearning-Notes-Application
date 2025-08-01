@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Components
 import {
@@ -34,6 +35,9 @@ export default function EditNoteScreen() {
   const { noteId } = useLocalSearchParams<{ noteId: string }>();
   const backgroundColor = useThemeColor({}, 'background');
   const tintColor = useThemeColor({}, 'tint');
+
+  // Safe area insets
+  const insets = useSafeAreaInsets();
 
   // Initialize all hooks before any conditional logic
   const [isLoading, setIsLoading] = useState(true);
@@ -214,7 +218,13 @@ export default function EditNoteScreen() {
   // Render loading state
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor }]}>
+      <View style={[styles.container, { 
+        backgroundColor, 
+        paddingTop: insets.top,
+        paddingHorizontal: insets.left > 0 ? insets.left : 0,
+        paddingRight: insets.right > 0 ? insets.right : 0,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+      }]}>
         <ActivityIndicator size="large" color={tintColor} />
       </View>
     );
@@ -223,7 +233,13 @@ export default function EditNoteScreen() {
   // Main render
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor }]}
+      style={[styles.container, { 
+        backgroundColor, 
+        paddingTop: insets.top,
+        paddingHorizontal: insets.left > 0 ? insets.left : 0,
+        paddingRight: insets.right > 0 ? insets.right : 0,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 0,
+      }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >

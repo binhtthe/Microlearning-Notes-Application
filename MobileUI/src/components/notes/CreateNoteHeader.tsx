@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColor } from '@/src/hooks';
 import type { AutoSaveStatus } from '@/src/hooks/notes/useNoteAutoSave';
 import { AutoSaveStatusIndicator } from './AutoSaveStatusIndicator';
@@ -43,7 +42,6 @@ export function CreateNoteHeader({
   onBack,
 }: CreateNoteHeaderProps) {
   // Call all hooks at the top level to avoid conditional hook calls
-  const insets = useSafeAreaInsets();
   const textColor = useThemeColor({}, 'text');
   const tintColor = useThemeColor({}, 'tint');
   const tabIconDefaultColor = useThemeColor({}, 'tabIconDefault');
@@ -161,7 +159,6 @@ export function EditNoteHeader({
   onShowMoreMenu,
   onBack,
 }: CreateNoteHeaderProps) {
-  const insets = useSafeAreaInsets();
   const textColor = useThemeColor({}, 'text');
   const tintColor = useThemeColor({}, 'tint');
   const tabIconDefaultColor = useThemeColor({}, 'tabIconDefault');

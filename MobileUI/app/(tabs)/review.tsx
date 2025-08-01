@@ -336,6 +336,14 @@ export default function ReviewScreen() {
         </ThemedText>
 
         <View style={styles.headerActions}>
+          {/* Review Intro Button */}
+          <TouchableOpacity
+            style={styles.introButton}
+            onPress={() => router.push('/unifiedReview/review-intro')}
+          >
+            <Ionicons name="information-circle-outline" size={24} color={currentColors.primary} />
+          </TouchableOpacity>
+
           {reviewAtoms.length > 0 && (
             <TouchableOpacity
               style={styles.startAllButton}
@@ -542,7 +550,10 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    // gap: 2,
+  },
+  introButton: {
+    padding: 8,
   },
   startAllButton: {
     padding: 8,
