@@ -204,6 +204,7 @@ function UnifiedSessionContent() {
     currentAtom,
     currentQuestion,
     userAnswer,
+    selectedAnswer,
     hasAnswered,
     isSubmitting,
     isLoading,
@@ -220,8 +221,10 @@ function UnifiedSessionContent() {
     allAtoms,
     sessionType,
     noteId,
+    pendingProgression,
     submitAnswer,
     setUserAnswer,
+    setSelectedAnswer,
     generateLevel1Question,
     generateLevel2Question,
     generateLevel3Question,
@@ -248,7 +251,7 @@ function UnifiedSessionContent() {
   // Handle flashcard answer
   const handleFlashcardAnswer = (remembered: boolean) => {
     const answer = remembered ? 'correct' : 'incorrect';
-    setUserAnswer(answer);
+    setSelectedAnswer(answer);
     submitAnswer(answer);
   };
 
@@ -879,11 +882,6 @@ function UnifiedSessionContent() {
                       {type === 'matching' && 'Matching'}
                     </ThemedText>
                   </View>
-                  {isGeneratingLevel1Question && selectedQuestionType === type && (
-                    <View style={styles.questionTypeButtonLoading}>
-                      <ActivityIndicator size="small" color={currentColors.primary} />
-                    </View>
-                  )}
                 </TouchableOpacity>
                 );
               })}
@@ -927,14 +925,25 @@ function UnifiedSessionContent() {
                 <View style={styles.questionDisplayContainer}>
                   {/* Question Text */}
                   <ThemedText style={styles.questionText}>
-                    {currentQuestion.question || currentQuestion.text || 'Question content'}
+                    {(() => {
+                      const questionText = currentQuestion.question || currentQuestion.text || 'Question content';
+                      // Always show English text for matching questions
+                      if (currentQuestion.questionType === 'matching') {
+                        return 'Match the following terms with their corresponding descriptions';
+                      }
+                      // Translate Vietnamese matching question text to English
+                      if (questionText === 'Nối các thuật ngữ sau với mô tả tương ứng') {
+                        return 'Match the following terms with their corresponding descriptions';
+                      }
+                      return questionText;
+                    })()}
                   </ThemedText>
 
                   {/* Answer Interface using QuestionContentRenderer */}
                   <QuestionContentRenderer
                     currentQuestion={currentQuestion}
-                    selectedAnswer={userAnswer || ''}
-                    setSelectedAnswer={setUserAnswer}
+                    selectedAnswer={selectedAnswer || ''}
+                    setSelectedAnswer={setSelectedAnswer}
                     showFlashcardBack={showFlashcardBack}
                     setShowFlashcardBack={setShowFlashcardBack}
                     hasAnswered={hasAnswered}
@@ -946,7 +955,7 @@ function UnifiedSessionContent() {
                 </View>
               ) : null}
 
-              {/* Feedback Display Section - Outside Question Container */}
+              {/* Enhanced Feedback Display Section - Always show feedback for both correct and incorrect answers */}
               {hasAnswered && feedback && (
                 <View style={[
                   styles.feedbackContainer,
@@ -970,18 +979,55 @@ function UnifiedSessionContent() {
                       ]}>
                         {feedback.isCorrect ? 'Correct Answer' : 'Incorrect Answer'}
                       </ThemedText>
+
+                      {/* Main feedback message */}
+                      {feedback.feedback && (
+                        <ThemedText style={[
+                          styles.feedbackMessage,
+                          feedback.isCorrect ? styles.feedbackMessageCorrect : styles.feedbackMessageIncorrect
+                        ]}>
+                          {feedback.feedback}
+                        </ThemedText>
+                      )}
                     </View>
                   </View>
 
                   {/* Show correct answer for incorrect responses */}
                   {!feedback.isCorrect && currentQuestion?.correctAnswer && (
                     <View style={styles.correctAnswerContainer}>
-                      <View style={styles.correctAnswerRow}>
-                        <ThemedText style={styles.correctAnswerLabel}>
-                          💡 Correct Answer:
+                      {currentQuestion.questionType === 'matching' ? (
+                        // Special layout for matching questions
+                        <>
+                          <ThemedText style={styles.correctAnswerLabel}>
+                            💡 Correct Answer:
+                          </ThemedText>
+                          <ThemedText style={styles.correctAnswerText}>
+                            {currentQuestion.correctAnswer?.replace(/;/g, '\n')}
+                          </ThemedText>
+                        </>
+                      ) : (
+                        // Original layout for other question types
+                        <View style={styles.correctAnswerRow}>
+                          <ThemedText style={styles.correctAnswerLabel}>
+                            💡 Correct Answer:
+                          </ThemedText>
+                          <ThemedText style={styles.correctAnswerText}>
+                            {currentQuestion.correctAnswer}
+                          </ThemedText>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Learning tip for correct answers */}
+                  {feedback.isCorrect && currentQuestion?.hints && currentQuestion.hints.length > 0 && (
+                    <View style={styles.learningTipContainer}>
+                      <View style={styles.learningTipRow}>
+                        <ThemedText style={styles.learningTipLabel}>
+                          🎯 Keep Learning:
                         </ThemedText>
-                        <ThemedText style={styles.correctAnswerText}>
-                          {currentQuestion.correctAnswer}
+                        <ThemedText style={styles.learningTipText}>
+                          {currentQuestion.hints[0]}
                         </ThemedText>
                       </View>
                     </View>
@@ -989,21 +1035,36 @@ function UnifiedSessionContent() {
                 </View>
               )}
 
-                  {/* Continue Button for Correct Answers */}
-                  {hasAnswered && feedback && feedback.isCorrect && (
-                    <View style={styles.continueButtonContainer}>
-                      <TouchableOpacity
-                        onPress={continueAfterSuccess}
-                        style={styles.continueButton}
-                        activeOpacity={0.8}
-                      >
-                        <MaterialCommunityIcons name="arrow-right" size={20} color="white" />
-                        <ThemedText style={styles.continueButtonText}>
-                          Continue to Level {(currentAtom?.currentLevel || 1) + 1}
-                        </ThemedText>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+              {/* Continue Button for Correct Answers - Moved outside feedback section */}
+              {(() => {
+                const shouldShowContinue = hasAnswered && feedback && feedback.isCorrect;
+                console.log('🔍 Mobile Continue Button Debug:', {
+                  hasAnswered,
+                  hasFeedback: !!feedback,
+                  isCorrect: feedback?.isCorrect,
+                  shouldShowContinue,
+                  currentLevel: currentAtom?.currentLevel,
+                  pendingProgression: !!pendingProgression
+                });
+
+                return shouldShowContinue && (
+                  <View style={styles.continueButtonContainer}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        console.log('🎯 Mobile Continue Button Pressed - Manual Progression');
+                        continueAfterSuccess();
+                      }}
+                      style={styles.continueButton}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="arrow-right" size={20} color="white" />
+                      <ThemedText style={styles.continueButtonText}>
+                        Continue to Level {(currentAtom?.currentLevel || 1) + 1}
+                      </ThemedText>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })()}
 
                   {/* Change Question Type Button - Show after wrong answer */}
                   {/* Temporarily hidden - button removed */}
@@ -1604,11 +1665,11 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   questionText: {
-    fontSize: 16,
-    lineHeight: 24, // Increased line height for better readability
+    fontSize: 14, // Reduced font size for more compact display
+    lineHeight: 20, // Adjusted line height for smaller font
     fontWeight: '600',
     color: '#1f2937', // Dark gray for excellent readability
-    marginBottom: 28, // Increased bottom margin for better spacing
+    marginBottom: 16, // Reduced bottom margin to make room for instruction text
     textAlign: 'center',
     letterSpacing: -0.1,
   },
@@ -1773,7 +1834,7 @@ const styles = StyleSheet.create({
   feedbackContainer: {
     marginTop: 4, // Reduced top margin to decrease spacing with question
     marginHorizontal: 8, // Added horizontal margin to match question container
-    marginBottom: 20, // Added bottom margin for better spacing
+    marginBottom: 8, // Reduced bottom margin to bring button closer
     borderRadius: BorderRadius.lg,
     padding: 12, // Reduced padding for more compact display
     borderWidth: 2,
@@ -1821,8 +1882,8 @@ const styles = StyleSheet.create({
     color: '#dc2626', // red-700
   },
   feedbackMessage: {
-    fontSize: 15, // Slightly increased font size for better readability
-    lineHeight: 22, // Increased line height for better readability
+    fontSize: 13, // Reduced font size for better fit
+    lineHeight: 20, // Adjusted line height for smaller font
     marginBottom: 4, // Added margin for better spacing
   },
   feedbackMessageCorrect: {
@@ -1852,11 +1913,13 @@ const styles = StyleSheet.create({
     color: '#dc2626', // red-700
   },
   correctAnswerText: {
-    fontSize: 14,
+    fontSize: 12, // Reduced font size for more compact display
     fontWeight: '600',
     color: '#dc2626', // red-700
     flex: 1,
   },
+
+
   learningTipContainer: {
     marginTop: 20, // Increased top margin for better separation
     marginBottom: 8, // Added bottom margin
@@ -1878,18 +1941,18 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   continueButtonContainer: {
-    marginTop: 28, // Increased top margin for better separation
+    marginTop: 2, // Reduced top margin to move button closer to feedback
     marginBottom: 16, // Added bottom margin for better spacing
     alignItems: 'center',
   },
   continueButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 28, // Increased horizontal padding for better touch target
-    paddingVertical: 16, // Increased vertical padding for better touch target
+    paddingHorizontal: 20, // Reduced horizontal padding for more compact button
+    paddingVertical: 12, // Reduced vertical padding for more compact button
     backgroundColor: '#7c3aed', // purple-600
     borderRadius: BorderRadius.lg,
-    gap: 10, // Increased gap for better spacing
+    gap: 8, // Reduced gap for more compact spacing
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -1900,8 +1963,15 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   continueButtonText: {
-    fontSize: 16,
+    fontSize: 14, // Reduced font size for more compact button
     fontWeight: '700',
     color: 'white',
+  },
+
+  // Learning tip row style
+  learningTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
   },
 });

@@ -591,19 +591,63 @@ class UnifiedReviewService {
   }
 
   /**
-   * Submit answer for current question
+   * Submit answer for current question (overload with individual parameters)
    */
-  async submitAnswer(sessionId: string, request: SubmitAnswerRequest): Promise<UnifiedSessionResponse> {
+  async submitAnswer(
+    sessionId: string,
+    atomId: string,
+    level: number,
+    answer: string,
+    responseTime: number,
+    userId: string
+  ): Promise<UnifiedSessionResponse>;
+
+  /**
+   * Submit answer for current question (overload with request object)
+   */
+  async submitAnswer(sessionId: string, request: SubmitAnswerRequest): Promise<UnifiedSessionResponse>;
+
+  /**
+   * Submit answer for current question (implementation)
+   */
+  async submitAnswer(
+    sessionId: string,
+    atomIdOrRequest: string | SubmitAnswerRequest,
+    level?: number,
+    answer?: string,
+    responseTime?: number,
+    userId?: string
+  ): Promise<UnifiedSessionResponse> {
     try {
-      // Get authenticated user ID
-      const userId = await getCurrentUserId();
+      // Handle both overloads
+      let request: SubmitAnswerRequest;
+      let actualUserId: string;
+
+      if (typeof atomIdOrRequest === 'string') {
+        // Individual parameters overload
+        request = {
+          atomId: atomIdOrRequest,
+          level: level!,
+          userAnswer: answer!,
+          responseTimeMs: responseTime!
+        };
+        actualUserId = userId!;
+      } else {
+        // Request object overload
+        request = atomIdOrRequest;
+        actualUserId = await getCurrentUserId();
+      }
+
       const requestBody = {
-        userId: userId,
-        ...request
+        userId: actualUserId,
+        atomId: request.atomId,
+        level: request.level,
+        userAnswer: request.userAnswer,
+        responseTimeMs: request.responseTimeMs
       };
 
       const headers = await getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}/reviews/unified/sessions/${sessionId}/submit`, {
+      const response = await fetch(`${API_BASE_URL}/reviews/unified/sessions/${sessionId}/answers`, {
         method: 'POST',
         headers,
         body: JSON.stringify(requestBody),

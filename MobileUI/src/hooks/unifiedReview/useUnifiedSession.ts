@@ -642,13 +642,17 @@ export function useUnifiedSession(sessionId?: string, userId?: string) {
       console.log('🔍 Latest Attempt ResponseTime:', latestAttempt?.responseTimeMs);
       console.log('🔍 Extracted Feedback:', feedback);
 
+      // Check if this is a Level 1 correct answer that should show feedback first
+      const isLevel1CorrectAnswer = state.currentQuestion.level === 1 && feedback?.isCorrect;
+
       setState(prev => ({
         ...prev,
         hasAnswered: true,
         isSubmitting: false,
         feedback,
-        // Update currentAtom with new attempts for correct attempt counting
-        currentAtom: response.currentAtom,
+        // CRITICAL: For Level 1 correct answers, don't immediately update currentAtom
+        // Keep original currentAtom to show Continue button, update only when user clicks Continue
+        currentAtom: isLevel1CorrectAnswer ? prev.currentAtom : response.currentAtom,
         // Keep the current question for display but update atom with attempts
         sessionMetrics: response.metrics,
         // Enhanced for segmented progress bar
@@ -658,6 +662,23 @@ export function useUnifiedSession(sessionId?: string, userId?: string) {
         pendingProgression: response,
         currentAction: response.nextAction
       }));
+
+      // Debug logging for Level 1 progression
+      console.log('🎯 Mobile Submit Answer Complete:', {
+        level: state.currentQuestion.level,
+        hasAnswered: true,
+        hasFeedback: !!feedback,
+        isCorrect: feedback?.isCorrect,
+        nextAction: response.nextAction,
+        hasPendingProgression: !!response,
+        shouldShowContinueButton: feedback?.isCorrect && state.currentQuestion.level === 1,
+        // CRITICAL: Check what backend returned vs what we're keeping
+        backendCurrentLevel: response.currentAtom?.currentLevel,
+        originalCurrentLevel: state.currentAtom?.currentLevel,
+        isLevel1CorrectAnswer,
+        keptOriginalAtom: isLevel1CorrectAnswer,
+        willShowContinueButton: isLevel1CorrectAnswer
+      });
 
 
 

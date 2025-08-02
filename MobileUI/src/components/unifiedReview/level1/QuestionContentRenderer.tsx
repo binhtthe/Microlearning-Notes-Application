@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -339,6 +339,20 @@ function MatchingQuestion({
   const [isComplete, setIsComplete] = useState(false);
   const [showResults, setShowResults] = useState(false);
 
+  // Connection lines state
+  const [connectionLines, setConnectionLines] = useState<Array<{x1: number, y1: number, x2: number, y2: number, termIndex: string, descIndex: string}>>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState<{x: number, y: number, termIndex: number} | null>(null);
+  const [dragEnd, setDragEnd] = useState<{x: number, y: number} | null>(null);
+
+  // Element positions for accurate line drawing
+  const [termPositions, setTermPositions] = useState<{ [index: number]: { x: number, y: number, width: number, height: number } }>({});
+  const [descPositions, setDescPositions] = useState<{ [index: number]: { x: number, y: number, width: number, height: number } }>({});
+  const [containerLayout, setContainerLayout] = useState<{ x: number, y: number, width: number, height: number } | null>(null);
+
+  // Refs for measuring term positions manually
+  const termRefs = useRef<Record<number, View | null>>({});
+
   // Initialize shuffled descriptions on component mount
   useEffect(() => {
     if (pairs && pairs.length > 0) {
@@ -353,14 +367,143 @@ function MatchingQuestion({
     }
   }, [pairs]);
 
+  // Force a re-render after component mounts to ensure layout measurements
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      console.log('🔍 Matching Debug: Forcing layout re-measurement');
+
+      // Manually measure all term positions using refs
+      Object.keys(termRefs.current).forEach(termIndex => {
+        const ref = termRefs.current[parseInt(termIndex)];
+        if (ref) {
+          ref.measure((x, y, width, height, pageX, pageY) => {
+            console.log(`🔍 Matching Debug: Manual measurement for term ${termIndex}`, { x, y, width, height, pageX, pageY });
+            setTermPositions(prev => ({
+              ...prev,
+              [parseInt(termIndex)]: { x, y, width, height }
+            }));
+          });
+        }
+      });
+    }, 200); // Increased timeout to ensure refs are set
+    return () => clearTimeout(timer);
+  }, [shuffledDescriptions]);
+
   // Reset state when question changes
   useEffect(() => {
+    console.log('🔍 Matching Debug: Resetting state for new question');
     setSelectedTerm(null);
     setSelectedDescription(null);
     setMatches({});
     setIsComplete(false);
     setShowResults(false);
-  }, [currentQuestion]);
+    setConnectionLines([]);
+    setTermPositions({});
+    setDescPositions({});
+    setContainerLayout(null);
+  }, [currentQuestion.questionId]); // Only reset when questionId changes, not the entire question object
+
+  // Update connection lines when matches change - using actual positions when available
+  useEffect(() => {
+    const updateConnectionLines = () => {
+      const lines: Array<{x1: number, y1: number, x2: number, y2: number, termIndex: string, descIndex: string}> = [];
+
+      console.log('🔍 Matching Debug: Updating connection lines', {
+        matches,
+        termPositions,
+        descPositions,
+        hasMatches: Object.keys(matches).length > 0,
+        termPositionKeys: Object.keys(termPositions),
+        descPositionKeys: Object.keys(descPositions)
+      });
+
+      Object.entries(matches).forEach(([termIndex, descIndex]) => {
+        const termIndexNum = parseInt(termIndex);
+        const descIndexNum = parseInt(descIndex.toString());
+
+        const termPos = termPositions[termIndexNum];
+        const descPos = descPositions[descIndexNum];
+
+        console.log(`🔍 Matching Debug: Processing match ${termIndex} -> ${descIndex}`, {
+          termIndexNum,
+          descIndexNum,
+          termPos,
+          descPos
+        });
+
+        if (termPos && descPos) {
+          // Use actual positions for both term and description
+          // Account for column layout: terms are in left column, descriptions in right column
+          const columnWidth = termPos.width; // Use actual measured column width
+          const totalGridWidth = containerLayout?.width || (columnWidth * 2 + 12); // Use measured grid width or estimate
+          const columnGap = totalGridWidth - (columnWidth * 2); // Calculate actual gap
+
+          // Connect to the exact visual edges of the boxes
+          // Add grid offset to account for connectionLinesContainer positioning
+          const gridOffsetY = containerLayout?.y || 0; // Grid offset from container top
+
+          const x1 = termPos.x + termPos.width; // Right border edge of term
+          const y1 = termPos.y + (termPos.height / 2) + gridOffsetY; // Center of term + grid offset
+          const x2 = columnWidth + columnGap + descPos.x; // Left border edge of description
+          const y2 = descPos.y + (descPos.height / 2) + gridOffsetY; // Center of description + grid offset
+
+          console.log(`🔍 Matching Debug: Using actual positions with column offset`, {
+            x1, y1, x2, y2,
+            termPos, descPos,
+            columnWidth, columnGap, totalGridWidth, gridOffsetY
+          });
+
+          lines.push({
+            x1,
+            y1,
+            x2,
+            y2,
+            termIndex,
+            descIndex: descIndex.toString()
+          });
+        } else if (descPos) {
+          // Fallback: use description position and estimate term position
+          const gridWidth = 337.52;
+          const descColumnWidth = 162.67;
+          const termColumnWidth = gridWidth - descColumnWidth;
+
+          const itemHeight = 70;
+          const headerHeight = 50;
+          const termY = headerHeight + (termIndexNum * itemHeight) + (itemHeight / 2);
+          const descY = descPos.y + (descPos.height / 2);
+
+          const x1 = termColumnWidth;
+          const x2 = termColumnWidth + 10; // Small gap
+
+          console.log(`🔍 Matching Debug: Using fallback positioning`, {
+            x1, y1: termY, x2, y2: descY,
+            descPos
+          });
+
+          lines.push({
+            x1,
+            y1: termY,
+            x2,
+            y2: descY,
+            termIndex,
+            descIndex: descIndex.toString()
+          });
+        } else {
+          console.log(`🔍 Matching Debug: Missing positions`, {
+            hasTerm: !!termPos,
+            hasDesc: !!descPos,
+            termIndexNum,
+            descIndexNum
+          });
+        }
+      });
+
+      console.log('🔍 Matching Debug: Final connection lines', lines);
+      setConnectionLines(lines);
+    };
+
+    updateConnectionLines();
+  }, [matches, termPositions, descPositions]);
 
   const handleTermClick = (termIndex: number) => {
     if (hasAnswered || isComplete) return;
@@ -391,6 +534,13 @@ function MatchingQuestion({
   const createMatch = (termIndex: number, descriptionIndex: number) => {
     const newMatches = { ...matches };
     newMatches[termIndex] = descriptionIndex;
+
+    console.log(`🔍 Matching Debug: Creating match ${termIndex} -> ${descriptionIndex}`, {
+      oldMatches: matches,
+      newMatches,
+      totalMatches: Object.keys(newMatches).length
+    });
+
     setMatches(newMatches);
 
     // Clear selections
@@ -485,14 +635,72 @@ function MatchingQuestion({
   }
 
   return (
-    <ScrollView style={styles.matchingContainer} showsVerticalScrollIndicator={false}>
-      <View style={styles.matchingInstructions}>
-        <Text style={[styles.instructionText, { color: currentColors.muted }]}>
-          Tap a term, then tap its matching description to connect them
-        </Text>
-      </View>
+    <View
+      style={styles.matchingContainer}
+      onLayout={(event) => {
+        const { x, y, width, height } = event.nativeEvent.layout;
+        console.log('🔍 Matching Debug: Main container layout', { x, y, width, height });
+        // Use this as fallback if grid layout doesn't work
+        if (!containerLayout) {
+          setContainerLayout({ x, y, width, height });
+        }
+      }}
+    >
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.matchingInstructions}>
+          <Text style={[styles.instructionText, { color: currentColors.muted }]}>
+            Tap a term, then tap its matching description to connect them
+          </Text>
+        </View>
 
-      <View style={styles.matchingGrid}>
+        {/* Connection lines overlay */}
+        <View style={styles.connectionLinesContainer}>
+
+          {connectionLines.map((line) => {
+            const isCorrect = showResults &&
+              shuffledDescriptions[parseInt(line.descIndex)]?.originalIndex === parseInt(line.termIndex);
+
+            // Calculate line properties
+            const deltaX = line.x2 - line.x1;
+            const deltaY = line.y2 - line.y1;
+            const length = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+            const angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
+
+            // Line rendering debug (can be removed later)
+            // console.log(`🔍 Matching Debug: Rendering line ${line.termIndex}-${line.descIndex}`, {
+            //   line, deltaX, deltaY, length, angle, isCorrect
+            // });
+
+            return (
+              <View
+                key={`connection-${line.termIndex}-${line.descIndex}`}
+                style={[
+                  styles.connectionLine,
+                  {
+                    backgroundColor: showResults ? (isCorrect ? "#10b981" : "#ef4444") : "#8b5cf6",
+                    opacity: 0.8,
+                    left: line.x1,
+                    top: line.y1 - 0.5, // Center the thin line
+                    width: length,
+                    height: 1, // Thin 1px line like web frontend
+                    transform: [{ rotate: `${angle}deg` }],
+                    transformOrigin: '0 50%',
+                    zIndex: 10, // Ensure it's on top
+                  }
+                ]}
+              />
+            );
+          })}
+        </View>
+
+      <View
+        style={styles.matchingGrid}
+        onLayout={(event) => {
+          const { x, y, width, height } = event.nativeEvent.layout;
+          console.log('🔍 Matching Debug: Grid layout', { x, y, width, height });
+          setContainerLayout({ x, y, width, height });
+        }}
+      >
         {/* Terms Column */}
         <View style={styles.matchingColumn}>
           <Text style={[styles.columnTitle, { color: currentColors.foreground }]}>Terms</Text>
@@ -502,11 +710,28 @@ function MatchingQuestion({
             const isCorrect = showResults && isMatched &&
               shuffledDescriptions[matches[termIndex]]?.originalIndex === termIndex;
 
+            console.log(`🔍 Matching Debug: Rendering term ${termIndex}`, { pair, isSelected, isMatched });
+
             return (
               <TouchableOpacity
                 key={`term-${termIndex}`}
+                ref={(ref) => {
+                  termRefs.current[termIndex] = ref;
+                }}
                 onPress={() => handleTermClick(termIndex)}
-                style={[
+                onLayout={(event) => {
+                  const { x, y, width, height } = event.nativeEvent.layout;
+                  console.log(`🔍 Matching Debug: Term ${termIndex} layout`, { x, y, width, height });
+                  setTermPositions(prev => {
+                    const newPositions = {
+                      ...prev,
+                      [termIndex]: { x, y, width, height }
+                    };
+                    console.log(`🔍 Matching Debug: Updated term positions`, newPositions);
+                    return newPositions;
+                  });
+                }}
+                  style={[
                   styles.matchingItem,
                   styles.termItem,
                   {
@@ -579,6 +804,18 @@ function MatchingQuestion({
               <TouchableOpacity
                 key={`desc-${shuffledIndex}`}
                 onPress={() => handleDescriptionClick(shuffledIndex)}
+                onLayout={(event) => {
+                  const { x, y, width, height } = event.nativeEvent.layout;
+                  console.log(`🔍 Matching Debug: Desc ${shuffledIndex} layout`, { x, y, width, height });
+                  setDescPositions(prev => {
+                    const newPositions = {
+                      ...prev,
+                      [shuffledIndex]: { x, y, width, height }
+                    };
+                    console.log(`🔍 Matching Debug: Updated desc positions`, newPositions);
+                    return newPositions;
+                  });
+                }}
                 style={[
                   styles.matchingItem,
                   styles.descriptionItem,
@@ -687,7 +924,8 @@ function MatchingQuestion({
           })}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -843,14 +1081,19 @@ const styles = StyleSheet.create({
   // Matching
   matchingContainer: {
     flex: 1,
+    paddingTop: 8, // Added padding to prevent text cutoff
+    position: 'relative', // Enable absolute positioning for connection lines
   },
   matchingInstructions: {
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 12, // Increased bottom margin for better spacing
+    marginTop: -4, // Reduced negative margin to prevent text cutoff
   },
   instructionText: {
     fontSize: 11,
     textAlign: 'center',
+    fontStyle: 'italic', // Added italic style
+    fontWeight: '400', // Reduced font weight
   },
   matchingGrid: {
     flexDirection: 'row',
@@ -923,6 +1166,23 @@ const styles = StyleSheet.create({
   resultText: {
     fontSize: 11,
     textAlign: 'center',
+  },
+
+  // Connection lines styles
+  connectionLinesContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    pointerEvents: 'none',
+    zIndex: 5,
+  },
+  connectionLine: {
+    position: 'absolute',
+    height: 2,
+    borderRadius: 1,
+    // The line will be positioned and sized dynamically based on x1, y1, x2, y2
   },
 
   // Unsupported
