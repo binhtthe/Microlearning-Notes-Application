@@ -213,7 +213,7 @@ function UnifiedSessionPageContent() {
 
       // Show success notification with clear report ID display
       showNotification(
-        'Report Submitted Successfully! 🎉',
+        'Report Submitted Successfully!',
         `Thank you for your feedback!`,
         'success'
       );

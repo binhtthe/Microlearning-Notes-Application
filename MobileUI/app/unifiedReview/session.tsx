@@ -10,6 +10,7 @@ import {
   BackHandler,
   Dimensions,
   Animated,
+  Modal,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -23,6 +24,7 @@ import { QuestionType } from '@/src/types/unifiedReviewSession';
 import { SubmitReportRequest, SubmitReportResponse } from '@/src/types/report';
 import reportService from '@/src/services/api/reportService';
 import { useAuth } from '@/src/context/AuthContext';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 // Import mobile components
 import SkipAtomConfirmation from '@/src/components/unifiedReview/SkipAtomConfirmation';
@@ -35,45 +37,7 @@ import CompletionChoice from '@/src/components/unifiedReview/CompletionChoice';
 import { Level3SessionOrchestrator } from '@/src/components/unifiedReview/level3/Level3SessionOrchestrator';
 import { QuestionContentRenderer } from '@/src/components/unifiedReview/level1/QuestionContentRenderer';
 
-// Notification system for mobile
-interface Notification {
-  id: string;
-  title: string;
-  message: string;
-  type: 'success' | 'error' | 'info';
-  timestamp: number;
-}
-
-// Mobile notification hook
-function useNotifications() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  const showNotification = (title: string, message: string, type: 'success' | 'error' | 'info' = 'info') => {
-    const notification: Notification = {
-      id: Date.now().toString(),
-      title,
-      message,
-      type,
-      timestamp: Date.now(),
-    };
-    setNotifications(prev => [...prev, notification]);
-
-    // Auto-remove after 5 seconds
-    setTimeout(() => {
-      removeNotification(notification.id);
-    }, 5000);
-  };
-
-  const removeNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
-
-  return {
-    notifications,
-    showNotification,
-    removeNotification,
-  };
-}
+// Note: Using ToastContext for notifications instead of custom notification system
 
 // Auto-adjusting text component
 function AutoAdjustText({ 
@@ -121,75 +85,7 @@ function AutoAdjustText({
   );
 }
 
-// Mobile notification display component
-function NotificationSystem({
-  notifications,
-  onRemoveNotification
-}: {
-  notifications: Notification[];
-  onRemoveNotification: (id: string) => void;
-}) {
-  if (notifications.length === 0) return null;
-
-  return (
-    <View style={styles.notificationContainer}>
-      {notifications.map((notification) => (
-        <View
-          key={notification.id}
-          style={[
-            styles.notification,
-            {
-              backgroundColor: notification.type === 'success'
-                ? '#f0fdf4'
-                : notification.type === 'error'
-                  ? '#fef2f2'
-                  : '#eff6ff',
-              borderColor: notification.type === 'success'
-                ? '#bbf7d0'
-                : notification.type === 'error'
-                  ? '#fecaca'
-                  : '#bfdbfe',
-            }
-          ]}
-        >
-          <View style={styles.notificationContent}>
-            <Text style={[
-              styles.notificationTitle,
-              {
-                color: notification.type === 'success'
-                  ? '#15803d'
-                  : notification.type === 'error'
-                    ? '#b91c1c'
-                    : '#1d4ed8',
-              }
-            ]}>
-              {notification.title}
-            </Text>
-            <Text style={[
-              styles.notificationMessage,
-              {
-                color: notification.type === 'success'
-                  ? '#166534'
-                  : notification.type === 'error'
-                    ? '#991b1b'
-                    : '#1e40af',
-              }
-            ]}>
-              {notification.message}
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => onRemoveNotification(notification.id)}
-            style={styles.notificationClose}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="close" size={16} color="#6b7280" />
-          </TouchableOpacity>
-        </View>
-      ))}
-    </View>
-  );
-}
+// Note: NotificationSystem component removed - using ToastContext instead
 
 function UnifiedSessionContent() {
   const router = useRouter();
@@ -197,6 +93,7 @@ function UnifiedSessionContent() {
   const sessionId = params.sessionId as string | undefined;
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const toast = useToastContext();
 
   // Use the unified session hook - native state management
   const {
@@ -265,16 +162,22 @@ function UnifiedSessionContent() {
   const [showReportPopup, setShowReportPopup] = useState(false);
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
-  // Notification system
-  const {
-    notifications,
-    showNotification,
-    removeNotification,
-  } = useNotifications();
+  // Note: Using ToastContext for notifications instead of custom notification system
 
   // Level popup states
   const [level1PopupClosed, setLevel1PopupClosed] = useState(false);
   const [level3PopupClosed, setLevel3PopupClosed] = useState(false);
+
+  // Debug report popup state
+  useEffect(() => {
+    console.log('🚩 Report popup state changed:', {
+      showReportPopup,
+      atomId: currentAtom?.atomId,
+      atomTitle: currentAtom?.title,
+      sessionId,
+      currentLevel: currentAtom?.currentLevel
+    });
+  }, [showReportPopup, currentAtom?.atomId, currentAtom?.title, sessionId, currentAtom?.currentLevel]);
 
   // Rotation animation for loading icon
   const rotationValue = useRef(new Animated.Value(0)).current;
@@ -397,11 +300,8 @@ function UnifiedSessionContent() {
       setIsSkipping(false);
       setSkipProgress({ current: 0, total: 0, message: '' });
 
-      showNotification(
-        'Skip Failed',
-        'Failed to skip atom. Please try again.',
-        'error'
-      );
+      // Use ToastContext for error notification
+      toast.error('Failed to skip atom. Please try again.');
     }
   };
 
@@ -416,22 +316,17 @@ function UnifiedSessionContent() {
     try {
       const response: SubmitReportResponse = await reportService.submitReport(reportRequest);
 
-      showNotification(
-        'Report Submitted Successfully! 🎉',
-        `Thank you for your feedback!`,
-        'success'
-      );
+      // Use ToastContext for success notification
+      toast.success('Report submitted successfully! Thank you for your feedback!');
 
       console.log('Report submitted successfully:', response);
     } catch (error: unknown) {
       console.error('Failed to submit report:', error);
 
       const errorMessage = error instanceof Error ? error.message : 'Failed to submit report. Please try again.';
-      showNotification(
-        'Report Submission Failed',
-        errorMessage,
-        'error'
-      );
+
+      // Use ToastContext for error notification
+      toast.error(errorMessage);
 
       throw error;
     } finally {
@@ -636,11 +531,10 @@ function UnifiedSessionContent() {
       await generateLevel1Question(questionType);
     } catch (error) {
       console.error('❌ Error generating Level 1 question:', error);
-      showNotification(
-        'Question Generation Failed',
-        'Failed to generate question. Please try again.',
-        'error'
-      );
+
+      // Use ToastContext for error notification
+      toast.error('Failed to generate question. Please try again.');
+
       // Reset states on error
       setQuestionTypesLocked(false);
       setSelectedQuestionType(null);
@@ -752,8 +646,9 @@ function UnifiedSessionContent() {
         </View>
 
         {/* Action Icons in Header */}
-        {sessionMetrics && currentAtom && (
-          <View style={styles.headerActionIcons}>
+        <View style={styles.headerActionIcons}>
+          {/* Skip Atom Button - only show when session data is available */}
+          {sessionMetrics && currentAtom && (
             <TouchableOpacity
               onPress={handleSkipAtomClick}
               style={styles.headerActionIcon}
@@ -761,7 +656,10 @@ function UnifiedSessionContent() {
             >
               <Ionicons name="play-skip-forward" size={16} color="#3b82f6" />
             </TouchableOpacity>
+          )}
 
+          {/* Pause Button - only show when session data is available */}
+          {sessionMetrics && currentAtom && (
             <TouchableOpacity
               onPress={pauseSession}
               style={styles.headerActionIcon}
@@ -769,16 +667,26 @@ function UnifiedSessionContent() {
             >
               <Ionicons name="pause" size={16} color="#f59e0b" />
             </TouchableOpacity>
+          )}
 
-            <TouchableOpacity
-              onPress={() => setShowReportPopup(true)}
-              style={styles.headerActionIcon}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="flag" size={16} color="#ef4444" />
-            </TouchableOpacity>
-          </View>
-        )}
+          {/* Report Button - always available */}
+          <TouchableOpacity
+            onPress={() => {
+              console.log('🚩 Report button clicked, opening popup...', {
+                atomId: currentAtom?.atomId,
+                atomTitle: currentAtom?.title,
+                currentLevel: currentAtom?.currentLevel,
+                questionId: currentQuestion?.questionId,
+                sessionId
+              });
+              setShowReportPopup(true);
+            }}
+            style={styles.headerActionIcon}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="flag" size={16} color="#ef4444" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Progress Bar */}
@@ -1173,11 +1081,7 @@ function UnifiedSessionContent() {
         </View>
       </ScrollView>
 
-      {/* Overlays */}
-      <NotificationSystem
-        notifications={notifications}
-        onRemoveNotification={removeNotification}
-      />
+      {/* Overlays - Using ToastContext for notifications */}
 
       {/* Skip Confirmation */}
       <SkipAtomConfirmation
@@ -1185,7 +1089,7 @@ function UnifiedSessionContent() {
         onConfirm={handleSkipConfirm}
         onCancel={handleSkipCancel}
         atomTitle={currentAtom?.title}
-        currentLevel={currentAtom?.currentLevel}
+        currentLevel={currentAtom?.currentLevel || 1}
         nextAtom={nextAtomInfo?.nextAtom || undefined}
         isLastAtom={nextAtomInfo?.isLastAtom || false}
       />
@@ -1195,21 +1099,23 @@ function UnifiedSessionContent() {
         isOpen={isSkipping}
         progress={skipProgress}
         atomTitle={currentAtom?.title}
-        currentLevel={currentAtom?.currentLevel}
+        currentLevel={currentAtom?.currentLevel || 1}
       />
 
-      {/* Report Popup */}
+      {/* Report Popup - Using ReportPopup Component */}
       <ReportPopup
         isOpen={showReportPopup}
         onClose={() => setShowReportPopup(false)}
         onSubmit={handleReportSubmit}
         isSubmitting={isSubmittingReport}
+        atomId={currentAtom?.atomId}
+        atomTitle={currentAtom?.title}
+        sessionId={sessionId}
         questionId={currentQuestion?.questionId}
-        atomId={currentAtom.atomId}
-        atomTitle={currentAtom.title}
-        currentLevel={currentAtom.currentLevel}
+        currentLevel={currentAtom?.currentLevel || 1}
         questionText={currentQuestion?.question || currentQuestion?.text}
-        userAnswer={userAnswer}
+        userAnswer={userAnswer || selectedAnswer}
+        feedback={feedback?.feedback}
       />
 
       {/* Level 1 Failure Completion Choice */}
@@ -1827,44 +1733,7 @@ const styles = StyleSheet.create({
     color: 'white',
   },
 
-  // Notification styles
-  notificationContainer: {
-    position: 'absolute',
-    top: 60, // Below status bar and header
-    left: 16,
-    right: 16,
-    zIndex: 1000,
-    gap: 8,
-  },
-  notification: {
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    ...Shadows.md,
-  },
-  notificationContent: {
-    flex: 1,
-  },
-  notificationTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  notificationMessage: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  notificationClose: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 12,
-  },
+  // Note: Notification styles removed - using ToastContext instead
 
   // Change question type styles
   changeQuestionTypeContainer: {

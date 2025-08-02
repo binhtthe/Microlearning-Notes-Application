@@ -12,7 +12,7 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
 import { ReportPopupProps, ReportFormData, REPORT_REASONS, SubmitReportRequest } from '@/src/types/report';
 
@@ -114,21 +114,30 @@ export default function ReportPopup({
 
   const selectedReason = REPORT_REASONS.find(r => r.value === formData.reason);
 
+
+
+  // Don't render if not open or if essential data is missing
   if (!isOpen) return null;
+
+  // Ensure essential data is available before showing popup (following memory guidance)
+  if (!atomId && !sessionId) {
+    console.log('🚩 ReportPopup: Missing essential data, not rendering');
+    return null;
+  }
 
   return (
     <Modal
       visible={isOpen}
       transparent={true}
-      animationType="slide"
+      animationType="fade"
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoidingView}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <View style={styles.overlay}>
+      <View style={styles.overlay}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoidingView}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={[styles.container, { backgroundColor: currentColors.card }]}>
             {/* Close Button */}
             <TouchableOpacity
@@ -184,13 +193,13 @@ export default function ReportPopup({
                   </Text>
                   <TouchableOpacity
                     onPress={() => setShowReasonDropdown(!showReasonDropdown)}
-                    style={[
-                      styles.dropdown,
-                      {
-                        backgroundColor: errors.reason ? '#fef2f2' : currentColors.card,
-                        borderColor: errors.reason ? '#fca5a5' : currentColors.border,
-                      }
-                    ]}
+                                         style={[
+                       styles.dropdown,
+                       {
+                         backgroundColor: errors.reason ? '#fef2f2' : currentColors.card,
+                         borderColor: errors.reason ? '#fca5a5' : '#e5e7eb',
+                       }
+                     ]}
                     activeOpacity={0.7}
                     disabled={isSubmitting}
                   >
@@ -270,14 +279,14 @@ export default function ReportPopup({
                     }}
                     placeholder="Brief summary of the issue..."
                     placeholderTextColor={currentColors.muted}
-                    style={[
-                      styles.textInput,
-                      {
-                        backgroundColor: errors.title ? '#fef2f2' : currentColors.card,
-                        borderColor: errors.title ? '#fca5a5' : currentColors.border,
-                        color: currentColors.foreground,
-                      }
-                    ]}
+                                         style={[
+                       styles.textInput,
+                       {
+                         backgroundColor: errors.title ? '#fef2f2' : currentColors.card,
+                         borderColor: errors.title ? '#fca5a5' : '#e5e7eb',
+                         color: currentColors.foreground,
+                       }
+                     ]}
                     editable={!isSubmitting}
                     maxLength={200}
                   />
@@ -313,16 +322,16 @@ export default function ReportPopup({
                         return newErrors;
                       });
                     }}
-                    placeholder="Please provide detailed information about the issue. Include what you expected vs. what actually happened..."
+                                         placeholder="Describe the issue in detail..."
                     placeholderTextColor={currentColors.muted}
-                    style={[
-                      styles.textArea,
-                      {
-                        backgroundColor: errors.description ? '#fef2f2' : currentColors.card,
-                        borderColor: errors.description ? '#fca5a5' : currentColors.border,
-                        color: currentColors.foreground,
-                      }
-                    ]}
+                                         style={[
+                       styles.textArea,
+                       {
+                         backgroundColor: errors.description ? '#fef2f2' : currentColors.card,
+                         borderColor: errors.description ? '#fca5a5' : '#e5e7eb',
+                         color: currentColors.foreground,
+                       }
+                     ]}
                     multiline
                     numberOfLines={5}
                     textAlignVertical="top"
@@ -347,8 +356,8 @@ export default function ReportPopup({
                 </View>
               </View>
 
-              {/* Action Buttons */}
-              <View style={[styles.actionButtons, { borderTopColor: currentColors.border }]}>
+                             {/* Action Buttons */}
+               <View style={styles.actionButtons}>
                 <TouchableOpacity
                   onPress={onClose}
                   style={[styles.cancelButton, { backgroundColor: currentColors.accent }]}
@@ -394,8 +403,8 @@ export default function ReportPopup({
               </View>
             </ScrollView>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -404,6 +413,8 @@ const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   keyboardAvoidingView: {
+    justifyContent: 'center',
+    alignItems: 'center',
     flex: 1,
   },
   overlay: {
@@ -415,12 +426,14 @@ const styles = StyleSheet.create({
   },
   container: {
     width: Math.min(screenWidth - 32, 600),
-    maxHeight: screenHeight * 0.9,
+    maxHeight: screenHeight * 0.95, // Increased from 0.9 to 0.95
+    minHeight: screenHeight * 0.8, // Increased minimum height to 80% of screen
     borderRadius: BorderRadius.lg,
     ...Shadows.lg,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.1)',
     position: 'relative',
+    alignSelf: 'center', // Center the container
   },
   closeButton: {
     position: 'absolute',
@@ -435,37 +448,41 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 24,
-    paddingTop: 48, // Account for close button
+    padding: 16, // Reduced from 24 to 16
+    paddingTop: 40, // Reduced from 48 to 40
   },
   header: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 16, // Reduced from 24 to 16
+    width: '100%', // Ensure full width
+    paddingHorizontal: 8, // Reduced from 12 to 8 to match form spacing
   },
   iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32, // Reduced from 40 to 32
+    height: 32, // Reduced from 40 to 32
+    borderRadius: 16, // Adjusted for new size
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8, // Reduced from 12 to 8
   },
   title: {
-    fontSize: 18,
+    fontSize: 16, // Reduced from 18 to 16
     fontWeight: 'bold',
-    marginBottom: 4,
+    marginBottom: 2, // Reduced from 4 to 2
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: 12, // Increased from 11 to 13 for better readability
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: 8, // Reduced from 12 to 8
   },
   contextContainer: {
-    padding: 12,
+    padding: 14, // Reduced from 16 to 12 to match text inputs
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    marginTop: 12,
+    marginTop: 8, // Reduced from 12 to 8
+    width: '100%', // Ensure full width
+    // Removed minWidth to let it size naturally like text inputs
   },
   contextLabel: {
     fontSize: 12,
@@ -480,15 +497,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   form: {
-    marginBottom: 16,
+    marginBottom: 12, // Reduced from 16 to 12
   },
   formField: {
-    marginBottom: 20,
+    marginBottom: 14, // Reduced from 20 to 14
   },
   label: {
-    fontSize: 14,
+    fontSize: 13, // Reduced from 14 to 13
     fontWeight: '500',
-    marginBottom: 8,
+    marginBottom: 6, // Reduced from 8 to 6
   },
   required: {
     color: '#dc2626',
@@ -497,14 +514,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
+    padding: 10, // Reduced from 12 to 10
     borderWidth: 1,
     borderRadius: BorderRadius.md,
+    borderColor: '#e5e7eb', // Light gray border
     ...Shadows.sm,
   },
   dropdownText: {
-    fontSize: 14,
+    fontSize: 12, // Reduced from 14 to 12
     flex: 1,
+    fontWeight: '400', // Added light font weight
   },
   dropdownList: {
     position: 'absolute',
@@ -523,7 +542,7 @@ const styles = StyleSheet.create({
     maxHeight: 256,
   },
   dropdownItem: {
-    padding: 12,
+    padding: 8, // Reduced from 12 to 8
     borderBottomWidth: 1,
   },
   dropdownItemLabel: {
@@ -540,25 +559,29 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   textInput: {
-    padding: 12,
+    padding: 10, // Reduced from 12 to 10
     borderWidth: 1,
     borderRadius: BorderRadius.md,
-    fontSize: 14,
+    borderColor: '#e5e7eb', // Light gray border
+    fontSize: 12, // Reduced from 13 to 12
+    fontWeight: '400', // Added light font weight
     ...Shadows.sm,
   },
   textArea: {
-    padding: 12,
+    padding: 10, // Reduced from 12 to 10
     borderWidth: 1,
     borderRadius: BorderRadius.md,
-    fontSize: 14,
-    minHeight: 120,
+    borderColor: '#e5e7eb', // Light gray border
+    fontSize: 12, // Reduced from 13 to 12
+    fontWeight: '400', // Added light font weight
+    minHeight: 100, // Reduced from 120 to 100
     ...Shadows.sm,
   },
   inputFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 4, // Reduced from 8 to 4
   },
   errorContainer: {
     flexDirection: 'row',
@@ -571,13 +594,13 @@ const styles = StyleSheet.create({
   characterCount: {
     fontSize: 12,
   },
-  actionButtons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    paddingTop: 16,
-    borderTopWidth: 1,
-    gap: 12,
-  },
+                       actionButtons: {
+         flexDirection: 'row',
+         justifyContent: 'flex-end',
+         paddingTop: 0, // Reduced from 12 to 4 to move buttons up
+         marginTop: -8, // Negative margin to move buttons up further
+         gap: 8, // Restored gap for proper spacing
+       },
   cancelButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -603,10 +626,10 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   footerNote: {
-    padding: 12,
+    padding: 8, // Reduced from 12 to 8
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    marginTop: 16,
+    marginTop: 8, // Reduced from 16 to 8
   },
   footerNoteText: {
     fontSize: 12,
