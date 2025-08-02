@@ -69,22 +69,28 @@ export function QuestionContentRenderer({
                   key={index}
                   onPress={() => setSelectedAnswer(option)}
                   disabled={isDisabled}
-                  style={[
-                    styles.optionButton,
-                    {
-                      borderColor: isSelected ? color.border : currentColors.border,
-                      backgroundColor: isSelected ? color.selected : currentColors.card,
-                      opacity: isDisabled ? 0.6 : 1,
-                    }
-                  ]}
+                                                                          style={[
+                      styles.optionButton,
+                                            {
+                         backgroundColor: isSelected
+                           ? color.selected
+                           : hasAnswered
+                             ? '#f8f9fa' // Light gray background for unselected options after submission
+                             : '#ffffff',
+                         opacity: hasAnswered ? 0.8 : 1, // Slightly less opacity reduction for better readability
+                         borderWidth: 1,
+                         borderColor: hasAnswered && !isSelected ? '#e9ecef' : '#e5e7eb', // Lighter border for unselected after submission
+                       }
+                    ]}
                   activeOpacity={0.8}
                 >
                   <View style={styles.optionContent}>
                     <View style={[
                       styles.radioButton,
                       {
-                        borderColor: isSelected ? color.border : currentColors.muted,
-                        backgroundColor: isSelected ? color.border : 'transparent',
+                        backgroundColor: isSelected ? color.border : 'white',
+                        borderColor: isSelected ? color.border : '#d1d5db',
+                        borderWidth: isSelected ? 0 : 1,
                       }
                     ]}>
                       {isSelected && (
@@ -94,7 +100,9 @@ export function QuestionContentRenderer({
                     <Text style={[
                       styles.optionText,
                       {
-                        color: isSelected ? color.text : currentColors.foreground,
+                        color: hasAnswered 
+                          ? (isSelected ? color.text : '#6b7280') 
+                          : (isSelected ? color.text : currentColors.foreground),
                         fontWeight: isSelected ? '600' : '500',
                       }
                     ]}>
@@ -140,20 +148,27 @@ export function QuestionContentRenderer({
                   key={option}
                   onPress={() => setSelectedAnswer(option.toLowerCase())}
                   disabled={isDisabled}
-                  style={[
-                    styles.trueFalseButton,
-                    {
-                      borderColor: isSelected ? color.border : currentColors.border,
-                      backgroundColor: isSelected ? color.bg : currentColors.card,
-                      opacity: isDisabled ? 0.6 : 1,
-                    }
-                  ]}
+                                                                          style={[
+                      styles.trueFalseButton,
+                                            {
+                         backgroundColor: isSelected
+                           ? color.bg
+                           : hasAnswered
+                             ? '#f8f9fa' // Light gray background for unselected options after submission
+                             : '#ffffff',
+                         opacity: hasAnswered ? 0.8 : 1, // Slightly less opacity reduction for better readability
+                         borderWidth: 1,
+                         borderColor: hasAnswered && !isSelected ? '#e9ecef' : '#e5e7eb', // Lighter border for unselected after submission
+                       }
+                    ]}
                   activeOpacity={0.8}
                 >
                   <Text style={[
                     styles.trueFalseText,
                     {
-                      color: isSelected ? color.text : currentColors.foreground,
+                      color: hasAnswered 
+                        ? (isSelected ? color.text : '#6b7280') 
+                        : (isSelected ? color.text : currentColors.foreground),
                       fontWeight: isSelected ? '600' : '500',
                     }
                   ]}>
@@ -188,15 +203,16 @@ export function QuestionContentRenderer({
             editable={!hasAnswered && currentAttempt <= maxAttempts}
             placeholder="Type your answer here..."
             placeholderTextColor={currentColors.muted}
-            style={[
-              styles.textInput,
-              {
-                borderColor: currentColors.border,
-                backgroundColor: currentColors.card,
-                color: currentColors.foreground,
-                opacity: (hasAnswered || currentAttempt > maxAttempts) ? 0.6 : 1,
-              }
-            ]}
+                                                   style={[
+                styles.textInput,
+                                {
+                   backgroundColor: hasAnswered ? '#f8f9fa' : '#ffffff', // Light gray background after submission
+                   color: hasAnswered ? '#6b7280' : currentColors.foreground,
+                   opacity: hasAnswered ? 0.8 : 1, // Slightly less opacity reduction for better readability
+                   borderWidth: 1,
+                   borderColor: hasAnswered ? '#e9ecef' : '#e5e7eb', // Lighter border after submission
+                 }
+              ]}
             multiline={false}
             autoCapitalize="none"
             autoCorrect={false}
@@ -228,7 +244,7 @@ export function QuestionContentRenderer({
                 </Text>
                 <TouchableOpacity
                   onPress={() => setShowFlashcardBack(true)}
-                  style={[styles.showAnswerButton, { borderColor: '#8b5cf6' }]}
+                  style={[styles.showAnswerButton, { backgroundColor: '#f3e8ff' }]}
                   activeOpacity={0.8}
                 >
                   <Text style={[styles.showAnswerButtonText, { color: '#8b5cf6' }]}>
@@ -683,6 +699,8 @@ const { width: screenWidth } = Dimensions.get('window');
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   centerContent: {
     justifyContent: 'center',
@@ -692,21 +710,21 @@ const styles = StyleSheet.create({
 
   // Multiple Choice & True/False
   optionsContainer: {
-    gap: 12,
+    gap: 14, // Increased gap between options for better spacing
   },
   trueFalseContainer: {
-    gap: 12,
+    gap: 14, // Increased gap between options for better spacing
   },
   optionButton: {
-    borderWidth: 2,
-    borderRadius: BorderRadius.lg,
-    padding: 16,
+    borderRadius: 12,
+    padding: 12, // Increased padding for better touch target and spacing
+    backgroundColor: '#ffffff',
     ...Shadows.sm,
   },
   trueFalseButton: {
-    borderWidth: 2,
-    borderRadius: BorderRadius.lg,
-    padding: 16,
+    borderRadius: 12,
+    padding: 12, // Increased padding for better touch target and spacing
+    backgroundColor: '#ffffff',
     ...Shadows.sm,
     alignItems: 'center',
   },
@@ -718,10 +736,12 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
   },
   radioButtonInner: {
     width: 10,
@@ -730,52 +750,49 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
   },
   optionText: {
-    fontSize: 16,
+    fontSize: 14,
     flex: 1,
   },
   trueFalseText: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '500',
   },
 
   // Fill in Blank
   textInput: {
-    borderWidth: 2,
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    fontSize: 16,
+    borderRadius: 12,
+    padding: 16, // Increased padding to match option buttons
+    fontSize: 14,
     ...Shadows.sm,
-    minHeight: 56,
+    minHeight: 52, // Slightly increased height for better proportion
   },
 
   // Submit Button
   submitContainer: {
     alignItems: 'center',
-    marginTop: 20,
-    paddingTop: 20,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.1)',
+    marginTop: 16,
+    paddingTop: 0,
+    borderTopWidth: 0,
+    borderTopColor: 'transparent',
   },
   submitButton: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: BorderRadius.lg,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
     ...Shadows.sm,
   },
   submitButtonText: {
     color: 'white',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
   },
 
   // Flashcard
   flashcardContainer: {
-    borderRadius: BorderRadius.lg,
+    borderRadius: 16,
     ...Shadows.lg,
-    borderWidth: 2,
-    borderColor: 'rgba(0,0,0,0.1)',
-    padding: 32,
-    minHeight: 200,
+    padding: 24,
+    minHeight: 160,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -783,33 +800,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   flashcardText: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
     textAlign: 'center',
-    marginBottom: 24,
-    lineHeight: 26,
+    marginBottom: 20,
+    lineHeight: 22,
   },
   showAnswerButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.md,
-    borderWidth: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 8,
   },
   showAnswerButtonText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
   },
   flashcardActions: {
     flexDirection: 'row',
-    gap: 16,
-    marginTop: 24,
+    gap: 12,
+    marginTop: 20,
   },
   flashcardActionButton: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: BorderRadius.lg,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
     ...Shadows.lg,
   },
   didntRememberButton: {
@@ -820,7 +836,7 @@ const styles = StyleSheet.create({
   },
   flashcardActionButtonText: {
     color: 'white',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
 
@@ -830,31 +846,30 @@ const styles = StyleSheet.create({
   },
   matchingInstructions: {
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   instructionText: {
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
   },
   matchingGrid: {
     flexDirection: 'row',
-    gap: 16,
-    marginBottom: 16,
+    gap: 12,
+    marginBottom: 12,
   },
   matchingColumn: {
     flex: 1,
-    gap: 8,
+    gap: 6,
   },
   columnTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   matchingItem: {
-    borderWidth: 2,
-    borderRadius: BorderRadius.md,
-    padding: 12,
+    borderRadius: 8,
+    padding: 10,
     ...Shadows.sm,
     position: 'relative',
   },
@@ -865,9 +880,9 @@ const styles = StyleSheet.create({
     // Additional styles for descriptions if needed
   },
   matchingItemText: {
-    fontSize: 14,
+    fontSize: 12,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 16,
   },
   removeMatchButton: {
     position: 'absolute',
@@ -877,42 +892,42 @@ const styles = StyleSheet.create({
   },
   matchingStatus: {
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 12,
   },
   statusText: {
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
-    marginBottom: 4,
+    marginBottom: 3,
   },
   progressText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     textAlign: 'center',
   },
 
   // Results
   resultsContainer: {
-    borderRadius: BorderRadius.md,
-    padding: 16,
-    marginTop: 16,
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 12,
   },
   resultsTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: 6,
     textAlign: 'center',
   },
   resultItem: {
-    marginBottom: 4,
+    marginBottom: 3,
   },
   resultText: {
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
   },
 
   // Unsupported
   unsupportedText: {
-    fontSize: 16,
+    fontSize: 14,
     textAlign: 'center',
   },
 });

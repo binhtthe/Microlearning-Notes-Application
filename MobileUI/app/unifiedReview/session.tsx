@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Alert,
   BackHandler,
   Dimensions,
+  Animated,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -269,6 +270,28 @@ function UnifiedSessionContent() {
 
   // Level popup states
   const [level3PopupClosed, setLevel3PopupClosed] = useState(false);
+
+  // Rotation animation for loading icon
+  const rotationValue = useRef(new Animated.Value(0)).current;
+
+  // Start rotation animation when generating question
+  useEffect(() => {
+    if (isGeneratingLevel1Question) {
+      const startRotation = () => {
+        rotationValue.setValue(0);
+        Animated.loop(
+          Animated.timing(rotationValue, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          })
+        ).start();
+      };
+      startRotation();
+    } else {
+      rotationValue.stopAnimation();
+    }
+  }, [isGeneratingLevel1Question, rotationValue]);
 
   // Level 2 preview state management
   const [level2PreviewState, setLevel2PreviewState] = useState({
@@ -725,7 +748,7 @@ function UnifiedSessionContent() {
               style={styles.headerActionIcon}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="play-skip-forward" size={18} color="#3b82f6" />
+              <Ionicons name="play-skip-forward" size={16} color="#3b82f6" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -733,7 +756,7 @@ function UnifiedSessionContent() {
               style={styles.headerActionIcon}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="pause" size={18} color="#f59e0b" />
+              <Ionicons name="pause" size={16} color="#f59e0b" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -741,7 +764,7 @@ function UnifiedSessionContent() {
               style={styles.headerActionIcon}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="flag" size={18} color="#ef4444" />
+              <Ionicons name="flag" size={16} color="#ef4444" />
             </TouchableOpacity>
           </View>
         )}
@@ -774,10 +797,36 @@ function UnifiedSessionContent() {
         {/* Question Type Selection Row - Always Visible */}
         {currentAtom && currentAtom.currentLevel === 1 && (
           <View style={styles.questionTypeContainer}>
-            <View style={styles.questionTypeHeader}>
-              <ThemedText style={styles.questionTypeTitle}>Question Types</ThemedText>
-              <ThemedText style={styles.questionTypeSubtitle}>Choose your preferred learning format</ThemedText>
-            </View>
+                          <View style={styles.questionTypeHeader}>
+                <ThemedText style={styles.questionTypeTitle}>Question Types</ThemedText>
+                <View style={styles.questionTypeSubtitleContainer}>
+                  {getCurrentAttemptNumber() > 1 && (
+                    <View style={[
+                      styles.attemptBadge,
+                      getCurrentAttemptNumber() > 3 ? styles.attemptBadgeError : styles.attemptBadgeWarning
+                    ]}>
+                      <ThemedText style={styles.attemptBadgeText}>
+                        {Math.min(getCurrentAttemptNumber(), 3)}/3
+                      </ThemedText>
+                    </View>
+                  )}
+                  <ThemedText style={[
+                    styles.questionTypeSubtitle,
+                    getCurrentAttemptNumber() > 3 ? styles.questionTypeSubtitleError :
+                    getCurrentAttemptNumber() > 1 ? styles.questionTypeSubtitleWarning :
+                    styles.questionTypeSubtitleDefault
+                  ]}>
+                    {getCurrentAttemptNumber() > 3
+                      ? 'Maximum attempts reached. Please choose an option below.'
+                      : getCurrentAttemptNumber() > 1
+                        ? 'Choose a question type to try again'
+                        : 'Choose your preferred learning format'
+                    }
+                  </ThemedText>
+                </View>
+              </View>
+
+
             <View style={styles.questionTypeRow}>
               {(['multiple_choice', 'true_false', 'flashcard', 'fill_in_blank', 'matching'] as QuestionType[]).map((type) => {
                 const isSelected = selectedQuestionType === type;
@@ -850,38 +899,32 @@ function UnifiedSessionContent() {
 
               {/* Question Content Area */}
               {isGeneratingLevel1Question ? (
-                <View style={styles.generationSection}>
-                  <ActivityIndicator size="large" color={currentColors.primary} />
-                  <ThemedText style={styles.generationText}>
-                    Generating {selectedQuestionType?.replace('_', ' ')} question...
+                <View style={styles.generationContainer}>
+                  <View style={styles.generationIconContainer}>
+                    <Animated.View style={{
+                      transform: [{
+                        rotate: rotationValue.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['0deg', '360deg']
+                        })
+                      }]
+                    }}>
+                      <MaterialCommunityIcons
+                        name="refresh"
+                        size={32}
+                        color="#7c3aed"
+                      />
+                    </Animated.View>
+                  </View>
+                  <ThemedText style={styles.generationTitle}>
+                    Generating recognition question...
+                  </ThemedText>
+                  <ThemedText style={styles.generationSubtitle}>
+                    Preparing your knowledge check
                   </ThemedText>
                 </View>
               ) : currentQuestion ? (
-                <View style={styles.questionSection}>
-                  {/* Question Type Badge */}
-                  <View style={[styles.questionTypeButtonContent, { marginBottom: 16, alignSelf: 'flex-start' }]}>
-                    <View style={styles.questionTypeButtonIcon}>
-                      <MaterialCommunityIcons
-                        name={
-                          currentQuestion.questionType === 'multiple_choice' ? 'view-grid' :
-                          currentQuestion.questionType === 'true_false' ? 'close-circle' :
-                          currentQuestion.questionType === 'flashcard' ? 'swap-horizontal' :
-                          currentQuestion.questionType === 'fill_in_blank' ? 'text-box' :
-                          currentQuestion.questionType === 'matching' ? 'connection' : 'help-circle'
-                        }
-                        size={16}
-                        color={currentColors.primary}
-                      />
-                    </View>
-                    <ThemedText style={[styles.questionTypeButtonText, { color: currentColors.primary, fontSize: 12 }]}>
-                      {currentQuestion.questionType === 'multiple_choice' && 'Multiple Choice'}
-                      {currentQuestion.questionType === 'true_false' && 'True/False'}
-                      {currentQuestion.questionType === 'flashcard' && 'Flashcard'}
-                      {currentQuestion.questionType === 'fill_in_blank' && 'Fill in Blank'}
-                      {currentQuestion.questionType === 'matching' && 'Matching'}
-                    </ThemedText>
-                  </View>
-
+                <View style={styles.questionDisplayContainer}>
                   {/* Question Text */}
                   <ThemedText style={styles.questionText}>
                     {currentQuestion.question || currentQuestion.text || 'Question content'}
@@ -900,24 +943,70 @@ function UnifiedSessionContent() {
                     onFlashcardAnswer={handleFlashcardAnswer}
                     onSubmitAnswer={submitAnswer}
                   />
+                </View>
+              ) : null}
 
-                  {/* Change Question Type Button - Show after wrong answer */}
-                  {hasAnswered && feedback && !feedback.isCorrect && getCurrentAttemptNumber() < 3 && (
-                    <View style={styles.changeQuestionTypeContainer}>
+              {/* Feedback Display Section - Outside Question Container */}
+              {hasAnswered && feedback && (
+                <View style={[
+                  styles.feedbackContainer,
+                  feedback.isCorrect ? styles.feedbackCorrect : styles.feedbackIncorrect
+                ]}>
+                  <View style={styles.feedbackHeader}>
+                    <View style={[
+                      styles.feedbackIcon,
+                      feedback.isCorrect ? styles.feedbackIconCorrect : styles.feedbackIconIncorrect
+                    ]}>
+                      <MaterialCommunityIcons
+                        name={feedback.isCorrect ? "check-circle" : "close-circle"}
+                        size={16}
+                        color="white"
+                      />
+                    </View>
+                    <View style={styles.feedbackContent}>
+                      <ThemedText style={[
+                        styles.feedbackTitle,
+                        feedback.isCorrect ? styles.feedbackTitleCorrect : styles.feedbackTitleIncorrect
+                      ]}>
+                        {feedback.isCorrect ? 'Correct Answer' : 'Incorrect Answer'}
+                      </ThemedText>
+                    </View>
+                  </View>
+
+                  {/* Show correct answer for incorrect responses */}
+                  {!feedback.isCorrect && currentQuestion?.correctAnswer && (
+                    <View style={styles.correctAnswerContainer}>
+                      <View style={styles.correctAnswerRow}>
+                        <ThemedText style={styles.correctAnswerLabel}>
+                          💡 Correct Answer:
+                        </ThemedText>
+                        <ThemedText style={styles.correctAnswerText}>
+                          {currentQuestion.correctAnswer}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
+
+                  {/* Continue Button for Correct Answers */}
+                  {hasAnswered && feedback && feedback.isCorrect && (
+                    <View style={styles.continueButtonContainer}>
                       <TouchableOpacity
-                        onPress={handleChangeQuestionType}
-                        style={styles.changeQuestionTypeButton}
+                        onPress={continueAfterSuccess}
+                        style={styles.continueButton}
                         activeOpacity={0.8}
                       >
-                        <MaterialCommunityIcons name="refresh" size={16} color={currentColors.primary} />
-                        <ThemedText style={styles.changeQuestionTypeText}>
-                          Try Different Question Type
+                        <MaterialCommunityIcons name="arrow-right" size={20} color="white" />
+                        <ThemedText style={styles.continueButtonText}>
+                          Continue to Level {(currentAtom?.currentLevel || 1) + 1}
                         </ThemedText>
                       </TouchableOpacity>
                     </View>
                   )}
-                </View>
-              ) : null}
+
+                  {/* Change Question Type Button - Show after wrong answer */}
+                  {/* Temporarily hidden - button removed */}
             </>
           )}
 
@@ -1122,13 +1211,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    padding: 16,
-    paddingBottom: 32,
+    padding: 8,
+    paddingBottom: 40, // Increased bottom padding for better spacing
+    flexGrow: 1, // Allow content to expand and use full height
   },
 
   // Unified container
   unifiedContainer: {
-    gap: 20,
+    gap: 16,
   },
 
   // Section styles
@@ -1136,26 +1226,39 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     padding: 20,
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  generationSection: {
+  generationContainer: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     padding: 32,
     alignItems: 'center',
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   questionSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     padding: 20,
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
+
   levelSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     padding: 20,
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   answerSection: {
     backgroundColor: currentColors.card,
@@ -1170,7 +1273,10 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     padding: 32,
     alignItems: 'center',
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   instructionText: {
     fontSize: 16,
@@ -1199,6 +1305,31 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     opacity: 0.7,
   },
+  generationIconContainer: {
+    width: 64,
+    height: 64,
+    backgroundColor: '#f3e8ff', // purple-50 - lighter purple background
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  spinningIcon: {
+    // Animation will be handled by React Native Reanimated if needed
+  },
+  generationTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: currentColors.foreground,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  generationSubtitle: {
+    fontSize: 14,
+    color: currentColors.muted,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
 
   // Instruction bar (subtle notification)
   instructionBar: {
@@ -1219,44 +1350,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 0,
-    paddingVertical: 12,
+    paddingVertical: 10,
     backgroundColor: 'white',
-    gap: 8,
+    gap: 6,
   },
   questionTypeButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 1,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: currentColors.border,
+    borderColor: '#e5e7eb',
     backgroundColor: currentColors.card,
     position: 'relative',
   },
   multipleChoiceButton: {
-    borderColor: `${currentColors.primary}30`,
+    borderColor: '#d1d5db',
+    borderWidth: 0.5,
     backgroundColor: `${currentColors.primary}08`,
   },
   trueFalseButton: {
-    borderColor: '#10b98130',
+    borderColor: '#d1d5db',
+    borderWidth: 0.5,
     backgroundColor: '#10b98108',
   },
   flashcardButton: {
-    borderColor: '#3b82f630',
+    borderColor: '#d1d5db',
+    borderWidth: 0.5,
     backgroundColor: '#3b82f608',
   },
   fillBlankButton: {
-    borderColor: `${currentColors.warning}30`,
+    borderColor: '#d1d5db',
+    borderWidth: 0.5,
     backgroundColor: `${currentColors.warning}08`,
   },
   matchingButton: {
-    borderColor: `${currentColors.error}30`,
+    borderColor: '#d1d5db',
+    borderWidth: 0.5,
     backgroundColor: `${currentColors.error}08`,
   },
   questionTypeButtonSelected: {
     borderColor: currentColors.primary,
+    borderWidth: 0.5,
     backgroundColor: `${currentColors.primary}08`,
   },
   questionTypeButtonDisabled: {
@@ -1272,7 +1409,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   questionTypeButtonText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: currentColors.text,
     textAlign: 'center',
@@ -1292,18 +1429,19 @@ const styles = StyleSheet.create({
   // Question type selection (legacy - keep for compatibility)
   questionTypeContainer: {
     alignItems: 'center',
-    marginTop: -8,
+    marginTop: 8, // Changed from negative to positive for better spacing
+    marginBottom: 20, // Increased bottom margin for better separation
   },
   questionTypeHeader: {
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 16, // Increased bottom margin for better spacing
     paddingHorizontal: 16,
   },
   questionTypeTitle: {
     fontSize: 14,
     fontWeight: 'bold',
     color: currentColors.text,
-    marginBottom: 4,
+    marginBottom: 2,
     textAlign: 'center',
   },
   questionTypeSubtitle: {
@@ -1311,6 +1449,94 @@ const styles = StyleSheet.create({
     color: currentColors.muted,
     textAlign: 'center',
     lineHeight: 16,
+  },
+  questionTypeSubtitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  attemptBadge: {
+    width: 28,
+    height: 20,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  attemptBadgeWarning: {
+    backgroundColor: '#f97316', // orange-500 (đậm hơn)
+  },
+  attemptBadgeError: {
+    backgroundColor: '#ef4444', // red-500
+  },
+  attemptBadgeText: {
+    color: 'white',
+    fontSize: 9,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  questionTypeSubtitleDefault: {
+    color: currentColors.muted,
+  },
+  questionTypeSubtitleWarning: {
+    color: '#ea580c', // orange-600
+  },
+  questionTypeSubtitleError: {
+    color: '#dc2626', // red-600
+  },
+
+
+
+  // Attempt progress indicator styles (for feedback section)
+  attemptProgressContainer: {
+    marginTop: 20, // Increased top margin for better separation
+    marginBottom: 8, // Added bottom margin
+    padding: 16, // Increased padding for better content spacing
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  attemptProgressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12, // Increased gap for better spacing
+    marginBottom: 16, // Increased bottom margin for better separation
+  },
+  attemptProgressText: {
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
+  },
+  attemptProgressTextWarning: {
+    color: '#ea580c', // orange-600
+  },
+  attemptProgressTextError: {
+    color: '#dc2626', // red-600
+  },
+  attemptDotsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  attemptDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+  },
+  attemptDotUsed: {
+    backgroundColor: '#ea580c', // orange-500
+    borderColor: '#ea580c',
+  },
+  attemptDotError: {
+    backgroundColor: '#dc2626', // red-500
+    borderColor: '#dc2626',
+  },
+  attemptDotRemaining: {
+    backgroundColor: 'transparent',
+    borderColor: '#d1d5db', // gray-300
   },
   questionTypeGrid: {
     width: '100%',
@@ -1362,12 +1588,29 @@ const styles = StyleSheet.create({
 
   // Question container
   questionContainer: {
-    gap: 20,
+    gap: 16,
+    paddingHorizontal: 16,
+  },
+  questionDisplayContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: BorderRadius.lg,
+    padding: 20, // Increased padding for better content spacing
+    marginHorizontal: 8, // Slightly increased horizontal margin
+    marginBottom: 8, // Reduced bottom margin to decrease spacing with feedback
+    // Simple border without shadow effects
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   questionText: {
     fontSize: 16,
-    lineHeight: 24,
-    marginBottom: 16,
+    lineHeight: 24, // Increased line height for better readability
+    fontWeight: '600',
+    color: '#1f2937', // Dark gray for excellent readability
+    marginBottom: 28, // Increased bottom margin for better spacing
+    textAlign: 'center',
+    letterSpacing: -0.1,
   },
   placeholderText: {
     fontSize: 14,
@@ -1507,7 +1750,8 @@ const styles = StyleSheet.create({
 
   // Change question type styles
   changeQuestionTypeContainer: {
-    marginTop: 16,
+    marginTop: 24, // Increased top margin for better separation
+    marginBottom: 16, // Added bottom margin for better spacing
     alignItems: 'center',
   },
   changeQuestionTypeButton: {
@@ -1516,14 +1760,148 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: currentColors.primary,
-    backgroundColor: 'transparent',
+    backgroundColor: '#ffffff',
     gap: 8,
   },
   changeQuestionTypeText: {
     fontSize: 14,
     fontWeight: '500',
     color: currentColors.primary,
+  },
+
+  // Feedback styles
+  feedbackContainer: {
+    marginTop: 4, // Reduced top margin to decrease spacing with question
+    marginHorizontal: 8, // Added horizontal margin to match question container
+    marginBottom: 20, // Added bottom margin for better spacing
+    borderRadius: BorderRadius.lg,
+    padding: 12, // Reduced padding for more compact display
+    borderWidth: 2,
+  },
+  feedbackCorrect: {
+    backgroundColor: '#f0fdf4', // green-50
+    borderColor: '#bbf7d0', // green-200
+  },
+  feedbackIncorrect: {
+    backgroundColor: '#fef2f2', // red-50
+    borderColor: '#fecaca', // red-200
+  },
+  feedbackHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12, // Reduced gap for more compact spacing
+    marginBottom: 6, // Reduced bottom margin for tighter spacing
+  },
+  feedbackIcon: {
+    width: 20, // Reduced icon size for more compact display
+    height: 20,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  feedbackIconCorrect: {
+    backgroundColor: '#22c55e', // green-500
+  },
+  feedbackIconIncorrect: {
+    backgroundColor: '#ef4444', // red-500
+  },
+  feedbackContent: {
+    flex: 1,
+  },
+  feedbackTitle: {
+    fontSize: 14, // Reduced font size for more compact display
+    fontWeight: '600',
+    marginBottom: 4, // Reduced margin for tighter spacing
+  },
+  feedbackTitleCorrect: {
+    color: '#15803d', // green-700
+  },
+  feedbackTitleIncorrect: {
+    color: '#dc2626', // red-700
+  },
+  feedbackMessage: {
+    fontSize: 15, // Slightly increased font size for better readability
+    lineHeight: 22, // Increased line height for better readability
+    marginBottom: 4, // Added margin for better spacing
+  },
+  feedbackMessageCorrect: {
+    color: '#16a34a', // green-600
+  },
+  feedbackMessageIncorrect: {
+    color: '#dc2626', // red-600
+  },
+  correctAnswerContainer: {
+    marginTop: -2, // Reduced top margin for tighter spacing
+    marginBottom: 1, // Reduced bottom margin
+    padding: 2, // Reduced padding for more compact display
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  correctAnswerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 4,
+  },
+  correctAnswerLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#dc2626', // red-700
+  },
+  correctAnswerText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#dc2626', // red-700
+    flex: 1,
+  },
+  learningTipContainer: {
+    marginTop: 20, // Increased top margin for better separation
+    marginBottom: 8, // Added bottom margin
+    padding: 16, // Increased padding for better content spacing
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  learningTipLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#15803d', // green-700
+    marginBottom: 4,
+  },
+  learningTipText: {
+    fontSize: 12,
+    color: '#15803d', // green-700
+    lineHeight: 16,
+  },
+  continueButtonContainer: {
+    marginTop: 28, // Increased top margin for better separation
+    marginBottom: 16, // Added bottom margin for better spacing
+    alignItems: 'center',
+  },
+  continueButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 28, // Increased horizontal padding for better touch target
+    paddingVertical: 16, // Increased vertical padding for better touch target
+    backgroundColor: '#7c3aed', // purple-600
+    borderRadius: BorderRadius.lg,
+    gap: 10, // Increased gap for better spacing
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  continueButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: 'white',
   },
 });
