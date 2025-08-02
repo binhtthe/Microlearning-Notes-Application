@@ -8,6 +8,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
 
 interface PauseSessionNotificationProps {
@@ -31,10 +32,11 @@ export default function PauseSessionNotification({
 }: PauseSessionNotificationProps) {
   const [show, setShow] = useState(isVisible);
   const [timeLeft, setTimeLeft] = useState(Math.floor(autoHideDuration / 1000));
+  const [hasAnimatedIn, setHasAnimatedIn] = useState(false);
   const timerRef = useRef<number | null>(null);
 
-  // Animation values
-  const slideAnim = useRef(new Animated.Value(300)).current; // Start off-screen to the right
+  // Animation values for centered popup
+  const scaleAnim = useRef(new Animated.Value(0.8)).current; // Start slightly smaller
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   // Memoize handlers to prevent recreation on every render
@@ -42,8 +44,8 @@ export default function PauseSessionNotification({
     setShow(false);
     // Animate out
     Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: 300,
+      Animated.timing(scaleAnim, {
+        toValue: 0.8,
         duration: 300,
         useNativeDriver: true,
       }),
@@ -55,7 +57,7 @@ export default function PauseSessionNotification({
     ]).start(() => {
       onClose();
     });
-  }, [onClose, slideAnim, opacityAnim]);
+  }, [onClose, scaleAnim, opacityAnim]);
 
   const handleManualClose = useCallback(() => {
     if (timerRef.current) {
@@ -65,8 +67,8 @@ export default function PauseSessionNotification({
     setShow(false);
     // Animate out
     Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: 300,
+      Animated.timing(scaleAnim, {
+        toValue: 0.8,
         duration: 300,
         useNativeDriver: true,
       }),
@@ -78,7 +80,7 @@ export default function PauseSessionNotification({
     ]).start(() => {
       onClose();
     });
-  }, [onClose, slideAnim, opacityAnim]);
+  }, [onClose, scaleAnim, opacityAnim]);
 
   const handleResumeSession = useCallback(() => {
     if (timerRef.current) {
@@ -87,9 +89,11 @@ export default function PauseSessionNotification({
     }
     setShow(false);
     onResume();
-    // Note: Navigation will be handled by the parent component
-    // since React Native navigation is different from Next.js router
-  }, [onResume]);
+
+    // Navigate to the session to resume
+    console.log('🎯 Navigating to resume session:', sessionId);
+    router.push(`/unifiedReview/session?sessionId=${sessionId}`);
+  }, [onResume, sessionId]);
 
   // Handle visibility changes and timer
   useEffect(() => {
@@ -98,19 +102,22 @@ export default function PauseSessionNotification({
       setShow(true);
       setTimeLeft(Math.floor(autoHideDuration / 1000));
 
-      // Animate in
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      // Animate in only once when first shown
+      if (!hasAnimatedIn) {
+        setHasAnimatedIn(true);
+        Animated.parallel([
+          Animated.timing(scaleAnim, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+          }),
+          Animated.timing(opacityAnim, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }
 
       // Clear any existing timer
       if (timerRef.current) {
@@ -147,7 +154,7 @@ export default function PauseSessionNotification({
         timerRef.current = null;
       }
     };
-  }, [isVisible, autoHideDuration, handleAutoClose, slideAnim, opacityAnim]);
+  }, [isVisible, autoHideDuration, handleAutoClose, scaleAnim, opacityAnim]);
 
   const getLevelInfo = (level: number) => {
     switch (level) {
@@ -162,22 +169,29 @@ export default function PauseSessionNotification({
     }
   };
 
-  if (!isVisible) return null;
+  // Don't render if not visible, but keep the component mounted to prevent re-creation
+  if (!isVisible) {
+    return null;
+  }
 
-  const levelInfo = getLevelInfo(currentLevel);
-  const progressPercentage = (timeLeft / (autoHideDuration / 1000)) * 100;
+  const levelInfo = React.useMemo(() => getLevelInfo(currentLevel), [currentLevel]);
+  const progressPercentage = React.useMemo(() => 
+    (timeLeft / (autoHideDuration / 1000)) * 100, 
+    [timeLeft, autoHideDuration]
+  );
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          transform: [{ translateX: slideAnim }],
-          opacity: opacityAnim,
-        }
-      ]}
-    >
-      <View style={[styles.notification, { backgroundColor: currentColors.card }]}>
+    <View style={styles.overlay}>
+      <Animated.View
+        style={[
+          styles.container,
+          {
+            transform: [{ scale: scaleAnim }],
+            opacity: opacityAnim,
+          }
+        ]}
+      >
+        <View style={[styles.notification, { backgroundColor: currentColors.card }]}>
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.iconContainer}>
@@ -218,7 +232,7 @@ export default function PauseSessionNotification({
 
         {/* Message */}
         <Text style={[styles.message, { color: currentColors.muted }]}>
-          Your learning session was paused successfully. You can resume anytime to continue building your knowledge!
+          Session paused successfully. Resume anytime to continue learning!
         </Text>
 
         {/* Action Buttons */}
@@ -270,8 +284,9 @@ export default function PauseSessionNotification({
             ]}
           />
         </View>
-      </View>
-    </Animated.View>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -326,25 +341,32 @@ export function usePauseSessionNotification() {
 const { width: screenWidth } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
-  container: {
+  overlay: {
     position: 'absolute',
-    top: 50, // Account for status bar
-    right: 16,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
     zIndex: 50,
-    maxWidth: screenWidth - 32,
+    paddingHorizontal: 20,
+  },
+  container: {
+    width: '100%',
+    maxWidth: Math.min(screenWidth - 40, 360),
   },
   notification: {
-    borderWidth: 2,
-    borderColor: '#fbbf24',
     borderRadius: BorderRadius.lg,
     ...Shadows.lg,
-    padding: 20,
-    maxWidth: 320,
+    padding: 16,
+    width: '100%',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   iconContainer: {
     padding: 8,
@@ -373,8 +395,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#fbbf24',
     borderRadius: BorderRadius.md,
-    padding: 12,
-    marginBottom: 16,
+    padding: 10,
+    marginBottom: 12,
   },
   sessionInfoRow: {
     flexDirection: 'row',
@@ -401,12 +423,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 16,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 12,
   },
   actionButtons: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   resumeButton: {
     backgroundColor: '#2563eb',

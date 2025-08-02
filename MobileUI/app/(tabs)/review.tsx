@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,12 +11,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { currentColors, Shadows } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { unifiedReviewService, ReviewAtom, GetDueReviewsResponse } from '@/src/services/api/unifiedReviewService';
 import { atomService } from '@/src/services/api/atomService';
+import { usePauseSessionNotification } from '@/src/components/unifiedReview/PauseSessionNotification';
 
 // Score indicator component that fills a single icon in parts (same as notes page)
 const ScoreIndicator = ({
@@ -142,6 +143,13 @@ const ErrorState = ({ error, onRetry }: { error: string; onRetry: () => void }) 
 export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const searchParams = useLocalSearchParams();
+
+  // Pause session notification hook
+  const { showNotification, NotificationContainer } = usePauseSessionNotification();
+
+  // Ref to track if notification has been shown to prevent duplicate notifications
+  const notificationShownRef = useRef(false);
 
   // State management
   const [reviewAtoms, setReviewAtoms] = useState<ReviewAtom[]>([]);
@@ -152,6 +160,37 @@ export default function ReviewScreen() {
   const [hasExistingSession, setHasExistingSession] = useState(false);
   const [isExistingSessionPaused, setIsExistingSessionPaused] = useState(false);
   const [checkingSession, setCheckingSession] = useState(false);
+
+  // Check for pause session notification on page load
+  useEffect(() => {
+    // Prevent duplicate notifications
+    if (notificationShownRef.current) {
+      return;
+    }
+
+    const fromPause = searchParams.fromPause as string;
+    const sessionId = searchParams.sessionId as string;
+    const atomTitle = searchParams.atomTitle as string;
+    const currentLevel = searchParams.currentLevel as string;
+
+    if (fromPause === 'true' && sessionId && atomTitle && currentLevel) {
+      console.log('🎯 Detected pause session redirect, showing notification');
+
+      // Mark notification as shown
+      notificationShownRef.current = true;
+
+      // Show the pause session notification
+      showNotification(
+        sessionId,
+        decodeURIComponent(atomTitle),
+        parseInt(currentLevel, 10) || 1
+      );
+
+      // Clean up URL parameters by navigating to clean URL
+      // Note: In React Native, we don't need to clean URL params like in web
+      // The notification will handle the session resumption
+    }
+  }, [searchParams, showNotification]);
 
   // Function to check for existing sessions (similar to web frontend)
   const checkForExistingSession = useCallback(async () => {
@@ -378,6 +417,9 @@ export default function ReviewScreen() {
   // Render the screen
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Pause Session Notification */}
+      <NotificationContainer />
+
       {/* Custom Header */}
       <View style={styles.header}>
         <TouchableOpacity

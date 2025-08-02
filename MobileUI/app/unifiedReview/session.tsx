@@ -29,6 +29,7 @@ import SkipAtomConfirmation from '@/src/components/unifiedReview/SkipAtomConfirm
 import SkipLoadingOverlay from '@/src/components/unifiedReview/SkipLoadingOverlay';
 import ReportPopup from '@/src/components/unifiedReview/ReportPopup';
 import SegmentedProgressBar from '@/src/components/unifiedReview/SegmentedProgressBar';
+import CompletionChoice from '@/src/components/unifiedReview/CompletionChoice';
 
 // Import level-specific components
 import { Level3SessionOrchestrator } from '@/src/components/unifiedReview/level3/Level3SessionOrchestrator';
@@ -272,6 +273,7 @@ function UnifiedSessionContent() {
   } = useNotifications();
 
   // Level popup states
+  const [level1PopupClosed, setLevel1PopupClosed] = useState(false);
   const [level3PopupClosed, setLevel3PopupClosed] = useState(false);
 
   // Rotation animation for loading icon
@@ -611,6 +613,12 @@ function UnifiedSessionContent() {
 
   // Reset popup states when currentAction changes
   useEffect(() => {
+    if (currentAction !== 'show_level1_failure_feedback') {
+      setLevel1PopupClosed(false);
+    }
+  }, [currentAction]);
+
+  useEffect(() => {
     if (currentAction !== 'show_level3_feedback') {
       setLevel3PopupClosed(false);
     }
@@ -820,7 +828,7 @@ function UnifiedSessionContent() {
                     styles.questionTypeSubtitleDefault
                   ]}>
                     {getCurrentAttemptNumber() > 3
-                      ? 'Maximum attempts reached. Please choose an option below.'
+                      ? 'Maximum attempts reached.'
                       : getCurrentAttemptNumber() > 1
                         ? 'Choose a question type to try again'
                         : 'Choose your preferred learning format'
@@ -923,21 +931,23 @@ function UnifiedSessionContent() {
                 </View>
               ) : currentQuestion ? (
                 <View style={styles.questionDisplayContainer}>
-                  {/* Question Text */}
-                  <ThemedText style={styles.questionText}>
-                    {(() => {
-                      const questionText = currentQuestion.question || currentQuestion.text || 'Question content';
-                      // Always show English text for matching questions
-                      if (currentQuestion.questionType === 'matching') {
-                        return 'Match the following terms with their corresponding descriptions';
-                      }
-                      // Translate Vietnamese matching question text to English
-                      if (questionText === 'Nối các thuật ngữ sau với mô tả tương ứng') {
-                        return 'Match the following terms with their corresponding descriptions';
-                      }
-                      return questionText;
-                    })()}
-                  </ThemedText>
+                  {/* Question Text - Hide for flashcard since it's shown in the card */}
+                  {currentQuestion.questionType !== 'flashcard' && (
+                    <ThemedText style={styles.questionText}>
+                      {(() => {
+                        const questionText = currentQuestion.question || currentQuestion.text || 'Question content';
+                        // Always show English text for matching questions
+                        if (currentQuestion.questionType === 'matching') {
+                          return 'Match the following terms with their corresponding descriptions';
+                        }
+                        // Translate Vietnamese matching question text to English
+                        if (questionText === 'Nối các thuật ngữ sau với mô tả tương ứng') {
+                          return 'Match the following terms with their corresponding descriptions';
+                        }
+                        return questionText;
+                      })()}
+                    </ThemedText>
+                  )}
 
                   {/* Answer Interface using QuestionContentRenderer */}
                   <QuestionContentRenderer
@@ -1032,6 +1042,38 @@ function UnifiedSessionContent() {
                       </View>
                     </View>
                   )}
+                </View>
+              )}
+
+              {/* Level 1 Failure Fallback Buttons - Show when popup is closed */}
+              {hasAnswered && feedback && !feedback.isCorrect &&
+               currentAction === 'show_level1_failure_feedback' && level1PopupClosed && (
+                <View style={styles.fallbackButtonsContainer}>
+                  <View style={styles.fallbackButtonsRow}>
+                    <TouchableOpacity
+                      onPress={continueToNextAtom}
+                      disabled={isSubmitting}
+                      style={[styles.fallbackButton, styles.fallbackButtonContinue]}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="arrow-right" size={16} color="#2563eb" />
+                      <ThemedText style={[styles.fallbackButtonText, { color: '#2563eb' }]}>
+                        Continue Learning
+                      </ThemedText>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={pauseSession}
+                      disabled={isSubmitting}
+                      style={[styles.fallbackButton, styles.fallbackButtonPause]}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons name="pause" size={16} color="#d97706" />
+                      <ThemedText style={[styles.fallbackButtonText, { color: '#d97706' }]}>
+                        Take a Break
+                      </ThemedText>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}
 
@@ -1168,6 +1210,21 @@ function UnifiedSessionContent() {
         currentLevel={currentAtom.currentLevel}
         questionText={currentQuestion?.question || currentQuestion?.text}
         userAnswer={userAnswer}
+      />
+
+      {/* Level 1 Failure Completion Choice */}
+      <CompletionChoice
+        onContinue={continueToNextAtom}
+        onPause={pauseSession}
+        onClose={() => {
+          setLevel1PopupClosed(true);
+        }}
+        isSubmitting={isSubmitting}
+        atomTitle={currentAtom?.title || 'Unknown Atom'}
+        level={1}
+        isSuccess={false}
+        failureReason="You've used all 3 attempts for this atom without getting a correct answer."
+        isOpen={Boolean(currentAction === 'show_level1_failure_feedback' && !level1PopupClosed)}
       />
     </ThemedView>
   );
@@ -1834,7 +1891,7 @@ const styles = StyleSheet.create({
   feedbackContainer: {
     marginTop: 4, // Reduced top margin to decrease spacing with question
     marginHorizontal: 8, // Added horizontal margin to match question container
-    marginBottom: 8, // Reduced bottom margin to bring button closer
+    marginBottom: 2, // Reduced bottom margin to bring button closer
     borderRadius: BorderRadius.lg,
     padding: 12, // Reduced padding for more compact display
     borderWidth: 2,
@@ -1973,5 +2030,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
+  },
+
+  // Level 1 Failure Fallback Buttons
+  fallbackButtonsContainer: {
+    marginTop: 0,
+    padding: 12,
+    backgroundColor: 'white',
+    borderRadius: BorderRadius.md,
+  },
+  fallbackButtonsTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 10,
+    color: currentColors.foreground,
+  },
+  fallbackButtonsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  fallbackButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
+    gap: 6,
+  },
+  fallbackButtonContinue: {
+    backgroundColor: '#f0f9ff',
+    borderColor: '#bfdbfe',
+  },
+  fallbackButtonPause: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fcd34d',
+  },
+  fallbackButtonText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });
