@@ -38,9 +38,15 @@ export function useAtomExtraction({
   // Track user interaction to reset hasExtractedCurrentContent when user starts editing
   const [userHasStartedEditing, setUserHasStartedEditing] = useState(false);
   
-  // Function to call when user starts editing (focus on title or content)
+  // Function to call when user starts editing (focus on title or content, or actual content changes)
   const handleUserStartedEditing = () => {
+    // If we have loaded existing atoms and user hasn't started editing yet, mark content as needing re-extraction
     if (!userHasStartedEditing && hasLoadedExistingAtoms) {
+      setHasExtractedCurrentContent(false);
+      setUserHasStartedEditing(true);
+    }
+    // If user has already started editing, we can call this multiple times safely
+    else if (hasLoadedExistingAtoms && hasExtractedCurrentContent) {
       setHasExtractedCurrentContent(false);
       setUserHasStartedEditing(true);
     }
@@ -48,38 +54,59 @@ export function useAtomExtraction({
 
   // Load existing atoms when note ID is available
   useEffect(() => {
-    const loadExistingAtoms = async () => {
-      if (!savedNoteId) {
-        return;
-      }
+    // Immediate execution to avoid async issues
+    if (!savedNoteId) {
+      return;
+    }
 
+    const loadExistingAtoms = async () => {
       try {
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current) {
+          return;
+        }
         setIsLoadingExistingAtoms(true);
 
         const response = await notesService.getAtomsByNoteId(savedNoteId);
-        
+
         if (!isMountedRef.current) return;
 
-        if (response.data?.success && response.data.data) {
-          const uiAtoms = atomService.transformAtomsForUI(response.data.data);
-          setExtractedAtoms(uiAtoms);
-          setIsAllSaved(true);
-          setHasLoadedExistingAtoms(true);
-          setHasExtractedCurrentContent(true);
-        } else if (response.data?.data && Array.isArray(response.data.data)) {
-          // Handle different API response format: {data: [...]}
-          const uiAtoms = atomService.transformAtomsForUI(response.data.data);
-          setExtractedAtoms(uiAtoms);
-          setIsAllSaved(true);
-          setHasLoadedExistingAtoms(true);
-          setHasExtractedCurrentContent(true);
+        // Handle successful response
+        // The actual API response structure is: { data: { atoms: Atom[], totalCount: number } }
+        if (response.data?.data) {
+          // Get atoms from the response - use lowercase 'atoms' as per actual API
+          // Type assertion to handle mismatch between TypeScript types and actual API response
+          const responseData = response.data.data as any;
+          const atomsData = responseData.atoms || responseData.Atoms;
+
+          if (Array.isArray(atomsData)) {
+            const uiAtoms = atomService.transformAtomsForUI(atomsData);
+            console.log('🔍 [ATOM EXTRACTION] Loaded existing atoms:', {
+              atomsCount: uiAtoms.length,
+              noteId: savedNoteId,
+              totalCount: responseData.totalCount || responseData.TotalCount,
+              atomsData: atomsData.slice(0, 2) // Log first 2 atoms for debugging
+            });
+            setExtractedAtoms(uiAtoms);
+            setIsAllSaved(true);
+            setHasLoadedExistingAtoms(true);
+            setHasExtractedCurrentContent(true);
+          } else {
+            console.log('🔍 [ATOM EXTRACTION] No atoms found or invalid format:', atomsData);
+            setExtractedAtoms([]);
+            setHasLoadedExistingAtoms(false);
+          }
         } else {
+          console.log('🔍 [ATOM EXTRACTION] Invalid response format:', response.data);
           setExtractedAtoms([]);
           setHasLoadedExistingAtoms(false);
         }
       } catch (error) {
         console.error('Error loading existing atoms:', error);
+        if (isMountedRef.current) {
+          setExtractedAtoms([]);
+          setHasLoadedExistingAtoms(false);
+          setHasExtractedCurrentContent(false);
+        }
       } finally {
         if (isMountedRef.current) {
           setIsLoadingExistingAtoms(false);
@@ -87,7 +114,13 @@ export function useAtomExtraction({
       }
     };
 
-    loadExistingAtoms();
+    try {
+      loadExistingAtoms().catch(error => {
+        console.error('Unhandled error in loadExistingAtoms:', error);
+      });
+    } catch (error) {
+      console.error('Synchronous error calling loadExistingAtoms:', error);
+    }
   }, [savedNoteId]);
 
   // Handle extract atoms
@@ -105,7 +138,6 @@ export function useAtomExtraction({
       
       // Calculate optimal chunk parameters
       const extractionParams = atomService.getExtractionParameters(content);
-      console.log(`Content length: ${content.length} chars, will use chunk size: ${extractionParams.chunkSize}, overlap: ${extractionParams.chunkOverlap}`);
       
       const extractRequest = {
         userId: userId,
@@ -126,6 +158,7 @@ export function useAtomExtraction({
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
         setHasLoadedExistingAtoms(false); // Clear existing atoms flag since we have new atoms
+        setUserHasStartedEditing(false); // Reset editing state since we've extracted current content
 
         if (uiAtoms.length > 0) {
           success(`${uiAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
@@ -134,12 +167,12 @@ export function useAtomExtraction({
         }
       } else {
         // Fallback to mock extraction if API fails
-        console.log('Falling back to mock extraction...');
         const fallbackAtoms = atomService.generateFallbackAtoms(content);
         setExtractedAtoms(fallbackAtoms);
         setIsAllSaved(false);
         setHasExtractedCurrentContent(true);
         setHasLoadedExistingAtoms(false); // Clear existing atoms flag
+        setUserHasStartedEditing(false); // Reset editing state since we've extracted current content
         success(`${fallbackAtoms.length} atoms extracted. Tap the atoms button in the header to review and save them.`);
       }
       
@@ -169,12 +202,9 @@ export function useAtomExtraction({
       // Get current user ID from auth context
       const userId = user?.userid || 'anonymous';
       
-      console.log(`Attempting to save ${extractedAtoms.length} atoms for user ${userId}`);
-      
       const saveSuccess = await atomService.saveExtractedAtoms(extractedAtoms, userId, savedNoteId);
 
       if (saveSuccess) {
-        console.log(`Successfully saved ${extractedAtoms.length} atoms`);
         setIsAllSaved(true);
 
         success(`Successfully saved ${extractedAtoms.length} atoms to your personal library. They're now ready for spaced repetition learning.`);
@@ -191,7 +221,6 @@ export function useAtomExtraction({
 
   // Handle atom editing
   const handleEditAtom = async (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => {
-    console.log('Edit atom:', atomId, updatedAtom);
     
     // Update the atom in the local state immediately for better UX
     setExtractedAtoms(atoms =>
@@ -245,6 +274,8 @@ export function useAtomExtraction({
     setHasLoadedExistingAtoms(false);
   };
 
+
+
   // Cleanup on unmount
   useEffect(() => {
     isMountedRef.current = true;
@@ -275,5 +306,7 @@ export function useAtomExtraction({
     handleUserStartedEditing,
     resetAtomsForContentChange,
     clearAllAtoms,
+
+
   };
 }

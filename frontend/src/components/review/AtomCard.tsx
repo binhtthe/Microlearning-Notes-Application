@@ -1,6 +1,9 @@
 import { useRouter } from 'next/navigation'
 import { BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
+import { atomService } from '@/services/atomService'
+import { API_URL } from '@/API/URIB'
+import { useState } from 'react'
 
 interface AtomCardProps {
   atom: {
@@ -102,6 +105,8 @@ function capitalizeFirstLetter(str: string): string {
 
 export default function AtomCard({ atom }: AtomCardProps) {
   const router = useRouter()
+  const [isArchiving, setIsArchiving] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const handleCardClick = () => {
     router.push(`/atoms/${atom.id}?sessionType=daily`)
@@ -112,16 +117,83 @@ export default function AtomCard({ atom }: AtomCardProps) {
     router.push(`/atoms/edit/${atom.id}`)
   }
 
-  const handleArchiveClick = (e: React.MouseEvent) => {
+  const handleArchiveClick = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    // TODO: Implement archive functionality
-    console.log('Archive atom:', atom.id)
+
+    if (isArchiving) return
+
+    try {
+      setIsArchiving(true)
+      console.log('📚 [REVIEW] Archiving atom:', atom.id)
+
+      // Use the batch archive API endpoint
+      const response = await fetch(`${API_URL}/atoms/batch-archive`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          atomIds: [atom.id],
+          archive: true
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Archive failed: ${response.status}`)
+      }
+
+      const result = await response.json()
+      console.log('✅ [REVIEW] Atom archived successfully:', result)
+
+      // Refresh the parent component to update the list
+      if (onRefresh) {
+        onRefresh()
+      }
+
+    } catch (error) {
+      console.error('❌ [REVIEW] Error archiving atom:', error)
+      // You could add a toast notification here
+    } finally {
+      setIsArchiving(false)
+    }
   }
 
-  const handleDeleteClick = (e: React.MouseEvent) => {
+  const handleDeleteClick = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    // TODO: Implement delete functionality
-    console.log('Delete atom:', atom.id)
+
+    if (isDeleting) return
+
+    // Confirm deletion
+    const confirmed = window.confirm(
+      `Are you sure you want to delete the atom "${atom.title}"?\n\nThis will move it to the trash where it can be restored later.`
+    )
+
+    if (!confirmed) return
+
+    try {
+      setIsDeleting(true)
+      console.log('📚 [REVIEW] Deleting atom:', atom.id)
+
+      // Use the atomService soft delete function
+      const success = await atomService.softDeleteAtom(atom.id)
+
+      if (!success) {
+        throw new Error('Soft delete failed')
+      }
+
+      console.log('✅ [REVIEW] Atom deleted successfully')
+
+      // Refresh the parent component to update the list
+      if (onRefresh) {
+        onRefresh()
+      }
+
+    } catch (error) {
+      console.error('❌ [REVIEW] Error deleting atom:', error)
+      alert('Failed to delete atom. Please try again.')
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   return (
@@ -192,15 +264,25 @@ export default function AtomCard({ atom }: AtomCardProps) {
           </button>
           <button
             onClick={handleArchiveClick}
-            className="p-1.5 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
-            title="Archive atom"
+            disabled={isArchiving || isDeleting}
+            className={`p-1.5 rounded-md transition-colors ${
+              isArchiving || isDeleting
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600'
+            }`}
+            title={isArchiving ? "Archiving..." : "Archive atom"}
           >
             <Archive className="w-4 h-4" />
           </button>
           <button
             onClick={handleDeleteClick}
-            className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
-            title="Delete atom"
+            disabled={isArchiving || isDeleting}
+            className={`p-1.5 rounded-md transition-colors ${
+              isArchiving || isDeleting
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-red-50 text-[var(--muted)] hover:text-red-600'
+            }`}
+            title={isDeleting ? "Deleting..." : "Delete atom"}
           >
             <Trash2 className="w-4 h-4" />
           </button>

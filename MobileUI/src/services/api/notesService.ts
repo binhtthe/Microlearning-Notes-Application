@@ -374,11 +374,17 @@ export const notesService = {
    */
   getAtomsByNoteId: async (noteId: string) => {
     try {
+      console.log('[API] getAtomsByNoteId called with noteId:', noteId);
       const queryParams = new URLSearchParams({
         noteId: noteId
       });
-      
-      const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
+
+      const endpoint = `${ATOMS_ENDPOINT}?${queryParams}`;
+      console.log('[API] Making request to endpoint:', endpoint);
+
+      // Backend returns: { Data: { Atoms: Atom[], TotalCount: number } }
+      const response = await api.get<ApiResponse<{ Atoms: Atom[], TotalCount: number }>>(endpoint);
+      console.log('[API] getAtomsByNoteId response received:', response);
       return response;
     } catch (error) {
       console.error('[API] Exception in getAtomsByNoteId:', error);

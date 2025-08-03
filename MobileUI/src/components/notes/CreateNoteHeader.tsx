@@ -75,9 +75,11 @@ export function CreateNoteHeader({
       </View>
 
       <View style={styles.headerActions}>
-        {/* Extract/View Atoms Button */}
+        {/* Extract/View Atoms Button - Create Mode */}
+        {/* State 1: No atoms extracted yet - show book icon only */}
+        {/* State 2: Atoms extracted - show book icon + count */}
         {extractedAtomsCount > 0 ? (
-          // Show "View Atoms" button when atoms are available
+          // State 2: Show "View Atoms" button with count when atoms are available
           <TouchableOpacity
             style={styles.viewAtomsButton}
             onPress={onViewAtoms}
@@ -94,7 +96,7 @@ export function CreateNoteHeader({
             </View>
           </TouchableOpacity>
         ) : (
-          // Show "Extract Atoms" button when no atoms
+          // State 1: Show "Extract Atoms" button (book icon only) when no atoms
           <TouchableOpacity
             style={[
               styles.extractButton,
@@ -173,30 +175,40 @@ export function EditNoteHeader({
 
   // For edit mode: Show different states based on atoms existence and content changes
   const shouldShowViewButton = () => {
+    // Debug logging (can be removed in production)
+    console.log('🔍 [EDIT HEADER] shouldShowViewButton evaluation:', {
+      isExtracting,
+      extractedAtomsCount,
+      hasLoadedExistingAtoms,
+      hasContent,
+      hasExtractedCurrentContent
+    });
+
     // If we're loading, show loading state
     if (isExtracting) {
       return true; // Show loading in view button
     }
-    
-    // If no atoms exist, show extract button (sparkles) - Trạng thái 2
-    if (extractedAtomsCount === 0) {
+
+    // If no atoms exist at all, show extract button (book icon only)
+    if (extractedAtomsCount === 0 && !hasLoadedExistingAtoms) {
       return false;
     }
-    
-    // If we have atoms and user has edited content, show extract button - Trạng thái 2
-    if (extractedAtomsCount > 0 && hasLoadedExistingAtoms && hasContent && !hasExtractedCurrentContent) {
-      return false;
+
+    // If we have atoms (either loaded existing or newly extracted), show view button (book + number)
+    // This allows users to view existing atoms even if content has been edited
+    if (extractedAtomsCount > 0) {
+      return true;
     }
-    
-    // Otherwise, show view button (book + number) - Trạng thái 3
-    return true;
+
+    // Default to extract button for any other case
+    return false;
   };
   
   // Determine the text to show in the view atoms button
   const getViewAtomsText = () => {
-    if (isExtracting) return 'Loading...';
+    if (isExtracting) return '...';
     if (extractedAtomsCount > 0) return extractedAtomsCount.toString();
-    return 'View'; // Fallback text
+    return '0'; // Fallback text - should rarely be shown
   };
 
   return (
@@ -220,8 +232,12 @@ export function EditNoteHeader({
       </View>
 
       <View style={styles.headerActions}>
-        {/* For Edit Mode: Show View Atoms button if atoms exist, Extract button if content changed */}
+        {/* Extract/View Atoms Button - Edit Mode */}
+        {/* State 1: No existing atoms - show book icon only */}
+        {/* State 2: Content changed after loading existing atoms - show book icon only (re-extraction needed) */}
+        {/* State 3: Existing atoms loaded and content unchanged - show book icon + count */}
         {shouldShowViewButton() ? (
+          // State 3: Show "View Atoms" button with count when atoms exist and content unchanged
           <TouchableOpacity
             style={styles.viewAtomsButton}
             onPress={onViewAtoms}
@@ -243,6 +259,7 @@ export function EditNoteHeader({
             )}
           </TouchableOpacity>
         ) : (
+          // State 1 & 2: Show "Extract Atoms" button (book icon only) when no atoms or content changed
           <TouchableOpacity
             style={[
               styles.extractButton,

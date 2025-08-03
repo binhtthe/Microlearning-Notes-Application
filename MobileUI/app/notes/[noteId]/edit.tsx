@@ -28,7 +28,7 @@ import {
   useAtomExtraction,
   useFormattingActions,
 } from '@/src/hooks/notes';
-import { notesService, Note } from '@/src/services/api/notesService';
+import { notesService } from '@/src/services/api/notesService';
 
 export default function EditNoteScreen() {
   // Get route params first
@@ -63,7 +63,7 @@ export default function EditNoteScreen() {
     initializeContent,
   } = noteContent;
 
-  // Enhanced focus handlers that trigger editing state
+  // Enhanced handlers that trigger editing state
   const handleTitleFocus = () => {
     atomExtraction.handleUserStartedEditing();
   };
@@ -71,6 +71,17 @@ export default function EditNoteScreen() {
   const handleContentFocusWithEdit = () => {
     atomExtraction.handleUserStartedEditing();
     handleContentFocus(); // Call original focus handler
+  };
+
+  // Enhanced change handlers that trigger editing state when content actually changes
+  const handleTitleChangeWithEdit = (newTitle: string) => {
+    setTitle(newTitle);
+    atomExtraction.handleUserStartedEditing();
+  };
+
+  const handleContentChangeWithEdit = (newContent: string) => {
+    setContent(newContent);
+    atomExtraction.handleUserStartedEditing();
   };
 
   // Auto-save hook with enhanced features - pass existing noteId for updates
@@ -84,11 +95,36 @@ export default function EditNoteScreen() {
   });
 
   // Atom extraction hook
+  console.log('🔍 [EDIT PAGE] Initializing atom extraction hook with noteId:', noteId);
   const atomExtraction = useAtomExtraction({
     content,
     savedNoteId: noteId,
     onContentChanged: () => markContentSaved(),
   });
+
+  // Debug: Log noteId changes
+  useEffect(() => {
+    console.log('🔍 [EDIT PAGE] noteId changed:', noteId);
+  }, [noteId]);
+
+  // Debug: Log atom extraction state changes
+  useEffect(() => {
+    console.log('🔍 [EDIT PAGE] Atom extraction state changed:', {
+      extractedAtomsLength: atomExtraction.extractedAtoms.length,
+      hasLoadedExistingAtoms: atomExtraction.hasLoadedExistingAtoms,
+      hasExtractedCurrentContent: atomExtraction.hasExtractedCurrentContent,
+      isExtracting: atomExtraction.isExtracting,
+      isLoadingExistingAtoms: atomExtraction.isLoadingExistingAtoms,
+    });
+  }, [
+    atomExtraction.extractedAtoms.length,
+    atomExtraction.hasLoadedExistingAtoms,
+    atomExtraction.hasExtractedCurrentContent,
+    atomExtraction.isExtracting,
+    atomExtraction.isLoadingExistingAtoms,
+  ]);
+
+
 
   // Formatting actions hook
   const formattingActions = useFormattingActions({
@@ -142,7 +178,8 @@ export default function EditNoteScreen() {
         
         // Initialize note content without marking as changed
         initializeContent(noteData.title, noteData.content);
-        
+        console.log('🔍 [EDIT PAGE] Note loaded, noteId available for atom loading:', noteId);
+
       } catch (error) {
         console.error('💥 [EDIT NOTE] Unexpected error loading note:', error);
         Alert.alert('Error', 'An unexpected error occurred. Please try again later.');
@@ -184,6 +221,8 @@ export default function EditNoteScreen() {
       }
     });
   };
+
+
 
   // Handle more actions
   const handleDuplicateNote = () => {
@@ -246,19 +285,29 @@ export default function EditNoteScreen() {
       <StatusBar style="auto" />
 
       {/* Header */}
-      <EditNoteHeader
-        title="Edit Note"
-        hasContent={hasContent}
-        hasExtractedCurrentContent={atomExtraction.hasExtractedCurrentContent}
-        isExtracting={atomExtraction.isExtracting || atomExtraction.isLoadingExistingAtoms}
-        extractedAtomsCount={atomExtraction.extractedAtoms.length}
-        hasLoadedExistingAtoms={atomExtraction.hasLoadedExistingAtoms}
-        saveStatus={autoSave.saveStatus}
-        onExtractAtoms={handleExtractAtoms}
-        onViewAtoms={handleViewAtoms}
-        onShowMoreMenu={() => setShowMoreMenu(true)}
-        onBack={handleBack}
-      />
+      {(() => {
+        const headerProps = {
+          title: "Edit Note",
+          hasContent,
+          hasExtractedCurrentContent: atomExtraction.hasExtractedCurrentContent,
+          isExtracting: atomExtraction.isExtracting || atomExtraction.isLoadingExistingAtoms,
+          extractedAtomsCount: atomExtraction.extractedAtoms.length,
+          hasLoadedExistingAtoms: atomExtraction.hasLoadedExistingAtoms,
+          saveStatus: autoSave.saveStatus,
+        };
+        console.log('🔍 [EDIT PAGE] Header props:', headerProps);
+        return (
+          <EditNoteHeader
+            {...headerProps}
+            onExtractAtoms={handleExtractAtoms}
+            onViewAtoms={handleViewAtoms}
+            onShowMoreMenu={() => setShowMoreMenu(true)}
+            onBack={handleBack}
+          />
+        );
+      })()}
+
+
 
       <ScrollView
         style={styles.content}
@@ -270,8 +319,8 @@ export default function EditNoteScreen() {
           title={title}
           content={content}
           wordCount={wordCount}
-          onTitleChange={setTitle}
-          onContentChange={setContent}
+          onTitleChange={handleTitleChangeWithEdit}
+          onContentChange={handleContentChangeWithEdit}
           onTitleFocus={handleTitleFocus}
           onContentFocus={handleContentFocusWithEdit}
           onContentBlur={handleContentBlur}
