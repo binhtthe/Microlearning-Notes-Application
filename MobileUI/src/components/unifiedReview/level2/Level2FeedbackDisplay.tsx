@@ -8,6 +8,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
+import CompletionChoice from '../CompletionChoice';
 
 // Level 2 Constants
 const LEVEL2_CONSTANTS = {
@@ -105,6 +106,7 @@ interface Level2FeedbackDisplayProps {
   currentAction?: string; // Main response nextAction
   onCloseCompletionChoice?: () => void;
   level2PopupClosed?: boolean; // Track if popup was closed
+  onResetCurrentAction?: () => void; // Function to reset current action
 }
 
 export function Level2FeedbackDisplay({
@@ -116,7 +118,8 @@ export function Level2FeedbackDisplay({
   onPauseSession,
   currentAction,
   onCloseCompletionChoice,
-  level2PopupClosed
+  level2PopupClosed,
+  onResetCurrentAction
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -373,37 +376,90 @@ export function Level2FeedbackDisplay({
           )}
         </View>
 
-        {/* Action Button */}
-        <View style={styles.actionContainer}>
-          <TouchableOpacity
-            onPress={onNext}
-            disabled={isLoading}
-            style={[
-              styles.actionButton,
-              {
-                backgroundColor: isLoading ? '#9ca3af' : '#3b82f6',
-                opacity: isLoading ? 0.7 : 1,
-              }
-            ]}
-            activeOpacity={0.8}
-          >
-            <View style={styles.actionButtonContent}>
-              {isLoading ? (
-                <>
-                  <View style={styles.loadingSpinner} />
-                  <ThemedText style={styles.actionButtonText}>Loading...</ThemedText>
-                </>
-              ) : (
-                <>
-                  {getNextActionIcon()}
-                  <ThemedText style={styles.actionButtonText}>{getNextActionText()}</ThemedText>
-                </>
-              )}
+        {/* Action Button - only show if Level 2 passed */}
+        {feedback.isCorrect && (
+          <View style={styles.actionContainer}>
+            <TouchableOpacity
+              onPress={onNext}
+              disabled={isLoading}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: isLoading ? '#9ca3af' : '#3b82f6',
+                  opacity: isLoading ? 0.7 : 1,
+                }
+              ]}
+              activeOpacity={0.8}
+            >
+              <View style={styles.actionButtonContent}>
+                {isLoading ? (
+                  <>
+                    <View style={styles.loadingSpinner} />
+                    <ThemedText style={styles.actionButtonText}>Loading...</ThemedText>
+                  </>
+                ) : (
+                  <>
+                    {getNextActionIcon()}
+                    <ThemedText style={styles.actionButtonText}>{getNextActionText()}</ThemedText>
+                  </>
+                )}
+              </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Show Continue Learning and Take a Break buttons when Level 2 failed and popup is closed */}
+        {!feedback.isCorrect && currentAction === 'show_level2_failure_feedback' && level2PopupClosed && (
+          <View style={styles.fallbackButtonsContainer}>
+            <View style={styles.fallbackButtonsRow}>
+              <TouchableOpacity
+                onPress={() => {
+                  onResetCurrentAction?.();
+                  onContinueToNextAtom?.();
+                }}
+                disabled={isLoading}
+                style={[styles.fallbackButton, styles.continueButton]}
+                activeOpacity={0.8}
+              >
+                <View style={styles.fallbackButtonContent}>
+                  <Ionicons name="arrow-forward" size={16} color="white" />
+                  <ThemedText style={styles.fallbackButtonText}>Continue Learning</ThemedText>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  onResetCurrentAction?.();
+                  onPauseSession?.();
+                }}
+                disabled={isLoading}
+                style={[styles.fallbackButton, styles.pauseButton]}
+                activeOpacity={0.8}
+              >
+                <View style={styles.fallbackButtonContent}>
+                  <Ionicons name="pause" size={16} color="white" />
+                  <ThemedText style={styles.fallbackButtonText}>Take a Break</ThemedText>
+                </View>
+              </TouchableOpacity>
             </View>
-          </TouchableOpacity>
-        </View>
+          </View>
+        )}
         </View>
       </ScrollView>
+
+      {/* Show completion choice when Level 2 failed */}
+      <CompletionChoice
+        onContinue={onContinueToNextAtom || onNext}
+        onPause={onPauseSession || onNext}
+        onClose={onCloseCompletionChoice || (() => {})}
+        isSubmitting={isLoading}
+        atomTitle={atomTitle || 'Unknown Atom'}
+        score={feedback.score}
+        level={2}
+        isSuccess={false}
+        failureReason="You didn't achieve the passing score for Level 2. This atom has been scheduled for review with adjusted priority."
+        isOpen={Boolean(currentAction === 'show_level2_failure_feedback' && !level2PopupClosed)}
+      />
     </ThemedView>
   );
 }
@@ -742,5 +798,39 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.3)',
     borderTopColor: 'white',
     borderRadius: 10,
+  },
+
+  // Fallback buttons styles
+  fallbackButtonsContainer: {
+    marginTop: 16,
+    paddingHorizontal: 16,
+  },
+  fallbackButtonsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  fallbackButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: BorderRadius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  continueButton: {
+    backgroundColor: '#7c3aed', // purple-600
+  },
+  pauseButton: {
+    backgroundColor: '#f59e0b', // amber-500
+  },
+  fallbackButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fallbackButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: 'white',
   },
 });

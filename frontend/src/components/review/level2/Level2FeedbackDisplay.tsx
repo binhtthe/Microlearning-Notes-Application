@@ -12,7 +12,8 @@ import {
   ArrowRight,
   Award,
   BookOpen,
-  Lightbulb
+  Lightbulb,
+  Pause
 } from 'lucide-react';
 import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import CompletionChoice from '../CompletionChoice';
@@ -69,6 +70,7 @@ interface Level2FeedbackDisplayProps {
   currentAction?: string; // Main response nextAction
   onCloseCompletionChoice?: () => void;
   level2PopupClosed?: boolean; // Track if popup was closed
+  onResetCurrentAction?: () => void; // Function to reset current action
 }
 
 export function Level2FeedbackDisplay({
@@ -80,7 +82,8 @@ export function Level2FeedbackDisplay({
   onPauseSession,
   currentAction,
   onCloseCompletionChoice,
-  level2PopupClosed
+  level2PopupClosed,
+  onResetCurrentAction
 }: Level2FeedbackDisplayProps) {
   // Debug logging to track feedback data
   console.log('🔍 Level2FeedbackDisplay - Full Feedback Object:', feedback);
@@ -415,9 +418,9 @@ export function Level2FeedbackDisplay({
         </div>
       </div>
 
-      
-      {/* Action Buttons - only show if not showing completion choice */}
-      {currentAction !== 'show_level2_failure_feedback' && (
+
+      {/* Action Buttons - only show if Level 2 passed (not showing completion choice for failures) */}
+      {feedback.isCorrect && currentAction !== 'show_level2_failure_feedback' && (
         <div className="flex justify-center pt-4">
           <button
             onClick={onNext}
@@ -426,6 +429,34 @@ export function Level2FeedbackDisplay({
           >
             {getNextActionIcon()}
             <span>{getNextActionText()}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Show Continue Learning and Take a Break buttons when Level 2 failed and popup is closed */}
+      {!feedback.isCorrect && currentAction === 'show_level2_failure_feedback' && level2PopupClosed && (
+        <div className="flex justify-center space-x-3 pt-4">
+          <button
+            onClick={() => {
+              onResetCurrentAction?.();
+              onContinueToNextAtom?.();
+            }}
+            disabled={isLoading}
+            className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+          >
+            <ArrowRight className="w-4 h-4" />
+            <span>Continue Learning</span>
+          </button>
+          <button
+            onClick={() => {
+              onResetCurrentAction?.();
+              onPauseSession?.();
+            }}
+            disabled={isLoading}
+            className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+          >
+            <Pause className="w-4 h-4" />
+            <span>Take a Break</span>
           </button>
         </div>
       )}

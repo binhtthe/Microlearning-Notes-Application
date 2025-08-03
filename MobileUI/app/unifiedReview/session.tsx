@@ -189,6 +189,7 @@ function UnifiedSessionContent() {
 
   // Level popup states
   const [level1PopupClosed, setLevel1PopupClosed] = useState(false);
+  const [level2PopupClosed, setLevel2PopupClosed] = useState(false);
   const [level3PopupClosed, setLevel3PopupClosed] = useState(false);
 
   // Debug report popup state
@@ -590,6 +591,12 @@ function UnifiedSessionContent() {
   useEffect(() => {
     if (currentAction !== 'show_level1_failure_feedback') {
       setLevel1PopupClosed(false);
+    }
+  }, [currentAction]);
+
+  useEffect(() => {
+    if (currentAction !== 'show_level2_failure_feedback') {
+      setLevel2PopupClosed(false);
     }
   }, [currentAction]);
 
@@ -1146,11 +1153,9 @@ function UnifiedSessionContent() {
                 onStartLevel2={generateLevel2Question}
                 onContinueToNextAtom={continueToNextAtom}
                 onPauseSession={pauseSession}
-                onCloseCompletionChoice={() => {
-                  // Handle Level 2 completion choice close if needed
-                  resetCurrentAction();
-                }}
-                level2PopupClosed={false} // Add state management if needed
+                onCloseCompletionChoice={() => setLevel2PopupClosed(true)}
+                level2PopupClosed={level2PopupClosed}
+                onResetCurrentAction={resetCurrentAction}
               />
             </View>
           )}

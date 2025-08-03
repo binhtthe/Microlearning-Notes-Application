@@ -42,6 +42,7 @@ interface Level2SessionOrchestratorProps {
   onPauseSession?: () => void;
   onCloseCompletionChoice?: () => void;
   level2PopupClosed?: boolean;
+  onResetCurrentAction?: () => void;
 }
 
 export function Level2SessionOrchestrator({
@@ -56,7 +57,8 @@ export function Level2SessionOrchestrator({
   onContinueToNextAtom,
   onPauseSession,
   onCloseCompletionChoice,
-  level2PopupClosed
+  level2PopupClosed,
+  onResetCurrentAction
 }: Level2SessionOrchestratorProps) {
   
   // Loading state
@@ -192,6 +194,7 @@ export function Level2SessionOrchestrator({
                 currentAction={state.currentAction}
                 onCloseCompletionChoice={onCloseCompletionChoice}
                 level2PopupClosed={level2PopupClosed}
+                onResetCurrentAction={onResetCurrentAction}
               />
             ) : (
               // Show question
