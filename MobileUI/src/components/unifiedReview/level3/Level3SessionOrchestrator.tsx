@@ -148,18 +148,18 @@ export function Level3SessionOrchestrator({
       Animated.loop(
         Animated.timing(spinValue, {
           toValue: 1,
-          duration: 2000,
+          duration: 1000,
           useNativeDriver: true,
         })
       ).start();
     };
 
-    if (state.isLoading || state.ragContextLoading) {
+    if (state.isLoading || state.ragContextLoading || state.isSwappingQuestion) {
       startRotation();
     } else {
       spinValue.setValue(0);
     }
-  }, [state.isLoading, state.ragContextLoading, spinValue]);
+  }, [state.isLoading, state.ragContextLoading, state.isSwappingQuestion, spinValue]);
 
   const spin = spinValue.interpolate({
     inputRange: [0, 1],
