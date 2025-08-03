@@ -413,7 +413,7 @@ export const atomService = {
     try {
       console.log(`[API] ${isArchived ? 'Archiving' : 'Unarchiving'} atom:`, atomId);
       
-      const response = await api.put<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}/archive`, { isArchived });
+      const response = await api.put<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}/archive`, { archive: isArchived });
       
       if (response.error) {
         console.error('[API] Error archiving atom:', response.error.message);

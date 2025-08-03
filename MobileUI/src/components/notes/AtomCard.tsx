@@ -18,6 +18,7 @@ interface AtomCardProps {
   onEdit?: (atomId: string, updatedAtom: { title: string; content: string; tags: string[] }) => void;
   onDelete?: (atomId: string) => void;
   onSoftDelete?: (atomId: string) => void;
+  onArchive?: (atomId: string, shouldArchive: boolean) => void;
   onSave?: () => void;
   isEditing?: boolean;
   onToggleEdit?: () => void;
@@ -28,6 +29,7 @@ export function AtomCard({
   onEdit,
   onDelete,
   onSoftDelete,
+  onArchive,
   onSave,
   isEditing = false,
   onToggleEdit
@@ -70,14 +72,32 @@ export function AtomCard({
     onToggleEdit?.();
   };
 
+  const handleArchive = () => {
+    const isCurrentlyArchived = atom.isArchived;
+    const action = isCurrentlyArchived ? 'unarchive' : 'archive';
+    const actionTitle = isCurrentlyArchived ? 'Unarchive' : 'Archive';
+
+    Alert.alert(
+      `${actionTitle} Atom`,
+      `${actionTitle} this atom?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: actionTitle,
+          onPress: () => onArchive?.(atom.atomId, !isCurrentlyArchived)
+        }
+      ]
+    );
+  };
+
   const handleDelete = () => {
     Alert.alert(
       'Delete Atom',
       'Choose how you want to delete this atom:',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Move to Trash', 
+        {
+          text: 'Move to Trash',
           onPress: () => {
             Alert.alert(
               'Move to Trash',
@@ -89,8 +109,8 @@ export function AtomCard({
             );
           }
         },
-        { 
-          text: 'Delete Forever', 
+        {
+          text: 'Delete Forever',
           style: 'destructive',
           onPress: () => {
             Alert.alert(
@@ -165,6 +185,13 @@ export function AtomCard({
             <>
               <TouchableOpacity onPress={onToggleEdit} style={styles.actionButton}>
                 <Ionicons name="create-outline" size={18} color={currentColors.muted} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleArchive} style={styles.actionButton}>
+                <Ionicons
+                  name={atom.isArchived ? "archive-outline" : "archive"}
+                  size={18}
+                  color={atom.isArchived ? currentColors.warning : currentColors.muted}
+                />
               </TouchableOpacity>
               <TouchableOpacity onPress={handleDelete} style={styles.actionButton}>
                 <Ionicons name="trash-outline" size={18} color={currentColors.error || '#ef4444'} />

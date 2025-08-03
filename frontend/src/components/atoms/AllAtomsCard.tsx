@@ -133,14 +133,13 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
       setArchiving(true)
       console.log('📚 [ALL ATOMS] Archiving atom:', atom.id)
 
-      // Use the batch archive API endpoint
-      const response = await fetch(`${API_URL}/atoms/batch-archive`, {
+      // Use the single atom archive API endpoint
+      const response = await fetch(`${API_URL}/atoms/${atom.id}/archive`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          atomIds: [atom.id],
           archive: true
         }),
       })

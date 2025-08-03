@@ -199,4 +199,9 @@ public class AtomRequests
         public float? PositionX { get; set; }
         public float? PositionY { get; set; }
     }
+
+    public class ArchiveAtomRequest
+    {
+        public bool Archive { get; set; } = true;
+    }
 }

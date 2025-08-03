@@ -41,6 +41,7 @@ public class Function
     private readonly GetTrashedAtomsByNoteHandler _getTrashedAtomsByNoteHandler;
     private readonly BatchPermanentlyDeleteAtomsHandler _batchPermanentlyDeleteAtomsHandler;
     private readonly BatchRestoreAtomsFromTrashHandler _batchRestoreAtomsFromTrashHandler;
+    private readonly ArchiveAtomHandler _archiveAtomHandler;
     /// <summary>
     /// Constructor that initializes the dependency chain:
     /// DynamoDBClient -> Repository -> Service -> Handlers
@@ -94,6 +95,7 @@ public class Function
         _getTrashedAtomsByNoteHandler = new GetTrashedAtomsByNoteHandler(_atomService);
         _batchPermanentlyDeleteAtomsHandler = new BatchPermanentlyDeleteAtomsHandler(_atomService);
         _batchRestoreAtomsFromTrashHandler = new BatchRestoreAtomsFromTrashHandler(_atomService);
+        _archiveAtomHandler = new ArchiveAtomHandler(_atomService);
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -188,6 +190,11 @@ public class Function
             else if (method == "PUT" && path == "/atoms/batch-archive")
             {
                 response = await _batchArchiveAtomsHandler.HandleAsync(request, context);
+            }
+            else if (method == "PUT" && path.StartsWith("/atoms/") && path.EndsWith("/archive"))
+            {
+                context.Logger.LogInformation($"Routing to ArchiveAtomHandler for path: {path}");
+                response = await _archiveAtomHandler.HandleAsync(request, context);
             }
             else if (method == "DELETE" && path == "/atoms/batch-delete")
             {
