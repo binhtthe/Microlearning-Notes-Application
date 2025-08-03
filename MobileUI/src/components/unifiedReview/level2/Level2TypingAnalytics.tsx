@@ -213,8 +213,6 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: '#faf5ff',
     borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: '#d8b4fe',
     padding: 16,
     ...Shadows.sm,
   },

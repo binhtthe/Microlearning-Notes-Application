@@ -675,7 +675,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#7c3aed',
     padding: 16,
-    ...Shadows.sm,
+    // ...Shadows.sm,
   },
   headerContent: {
     flexDirection: 'row',
@@ -744,7 +744,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
     padding: 16,
-    ...Shadows.sm,
   },
   overallFeedbackCard: {
     borderColor: '#bfdbfe',
@@ -792,7 +791,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
     padding: 16,
-    ...Shadows.sm,
   },
   correctAspectsCard: {
     backgroundColor: '#ecfdf5',
@@ -880,7 +878,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: currentColors.border,
     padding: 16,
-    ...Shadows.sm,
   },
   performanceHeader: {
     flexDirection: 'row',
@@ -889,18 +886,17 @@ const styles = StyleSheet.create({
   },
   performanceGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+    flexWrap: 'nowrap',
+    gap: 8,
     marginBottom: 16,
   },
   performanceCard: {
     flex: 1,
-    minWidth: (screenWidth - 64) / 2 - 6, // 2 columns with gap
+    maxWidth: (screenWidth - 64) / 4 - 6, // 4 columns with smaller gap
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    padding: 12,
+    padding: 8,
     alignItems: 'center',
-    ...Shadows.sm,
   },
   conceptualCard: {
     backgroundColor: '#eff6ff',
@@ -984,7 +980,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: BorderRadius.lg,
     gap: 12,
-    ...Shadows.lg,
   },
   retryButton: {
     backgroundColor: '#d97706',
@@ -1006,7 +1001,6 @@ const styles = StyleSheet.create({
     borderColor: '#bbf7d0',
     padding: 16,
     alignItems: 'center',
-    ...Shadows.sm,
   },
   masteryHeader: {
     flexDirection: 'row',
@@ -1051,9 +1045,7 @@ const styles = StyleSheet.create({
 
   // Final Action Buttons
   finalActionButtons: {
-    borderTopWidth: 1,
-    borderTopColor: currentColors.border,
-    paddingTop: 16,
+    paddingTop: 2,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 12,
@@ -1065,7 +1057,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: BorderRadius.lg,
     gap: 8,
-    ...Shadows.lg,
   },
   pauseButton: {
     backgroundColor: '#f59e0b',

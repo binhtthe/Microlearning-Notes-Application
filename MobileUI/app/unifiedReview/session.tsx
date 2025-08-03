@@ -34,6 +34,7 @@ import SegmentedProgressBar from '@/src/components/unifiedReview/SegmentedProgre
 import CompletionChoice from '@/src/components/unifiedReview/CompletionChoice';
 
 // Import level-specific components
+import { Level2SessionOrchestrator } from '@/src/components/unifiedReview/level2/Level2SessionOrchestrator';
 import { Level3SessionOrchestrator } from '@/src/components/unifiedReview/level3/Level3SessionOrchestrator';
 import { QuestionContentRenderer } from '@/src/components/unifiedReview/level1/QuestionContentRenderer';
 
@@ -714,7 +715,7 @@ function UnifiedSessionContent() {
         showsVerticalScrollIndicator={false}
       >
         {/* Question Type Selection Row - Always Visible */}
-        {currentAtom && currentAtom.currentLevel === 1 && (
+        {currentAtom && currentAtom.currentLevel === 1 && currentAction !== 'show_level3_feedback' && (
           <View style={styles.questionTypeContainer}>
                           <View style={styles.questionTypeHeader}>
                 <ThemedText style={styles.questionTypeTitle}>Question Types</ThemedText>
@@ -808,7 +809,7 @@ function UnifiedSessionContent() {
         {/* Main Content Container */}
         <View style={styles.unifiedContainer}>
           {/* Level 1 Content - Unified Flow */}
-          {currentAtom && currentAtom.currentLevel === 1 && (
+          {currentAtom && currentAtom.currentLevel === 1 && currentAction !== 'show_level3_feedback' && (
             <>
 
               {/* Question Content Area */}
@@ -1022,23 +1023,48 @@ function UnifiedSessionContent() {
           )}
 
           {/* Level 2 Content */}
-          {currentAtom && currentAtom.currentLevel === 2 && (
+          {((currentQuestion && currentQuestion.level === 2) || (currentAtom && currentAtom.currentLevel === 2 && !currentQuestion)) && (
             <View style={styles.levelSection}>
-              <ThemedText style={styles.sectionTitle}>Level 2: Expression</ThemedText>
-              <ThemedText style={styles.sectionSubtitle}>
-                Express your understanding by writing about this concept
-              </ThemedText>
-
-              <View style={styles.placeholderContainer}>
-                <ThemedText style={styles.placeholderText}>
-                  Level 2 content will be implemented with Level2SessionOrchestrator
-                </ThemedText>
-              </View>
+              <Level2SessionOrchestrator
+                state={{
+                  isLoading,
+                  error: null,
+                  currentAtom,
+                  currentQuestion,
+                  userAnswer,
+                  hasAnswered,
+                  feedback,
+                  showFeedback: !!feedback,
+                  showCelebration: false,
+                  sessionComplete: false,
+                  isSubmitting,
+                  showContentPreview: level2PreviewState.showContentPreview,
+                  contentPreviewTimeLeft: level2PreviewState.contentPreviewTimeLeft,
+                  canStartTyping: level2PreviewState.canStartTyping,
+                  previewPhase: level2PreviewState.previewPhase,
+                  currentAction: currentAction || undefined
+                }}
+                atomIndex={currentAtomIndex || 0}
+                totalAtoms={sessionMetrics?.totalAtoms || 1}
+                onAnswerChange={setUserAnswer}
+                onSubmitAnswer={submitAnswer}
+                onContinueAfterFeedback={continueAfterSuccess}
+                onBackToReview={handleBackNavigation}
+                onEndSession={pauseSession}
+                onStartLevel2={generateLevel2Question}
+                onContinueToNextAtom={continueToNextAtom}
+                onPauseSession={pauseSession}
+                onCloseCompletionChoice={() => {
+                  // Handle Level 2 completion choice close if needed
+                  resetCurrentAction();
+                }}
+                level2PopupClosed={false} // Add state management if needed
+              />
             </View>
           )}
 
           {/* Level 3 Content */}
-          {currentAtom && currentAtom.currentLevel === 3 && (
+          {((currentQuestion && currentQuestion.level === 3) || (currentAtom && currentAtom.currentLevel === 3 && !currentQuestion) || (hasAnswered && feedback && feedback.level === 3 && currentAction === 'show_level3_feedback')) && (
             <View style={styles.levelSection}>
               <Level3SessionOrchestrator
                 state={{
@@ -1152,9 +1178,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 4,
-    paddingHorizontal: 8,
-    paddingTop: 8,
+    marginBottom: 2,
+    paddingHorizontal: 4,
+    paddingTop: 4,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -1193,8 +1219,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   progressContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     backgroundColor: 'white',
     borderBottomWidth: 1,
     borderBottomColor: currentColors.border,
@@ -1235,51 +1261,45 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    padding: 8,
-    paddingBottom: 40, // Increased bottom padding for better spacing
+    padding: 0,
+    paddingBottom: 20, // Reduced bottom padding for better spacing
     flexGrow: 1, // Allow content to expand and use full height
   },
 
   // Unified container
   unifiedContainer: {
-    gap: 16,
+    gap: 8,
   },
 
   // Section styles
   questionTypeSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    padding: 20,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    shadowOpacity: 0,
-    elevation: 0,
   },
   generationContainer: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    padding: 32,
+    padding: 20,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    shadowOpacity: 0,
-    elevation: 0,
   },
   questionSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    padding: 20,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    shadowOpacity: 0,
-    elevation: 0,
   },
 
   levelSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    padding: 20,
-    borderWidth: 1,
+    padding: 12,
+    // borderWidth: 1,
     borderColor: '#e5e7eb',
     shadowOpacity: 0,
     elevation: 0,
@@ -1287,15 +1307,15 @@ const styles = StyleSheet.create({
   answerSection: {
     backgroundColor: currentColors.card,
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: currentColors.border,
-    marginVertical: 16,
+    marginVertical: 8,
   },
   instructionSection: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    padding: 32,
+    padding: 20,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#e5e7eb',
@@ -1313,19 +1333,19 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 8,
+    marginBottom: 4,
     textAlign: 'center',
   },
   sectionSubtitle: {
     fontSize: 16,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
     lineHeight: 24,
     opacity: 0.7,
   },
   generationText: {
     fontSize: 16,
-    marginTop: 16,
+    marginTop: 8,
     textAlign: 'center',
     opacity: 0.7,
   },
@@ -1336,7 +1356,7 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
   },
   spinningIcon: {
     // Animation will be handled by React Native Reanimated if needed
@@ -1374,15 +1394,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 0,
-    paddingVertical: 10,
+    paddingVertical: 6,
     backgroundColor: 'white',
-    gap: 6,
+    gap: 4,
   },
   questionTypeButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 6,
     paddingHorizontal: 1,
     borderRadius: 10,
     borderWidth: 1,
@@ -1426,7 +1446,7 @@ const styles = StyleSheet.create({
   questionTypeButtonContent: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 4,
   },
   questionTypeButtonIcon: {
     justifyContent: 'center',
@@ -1453,13 +1473,13 @@ const styles = StyleSheet.create({
   // Question type selection (legacy - keep for compatibility)
   questionTypeContainer: {
     alignItems: 'center',
-    marginTop: 8, // Changed from negative to positive for better spacing
-    marginBottom: 20, // Increased bottom margin for better separation
+    marginTop: 4, // Changed from negative to positive for better spacing
+    marginBottom: 12, // Increased bottom margin for better separation
   },
   questionTypeHeader: {
     alignItems: 'center',
-    marginBottom: 16, // Increased bottom margin for better spacing
-    paddingHorizontal: 16,
+    marginBottom: 8, // Increased bottom margin for better spacing
+    paddingHorizontal: 8,
   },
   questionTypeTitle: {
     fontSize: 14,

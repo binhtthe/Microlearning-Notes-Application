@@ -1,14 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
-  Dimensions,
+  Animated,
+  TouchableOpacity,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { currentColors, Shadows, BorderRadius } from '@/src/constants';
+import { currentColors, BorderRadius, Typography, Shadows } from '@/src/constants';
+import { ThemedText, ThemedView } from '@/src/components/shared/common';
 
 interface ContentPreviewConfig {
   previewDurationSeconds: number;
@@ -36,7 +36,9 @@ function extractContentKeywords(text: string): Array<{word: string, importance: 
   const stopWords = new Set([
     'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by',
     'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
-    'will', 'would', 'could', 'should', 'may', 'might', 'can', 'this', 'that', 'these', 'those'
+    'will', 'would', 'could', 'should', 'may', 'might', 'can', 'this', 'that', 'these', 'those',
+    // Vietnamese stop words
+    'là', 'của', 'và', 'có', 'trong', 'với', 'được', 'cho', 'từ', 'về', 'như', 'khi', 'để', 'một', 'các'
   ]);
 
   const words = text.toLowerCase()
@@ -64,6 +66,12 @@ function extractContentKeywords(text: string): Array<{word: string, importance: 
     .slice(0, 8);
 }
 
+// Function to highlight keywords in text
+function highlightKeywords(text: string): string {
+  // Return plain text without any highlighting for mobile
+  return text;
+}
+
 export function Level2ContentPreview({
   content,
   title,
@@ -72,8 +80,17 @@ export function Level2ContentPreview({
   phase,
   config,
   onSkipPreview,
-  onSkipWait
+  onSkipWait,
 }: Level2ContentPreviewProps) {
+
+  // Debug logging
+  console.log('🔍 Level2ContentPreview render:', {
+    phase,
+    timeLeft,
+    showContent,
+    contentLength: content?.length || 0,
+    title
+  });
 
   // Extract keywords from content for highlighting
   const contentKeywords = useMemo(() => extractContentKeywords(content), [content]);
@@ -94,7 +111,7 @@ export function Level2ContentPreview({
   const getPhaseMessage = () => {
     switch (phase) {
       case 'showing':
-        return 'Study the content carefully. You won\'t see it again during your response.';
+        return '';
       case 'waiting':
         return 'Content hidden. Please wait before you can start typing your response.';
       case 'ready':
@@ -104,7 +121,7 @@ export function Level2ContentPreview({
     }
   };
 
-  const getPhaseColors = () => {
+  const getPhaseColor = () => {
     switch (phase) {
       case 'showing':
         return { border: '#bfdbfe', background: '#eff6ff' };
@@ -113,7 +130,7 @@ export function Level2ContentPreview({
       case 'ready':
         return { border: '#bbf7d0', background: '#f0fdf4' };
       case 'completed':
-        return { border: '#d1d5db', background: '#f9fafb' };
+        return { border: '#e5e7eb', background: '#f9fafb' };
     }
   };
 
@@ -124,7 +141,7 @@ export function Level2ContentPreview({
       case 'waiting':
         return '#f97316';
       case 'ready':
-        return '#16a34a';
+        return '#22c55e';
       case 'completed':
         return '#6b7280';
     }
@@ -132,48 +149,39 @@ export function Level2ContentPreview({
 
   const getProgressPercentage = () => {
     if (phase === 'ready' || phase === 'completed') return 100;
-
-    const totalTime = phase === 'showing'
-      ? config.previewDurationSeconds
+    
+    const totalTime = phase === 'showing' 
+      ? config.previewDurationSeconds 
       : config.waitDurationSeconds;
-
+    
     return ((totalTime - timeLeft) / totalTime) * 100;
   };
 
-  const phaseColors = getPhaseColors();
+  const phaseColors = getPhaseColor();
 
   return (
-    <View style={[
-      styles.container,
-      {
-        borderColor: phaseColors.border,
-        backgroundColor: phaseColors.background,
-      }
-    ]}>
+    <View style={[styles.container, {
+      borderColor: phaseColors.border,
+      backgroundColor: phaseColors.background,
+    }]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          {getPhaseIcon()}
-          <View style={styles.headerText}>
-            <Text style={[styles.headerTitle, { color: currentColors.foreground }]}>
-              {phase === 'showing' && 'Content Preview'}
-              {phase === 'waiting' && 'Preparation Phase'}
-              {phase === 'ready' && 'Ready to Respond'}
-              {phase === 'completed' && 'Response Complete'}
-            </Text>
-            <Text style={[styles.headerSubtitle, { color: currentColors.muted }]}>
-              {getPhaseMessage()}
-            </Text>
-          </View>
+          <Ionicons 
+            name="eye" 
+            size={20} 
+            color={phase === 'showing' ? '#2563eb' : '#ea580c'} 
+          />
+          <ThemedText style={styles.headerTitle}>Content Preview</ThemedText>
         </View>
 
-        {/* Timer */}
-        {(phase === 'showing' || phase === 'waiting') && (
-          <View style={styles.timer}>
-            <Ionicons name="time" size={16} color={currentColors.muted} />
-            <Text style={[styles.timerText, { color: currentColors.foreground }]}>
+        {/* Timer - chỉ hiển thị khi không phải waiting phase */}
+        {(phase === 'showing') && (
+          <View style={styles.timerContainer}>
+            <Ionicons name="time" size={16} color="#6b7280" />
+            <ThemedText style={styles.timerText}>
               {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
-            </Text>
+            </ThemedText>
           </View>
         )}
       </View>
@@ -181,8 +189,8 @@ export function Level2ContentPreview({
       {/* Progress Bar */}
       {config.showProgressBar && (phase === 'showing' || phase === 'waiting') && (
         <View style={styles.progressBarContainer}>
-          <View style={[styles.progressBarBackground, { backgroundColor: '#e5e7eb' }]}>
-            <View
+          <View style={styles.progressBarBackground}>
+            <View 
               style={[
                 styles.progressBarFill,
                 {
@@ -197,180 +205,144 @@ export function Level2ContentPreview({
 
       {/* Enhanced Content Display with Keyword Highlighting */}
       {showContent && phase === 'showing' ? (
-        <ScrollView style={styles.contentScrollView} showsVerticalScrollIndicator={false}>
+        <View style={styles.contentSection}>
           {/* Main Content Card */}
-          <View style={[styles.contentCard, { backgroundColor: '#ffffff' }]}>
-            <View style={[styles.contentHeader, { borderBottomColor: '#dbeafe' }]}>
-              <View style={styles.contentHeaderLeft}>
-                <View style={[styles.contentIconContainer, { backgroundColor: '#dbeafe' }]}>
-                  <Ionicons name="book" size={20} color="#2563eb" />
-                </View>
-                <Text style={[styles.contentTitle, { color: currentColors.foreground }]}>
-                  {title}
-                </Text>
-              </View>
-              <View style={styles.contentHeaderRight}>
-                <MaterialCommunityIcons name="star" size={16} color="#3b82f6" />
-                <Text style={[styles.studyMaterialLabel, { color: '#2563eb' }]}>
-                  Study Material
-                </Text>
-              </View>
-            </View>
+          <View style={styles.contentCard}>
+                         <View style={styles.contentHeader}>
+               <View style={styles.contentHeaderLeft}>
+                 <View style={styles.contentIconBadge}>
+                   <MaterialCommunityIcons name="book-open-page-variant" size={20} color="#2563eb" />
+                 </View>
+                 <ThemedText style={styles.contentTitle}>
+                   {title}
+                 </ThemedText>
+               </View>
+             </View>
 
-            <View style={styles.contentBody}>
-              {content && content.trim() ? (
-                content.split('\n').map((paragraph, index) => (
-                  paragraph.trim() ? (
-                    <Text key={index} style={[styles.contentParagraph, { color: '#1f2937' }]}>
-                      {paragraph.trim()}
-                    </Text>
-                  ) : null
-                ))
-              ) : (
-                <View style={styles.noContentContainer}>
-                  <Text style={[styles.noContentIcon, { color: currentColors.muted }]}>⚠️</Text>
-                  <Text style={[styles.noContentTitle, { color: currentColors.muted }]}>
-                    No content available
-                  </Text>
-                  <Text style={[styles.noContentMessage, { color: currentColors.muted }]}>
-                    Content is empty or not loaded properly.
-                  </Text>
-                  <Text style={[styles.noContentDebug, { color: currentColors.muted }]}>
-                    Debug: content length = {content?.length || 0}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Keywords Preview Card */}
-          {contentKeywords.length > 0 && (
-            <View style={[styles.keywordsCard, { backgroundColor: '#f8fafc' }]}>
-              <View style={styles.keywordsHeader}>
-                <View style={[styles.keywordsIconContainer, { backgroundColor: '#e0e7ff' }]}>
-                  <Ionicons name="pricetag" size={16} color="#4f46e5" />
-                </View>
-                <Text style={[styles.keywordsTitle, { color: '#3730a3' }]}>
-                  Key Terms to Remember
-                </Text>
-                <MaterialCommunityIcons name="target" size={12} color="#6366f1" />
-              </View>
-              <View style={styles.keywordsContainer}>
-                {contentKeywords.map((keyword, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.keywordTag,
-                      {
-                        backgroundColor: keyword.importance === 'high'
-                          ? '#fefce8'
-                          : keyword.importance === 'medium'
-                          ? '#dbeafe'
-                          : '#f3f4f6',
-                        borderColor: keyword.importance === 'high'
-                          ? '#facc15'
-                          : keyword.importance === 'medium'
-                          ? '#60a5fa'
-                          : '#d1d5db',
-                      }
-                    ]}
-                  >
-                    <Text style={[
-                      styles.keywordText,
-                      {
-                        color: keyword.importance === 'high'
-                          ? '#a16207'
-                          : keyword.importance === 'medium'
-                          ? '#1d4ed8'
-                          : '#374151',
-                      }
-                    ]}>
-                      {keyword.word}
-                    </Text>
+            <ScrollView
+              style={styles.contentScrollView}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.scrollContent}
+            >
+              <View style={styles.contentBody}>
+                {content && content.trim() ? (
+                  content.split('\n').map((paragraph, index) => (
+                    paragraph.trim() ? (
+                      <ThemedText key={index} style={styles.contentParagraph}>
+                        {highlightKeywords(paragraph.trim())}
+                      </ThemedText>
+                    ) : null
+                  ))
+                ) : (
+                  <View style={styles.noContentContainer}>
+                    <ThemedText style={styles.noContentIcon}>⚠️</ThemedText>
+                    <ThemedText style={styles.noContentTitle}>No content available</ThemedText>
+                    <ThemedText style={styles.noContentMessage}>
+                      Content is empty or not loaded properly.
+                    </ThemedText>
+                    <ThemedText style={styles.noContentDebug}>
+                      Debug: content length = {content?.length || 0}
+                    </ThemedText>
                   </View>
-                ))}
+                )}
               </View>
-              <Text style={[styles.keywordsTip, { color: '#4f46e5' }]}>
-                💡 Focus on these terms when writing your response
-              </Text>
-            </View>
-          )}
-        </ScrollView>
-      ) : phase === 'waiting' ? (
-        <View style={[styles.phaseContainer, { backgroundColor: '#fff7ed' }]}>
-          <View style={[styles.phaseIconContainer, { backgroundColor: '#fed7aa' }]}>
-            <Ionicons name="eye-off" size={48} color="#ea580c" />
+            </ScrollView>
           </View>
-          <Text style={[styles.phaseTitle, { color: '#9a3412' }]}>Content Hidden</Text>
-          <Text style={[styles.phaseMessage, { color: '#c2410c' }]}>
-            Think about what you just read and prepare your response
-          </Text>
-          <View style={styles.phaseHint}>
-            <MaterialCommunityIcons name="brain" size={16} color="#ea580c" />
-            <Text style={[styles.phaseHintText, { color: '#ea580c' }]}>
-              Processing time helps retention
-            </Text>
-          </View>
+
+
         </View>
+      ) : phase === 'waiting' ? (
+        (() => {
+          console.log('🎯 Rendering waiting phase with timeLeft:', timeLeft);
+          return (
+            <View style={styles.phaseCard}>
+              <View style={styles.phaseIconContainer}>
+                <Ionicons name="eye-off" size={48} color="#ea580c" />
+              </View>
+          <ThemedText style={styles.phaseTitle}>Content Hidden</ThemedText>
+          <ThemedText style={styles.phaseMessage}>
+            Think about what you just read and prepare your response
+          </ThemedText>
+          
+          {/* Countdown Timer for Waiting Phase */}
+          <View style={styles.waitingCountdownContainer}>
+            <View style={styles.waitingCountdownTimer}>
+              <Ionicons name="time" size={20} color="#ea580c" />
+              <ThemedText style={styles.waitingCountdownText}>
+                {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
+              </ThemedText>
+            </View>
+            <ThemedText style={styles.waitingCountdownLabel}>
+              Starting in...
+            </ThemedText>
+          </View>
+          
+          <View style={styles.phaseHint}>
+            <Ionicons name="bulb-outline" size={16} color="#ea580c" />
+            <ThemedText style={styles.phaseHintText}>
+              Processing time helps retention
+            </ThemedText>
+          </View>
+            </View>
+          );
+        })()
       ) : phase === 'ready' ? (
-        <View style={[styles.phaseContainer, { backgroundColor: '#f0fdf4' }]}>
-          <View style={[styles.phaseIconContainer, { backgroundColor: '#bbf7d0' }]}>
+        <View style={styles.phaseCard}>
+          <View style={styles.phaseIconContainer}>
             <MaterialCommunityIcons name="brain" size={48} color="#16a34a" />
           </View>
-          <Text style={[styles.phaseTitle, { color: '#14532d' }]}>Ready to Write!</Text>
-          <Text style={[styles.phaseMessage, { color: '#15803d' }]}>
+          <ThemedText style={styles.phaseTitle}>Ready to Write!</ThemedText>
+          <ThemedText style={styles.phaseMessage}>
             Express the content in your own words from memory
-          </Text>
+          </ThemedText>
           <View style={styles.readyHints}>
             <View style={styles.readyHint}>
               <MaterialCommunityIcons name="target" size={16} color="#16a34a" />
-              <Text style={[styles.readyHintText, { color: '#16a34a' }]}>
+              <ThemedText style={styles.readyHintText}>
                 Include key concepts
-              </Text>
+              </ThemedText>
             </View>
             <View style={styles.readyHint}>
-              <MaterialCommunityIcons name="star" size={16} color="#16a34a" />
-              <Text style={[styles.readyHintText, { color: '#16a34a' }]}>
+              <Ionicons name="sparkles" size={16} color="#16a34a" />
+              <ThemedText style={styles.readyHintText}>
                 Use your own words
-              </Text>
+              </ThemedText>
             </View>
           </View>
         </View>
       ) : null}
 
       {/* Skip Buttons */}
-      <View style={styles.footer}>
-        <View style={styles.footerLeft}>
-          <Ionicons name="alert-circle" size={16} color={currentColors.muted} />
-          <Text style={[styles.footerText, { color: currentColors.muted }]}>
+      <View style={styles.skipButtonsContainer}>
+        <View style={styles.skipButtonsLeft}>
+          <Ionicons name="information-circle" size={16} color="#6b7280" />
+          <ThemedText style={styles.skipButtonsText}>
             {phase === 'showing' && 'Study carefully - you won\'t see this again'}
             {phase === 'waiting' && 'This prevents memorization and tests true understanding'}
             {phase === 'ready' && 'Write from memory to demonstrate comprehension'}
-          </Text>
+          </ThemedText>
         </View>
 
-        <View style={styles.footerRight}>
+        <View style={styles.skipButtonsRight}>
           {phase === 'showing' && config.allowSkipPreview && onSkipPreview && (
             <TouchableOpacity
               onPress={onSkipPreview}
-              style={[styles.skipButton, { backgroundColor: '#dbeafe', borderColor: '#93c5fd' }]}
-              activeOpacity={0.8}
+              style={styles.skipButtonPreview}
             >
-              <Text style={[styles.skipButtonText, { color: '#1d4ed8' }]}>
+              <ThemedText style={styles.skipButtonTextPreview}>
                 Skip Preview
-              </Text>
+              </ThemedText>
             </TouchableOpacity>
           )}
-
+          
           {phase === 'waiting' && config.allowSkipWait && onSkipWait && (
             <TouchableOpacity
               onPress={onSkipWait}
-              style={[styles.skipButton, { backgroundColor: '#fed7aa', borderColor: '#fdba74' }]}
-              activeOpacity={0.8}
+              style={styles.skipButtonWait}
             >
-              <Text style={[styles.skipButtonText, { color: '#c2410c' }]}>
+              <ThemedText style={styles.skipButtonTextWait}>
                 Skip Wait
-              </Text>
+              </ThemedText>
             </TouchableOpacity>
           )}
         </View>
@@ -378,20 +350,16 @@ export function Level2ContentPreview({
 
       {/* Anti-Rote Learning Explanation */}
       {phase === 'showing' && (
-        <View style={[styles.explanationContainer, { backgroundColor: '#dbeafe', borderColor: '#93c5fd' }]}>
-          <View style={styles.explanationContent}>
-            <Ionicons name="alert-circle" size={16} color="#1d4ed8" style={styles.explanationIcon} />
-            <View style={styles.explanationText}>
-              <Text style={[styles.explanationTitle, { color: '#1d4ed8' }]}>
-                Why this approach?
-              </Text>
-              <Text style={[styles.explanationMessage, { color: '#1d4ed8' }]}>
-                This preview-and-hide method ensures you truly understand the content rather than
-                just copying it. You'll need to demonstrate genuine comprehension by expressing
-                the ideas in your own words from memory.
-              </Text>
-            </View>
+        <View style={styles.explanationCard}>
+          <View style={styles.explanationHeader}>
+            <Ionicons name="information-circle" size={16} color="#2563eb" />
+            <ThemedText style={styles.explanationTitle}>
+              Why this approach?
+            </ThemedText>
           </View>
+                     <ThemedText style={styles.explanationText}>
+             This method tests true understanding by requiring you to express ideas in your own words from memory.
+           </ThemedText>
         </View>
       )}
     </View>
@@ -400,130 +368,167 @@ export function Level2ContentPreview({
 
 export type { ContentPreviewConfig };
 
-const { width: screenWidth } = Dimensions.get('window');
-
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.lg,
+    borderRadius: 8,
     borderWidth: 2,
-    ...Shadows.md,
-    overflow: 'hidden',
+    padding: 12, // giảm từ 16 xuống 12
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
 
   // Header
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    justifyContent: 'space-between',
+    marginBottom: 4, // giảm từ 8 xuống 4
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
   },
   headerText: {
-    marginLeft: 12,
+    marginLeft: 8,
     flex: 1,
   },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+    marginLeft: 8,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
+    color: '#6b7280',
     lineHeight: 16,
   },
-  timer: {
+
+  // Timer
+  timerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+    marginTop: 2,
   },
   timerText: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginLeft: 4,
+    fontSize: 16,
+    fontWeight: '700',
+    marginLeft: 3,
+    color: '#111827',
   },
 
   // Progress Bar
   progressBarContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+    marginBottom: 8, // giảm từ 12 xuống 8
   },
   progressBarBackground: {
-    height: 4,
-    borderRadius: 2,
+    height: 8,
+    backgroundColor: '#e5e7eb',
+    borderRadius: 4,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 4,
   },
 
-  // Content Scroll View
-  contentScrollView: {
-    maxHeight: screenWidth * 0.8, // Responsive height
-    paddingHorizontal: 16,
+  // Content Section
+  contentSection: {
+    marginBottom: 6, // giảm từ 8 xuống 6
   },
 
   // Content Card
   contentCard: {
-    borderRadius: BorderRadius.lg,
-    ...Shadows.sm,
-    marginBottom: 16,
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    marginBottom: 12,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   contentHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
+    alignItems: 'flex-start',
+    padding: 12,
     borderBottomWidth: 1,
+    borderBottomColor: '#dbeafe',
+    backgroundColor: '#f8fafc',
   },
   contentHeaderLeft: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     flex: 1,
   },
-  contentIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  contentIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#dbeafe',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 10,
+    marginTop: 2,
   },
   contentTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
     flex: 1,
+    lineHeight: 20,
   },
-  contentHeaderRight: {
+  contentBadge: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  studyMaterialLabel: {
-    fontSize: 12,
+  contentBadgeText: {
+    fontSize: 11,
+    color: '#3b82f6',
     fontWeight: '500',
     marginLeft: 4,
   },
+  contentScrollView: {
+    maxHeight: 300,
+  },
+  scrollContent: {
+    paddingBottom: 10,
+  },
   contentBody: {
     padding: 16,
+    paddingTop: 12,
   },
   contentParagraph: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#1f2937',
     marginBottom: 12,
+    textAlign: 'justify',
+    flexWrap: 'wrap',
   },
 
-  // No Content
+  // No Content State
   noContentContainer: {
     alignItems: 'center',
-    padding: 32,
+    padding: 24,
   },
   noContentIcon: {
     fontSize: 32,
@@ -532,91 +537,59 @@ const styles = StyleSheet.create({
   noContentTitle: {
     fontSize: 16,
     fontWeight: '600',
+    color: '#9ca3af',
     marginBottom: 4,
   },
   noContentMessage: {
     fontSize: 14,
+    color: '#9ca3af',
     textAlign: 'center',
-    marginBottom: 8,
   },
   noContentDebug: {
     fontSize: 12,
-    fontStyle: 'italic',
+    color: '#9ca3af',
+    marginTop: 8,
   },
 
-  // Keywords Card
-  keywordsCard: {
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  keywordsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  keywordsIconContainer: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  keywordsTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    flex: 1,
-  },
-  keywordsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  keywordTag: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-  },
-  keywordText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  keywordsTip: {
-    fontSize: 12,
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
 
-  // Phase Container
-  phaseContainer: {
+
+  // Phase Card
+  phaseCard: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    backgroundColor: '#fff7ed',
+    padding: 24,
+    marginBottom: 12,
     alignItems: 'center',
-    padding: 32,
-    borderRadius: BorderRadius.lg,
-    margin: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   phaseIconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
+    backgroundColor: 'rgba(255, 247, 237, 0.8)',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
   },
   phaseTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 4,
     textAlign: 'center',
   },
   phaseMessage: {
-    fontSize: 14,
+    fontSize: 12,
     textAlign: 'center',
-    marginBottom: 16,
+    marginBottom: 8,
+    color: '#6b7280',
   },
   phaseHint: {
     flexDirection: 'row',
@@ -628,7 +601,9 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   readyHints: {
-    gap: 8,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 16,
   },
   readyHint: {
     flexDirection: 'row',
@@ -640,64 +615,101 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
 
-  // Footer
-  footer: {
+  // Skip Buttons
+  skipButtonsContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 0, 0, 0.1)',
   },
-  footerLeft: {
+  skipButtonsLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
-  footerText: {
+  skipButtonsText: {
     fontSize: 12,
+    color: '#6b7280',
     marginLeft: 8,
     flex: 1,
   },
-  footerRight: {
+  skipButtonsRight: {
     flexDirection: 'row',
+    gap: 8,
   },
-  skipButton: {
+  skipButtonPreview: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
+    borderRadius: 6,
+    backgroundColor: '#dbeafe',
   },
-  skipButtonText: {
+  skipButtonTextPreview: {
     fontSize: 12,
+    color: '#1e40af',
+    fontWeight: '500',
+  },
+  skipButtonWait: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#fed7aa',
+  },
+  skipButtonTextWait: {
+    fontSize: 12,
+    color: '#c2410c',
     fontWeight: '500',
   },
 
-  // Explanation
-  explanationContainer: {
-    margin: 16,
-    borderRadius: BorderRadius.lg,
+  // Explanation Card
+  explanationCard: {
+    backgroundColor: '#dbeafe',
+    borderRadius: 6,
     borderWidth: 1,
-    padding: 16,
+    borderColor: '#93c5fd',
+    padding: 10,
+    marginTop: 12,
   },
-  explanationContent: {
+  explanationHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  explanationIcon: {
-    marginTop: 2,
-    marginRight: 8,
-  },
-  explanationText: {
-    flex: 1,
+    alignItems: 'center',
+    marginBottom: 3,
   },
   explanationTitle: {
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '600',
-    marginBottom: 4,
+    marginLeft: 6,
+    color: '#1e40af',
   },
-  explanationMessage: {
+  explanationText: {
+    fontSize: 10,
+    color: '#1e40af',
+    lineHeight: 14,
+  },
+
+  // Waiting Countdown Styles
+  waitingCountdownContainer: {
+    alignItems: 'center',
+    marginVertical: 12,
+  },
+  waitingCountdownTimer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    marginBottom: 6,
+  },
+  waitingCountdownText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ea580c',
+    marginLeft: 6,
+  },
+  waitingCountdownLabel: {
     fontSize: 12,
-    lineHeight: 16,
+    color: '#ea580c',
+    fontWeight: '500',
   },
 });

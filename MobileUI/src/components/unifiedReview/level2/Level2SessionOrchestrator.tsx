@@ -1,16 +1,18 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
-import { ReviewQuestion } from '@/src/types/unifiedReviewSession';
+import { ThemedView, ThemedText } from '@/src/components/shared/common';
 import { Level2QuestionDisplay } from './Level2QuestionDisplay';
 import { Level2FeedbackDisplay } from './Level2FeedbackDisplay';
+import { ReviewQuestion } from '@/src/types/unifiedReviewSession';
 
 // UnifiedQuestionData interface (matching web version)
 interface UnifiedQuestionData {
@@ -139,120 +141,157 @@ export function Level2SessionOrchestrator({
   level2PopupClosed
 }: Level2SessionOrchestratorProps) {
 
+  // Rotation animation for loading icon
+  const rotationValue = useRef(new Animated.Value(0)).current;
+
+  // Start rotation animation when loading
+  useEffect(() => {
+    if (state.isLoading) {
+      const startRotation = () => {
+        rotationValue.setValue(0);
+        Animated.loop(
+          Animated.timing(rotationValue, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          })
+        ).start();
+      };
+      startRotation();
+    } else {
+      rotationValue.stopAnimation();
+    }
+  }, [state.isLoading, rotationValue]);
+
   // Loading state
   if (state.isLoading && !state.currentAtom) {
     return (
-      <View style={styles.fullScreenContainer}>
+      <ThemedView style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
-          <View style={[styles.iconContainer, styles.loadingIconContainer]}>
-            <ActivityIndicator size="large" color="#7c3aed" />
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <Animated.View style={{
+                transform: [{
+                  rotate: rotationValue.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['0deg', '360deg']
+                  })
+                }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={32}
+                  color="#7c3aed"
+                />
+              </Animated.View>
+            </View>
+            <ThemedText style={styles.primaryText}>
+              Loading understanding session...
+            </ThemedText>
+            <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
+              Preparing comprehension challenges
+            </ThemedText>
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-            Loading understanding session...
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-            Preparing comprehension challenges
-          </Text>
         </View>
-      </View>
+      </ThemedView>
     );
   }
 
   // Error state
   if (state.error) {
     return (
-      <View style={styles.fullScreenContainer}>
+      <ThemedView style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
           <View style={[styles.iconContainer, styles.errorIconContainer]}>
-            <Ionicons name="close-circle" size={32} color="#dc2626" />
+            <Ionicons name="close-circle" size={32} color={currentColors.error} />
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+          <ThemedText style={styles.primaryText}>
             Error Loading Level 2
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+          </ThemedText>
+          <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
             {state.error}
-          </Text>
+          </ThemedText>
           <TouchableOpacity
             onPress={onBackToReview}
             style={[styles.actionButton, styles.primaryButton]}
             activeOpacity={0.8}
           >
-            <Text style={styles.actionButtonText}>Back to Review</Text>
+            <ThemedText style={styles.actionButtonText}>Back to Review</ThemedText>
           </TouchableOpacity>
         </View>
-      </View>
+      </ThemedView>
     );
   }
 
   // No session data
   if (!state.currentAtom) {
     return (
-      <View style={styles.fullScreenContainer}>
+      <ThemedView style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
           <View style={[styles.iconContainer, styles.warningIconContainer]}>
-            <Ionicons name="alert-circle" size={32} color="#f59e0b" />
+            <Ionicons name="alert-circle" size={32} color={currentColors.warning} />
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+          <ThemedText style={styles.primaryText}>
             No Session Data
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+          </ThemedText>
+          <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
             Unable to load Level 2 session data. Please try starting a new session.
-          </Text>
+          </ThemedText>
           <TouchableOpacity
             onPress={onBackToReview}
             style={[styles.actionButton, styles.primaryButton]}
             activeOpacity={0.8}
           >
-            <Text style={styles.actionButtonText}>Back to Review</Text>
+            <ThemedText style={styles.actionButtonText}>Back to Review</ThemedText>
           </TouchableOpacity>
         </View>
-      </View>
+      </ThemedView>
     );
   }
 
   // Session complete
   if (state.sessionComplete) {
     return (
-      <View style={styles.fullScreenContainer}>
+      <ThemedView style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
           <View style={[styles.iconContainer, styles.successIconContainer]}>
-            <Ionicons name="checkmark-circle" size={32} color="#16a34a" />
+            <Ionicons name="checkmark-circle" size={32} color={currentColors.success} />
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+          <ThemedText style={styles.primaryText}>
             Session Complete!
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+          </ThemedText>
+          <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
             You've completed your Level 2 review session. Great work!
-          </Text>
+          </ThemedText>
           <TouchableOpacity
             onPress={onBackToReview}
             style={[styles.actionButton, styles.primaryButton]}
             activeOpacity={0.8}
           >
-            <Text style={styles.actionButtonText}>Back to Review</Text>
+            <ThemedText style={styles.actionButtonText}>Back to Review</ThemedText>
           </TouchableOpacity>
         </View>
-      </View>
+      </ThemedView>
     );
   }
 
   // Show celebration screen when Level 2 is unlocked
   if (state.showCelebration) {
     return (
-      <View style={styles.fullScreenContainer}>
+      <ThemedView style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
           <View style={[styles.iconContainer, styles.celebrationIconContainer]}>
-            <MaterialCommunityIcons name="trophy" size={32} color="#7c3aed" />
+            <MaterialCommunityIcons name="trophy" size={32} color={currentColors.primary} />
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+          <ThemedText style={styles.primaryText}>
             Level 2 Unlocked!
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+          </ThemedText>
+          <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
             {(state.currentAtom as { title?: string })?.title || 'Unknown Atom'}
-          </Text>
-          <Text style={[styles.celebrationText, { color: currentColors.muted }]}>
+          </ThemedText>
+          <ThemedText style={[styles.celebrationText, { color: currentColors.muted }]}>
             Atom {atomIndex + 1} of {totalAtoms}
-          </Text>
+          </ThemedText>
           <View style={styles.celebrationActions}>
             <TouchableOpacity
               onPress={onStartLevel2}
@@ -260,40 +299,55 @@ export function Level2SessionOrchestrator({
               activeOpacity={0.8}
             >
               <MaterialCommunityIcons name="arrow-right" size={16} color="white" />
-              <Text style={styles.actionButtonText}>Continue to Level 2</Text>
+              <ThemedText style={styles.actionButtonText}>Continue to Level 2</ThemedText>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={onBackToReview}
               style={[styles.actionButton, styles.secondaryButton]}
               activeOpacity={0.8}
             >
-              <Text style={[styles.actionButtonText, { color: currentColors.foreground }]}>
+              <ThemedText style={[styles.actionButtonText, { color: currentColors.text }]}>
                 Back to Review
-              </Text>
+              </ThemedText>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </ThemedView>
     );
   }
 
   // Main session interface
   return (
-    <View style={styles.mainContainer}>
+    <ThemedView style={styles.mainContainer}>
       <View style={styles.contentContainer}>
         {!state.currentQuestion ? (
           // Loading question
           <View style={styles.loadingQuestionContainer}>
             <View style={styles.centerContent}>
-              <View style={[styles.iconContainer, styles.loadingIconContainer]}>
-                <ActivityIndicator size="large" color="#7c3aed" />
+              <View style={styles.loadingContainer}>
+                <View style={styles.loadingIconContainer}>
+                  <Animated.View style={{
+                    transform: [{
+                      rotate: rotationValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '360deg']
+                      })
+                    }]
+                  }}>
+                    <MaterialCommunityIcons
+                      name="refresh"
+                      size={32}
+                      color="#7c3aed"
+                    />
+                  </Animated.View>
+                </View>
+                <ThemedText style={styles.primaryText}>
+                  Generating understanding question...
+                </ThemedText>
+                <ThemedText style={[styles.secondaryText, { color: currentColors.muted }]}>
+                  Preparing your comprehension test
+                </ThemedText>
               </View>
-              <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-                Generating understanding question...
-              </Text>
-              <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-                Preparing your comprehension test
-              </Text>
             </View>
           </View>
         ) : state.showFeedback && state.feedback ? (
@@ -316,23 +370,16 @@ export function Level2SessionOrchestrator({
             currentAtom={state.currentAtom}
             userAnswer={state.userAnswer}
             onAnswerChange={onAnswerChange}
-            onSubmit={onSubmitAnswer}
+            onSubmitAnswer={onSubmitAnswer}
             isSubmitting={state.isSubmitting}
             showContentPreview={state.showContentPreview}
             contentPreviewTimeLeft={state.contentPreviewTimeLeft}
             canStartTyping={state.canStartTyping}
-            previewPhase={state.previewPhase}
-            config={{
-              previewDurationSeconds: 8,
-              waitDurationSeconds: 3,
-              showProgressBar: true,
-              allowSkipPreview: false,
-              allowSkipWait: false,
-            }}
+            previewPhase={state.previewPhase === 'completed' ? 'ready' : state.previewPhase}
           />
         )}
       </View>
-    </View>
+    </ThemedView>
   );
 }
 
@@ -340,7 +387,6 @@ const styles = StyleSheet.create({
   // Full screen containers
   fullScreenContainer: {
     flex: 1,
-    backgroundColor: currentColors.background,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -352,27 +398,34 @@ const styles = StyleSheet.create({
 
   // Icon containers
   iconContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
+    ...Shadows.sm,
   },
   loadingIconContainer: {
-    backgroundColor: '#f3f4f6',
+    width: 64,
+    height: 64,
+    backgroundColor: '#f3e8ff', // purple-50 - lighter purple background
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   errorIconContainer: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: currentColors.errorLight,
   },
   warningIconContainer: {
-    backgroundColor: '#fffbeb',
+    backgroundColor: currentColors.warningLight,
   },
   successIconContainer: {
-    backgroundColor: '#f0fdf4',
+    backgroundColor: currentColors.successLight,
   },
   celebrationIconContainer: {
-    backgroundColor: '#faf5ff',
+    backgroundColor: currentColors.primaryLight,
   },
 
   // Text styles
@@ -381,17 +434,19 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 8,
+    lineHeight: 22,
   },
   secondaryText: {
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 24,
-    lineHeight: 20,
+    lineHeight: 18,
   },
   celebrationText: {
     fontSize: 12,
     textAlign: 'center',
     marginBottom: 32,
+    lineHeight: 16,
   },
 
   // Action buttons
@@ -400,14 +455,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderRadius: BorderRadius.lg,
     minWidth: 160,
     gap: 8,
     ...Shadows.sm,
   },
   primaryButton: {
-    backgroundColor: '#3b82f6',
+    backgroundColor: currentColors.primary,
   },
   secondaryButton: {
     backgroundColor: currentColors.card,
@@ -422,18 +477,17 @@ const styles = StyleSheet.create({
 
   // Celebration actions
   celebrationActions: {
-    gap: 12,
+    gap: 16,
     width: '100%',
   },
 
   // Main session interface
   mainContainer: {
     flex: 1,
-    backgroundColor: currentColors.background,
   },
   contentContainer: {
     flex: 1,
-    paddingTop: 8,
+    paddingTop: 16,
   },
 
   // Loading question
@@ -442,5 +496,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     minHeight: 400,
+    paddingHorizontal: 24,
+  },
+
+  // Loading states
+  loadingContainer: {
+    alignItems: 'center',
   },
 });

@@ -1,14 +1,13 @@
 import React from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
+import { ThemedText, ThemedView } from '@/src/components/shared/common';
 
 // Level 2 Constants
 const LEVEL2_CONSTANTS = {
@@ -179,219 +178,152 @@ export function Level2FeedbackDisplay({
   const evaluationColors = getEvaluationLevelColors(feedback.evaluationLevel as Level2EvaluationLevel);
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.content}>
-        {/* Main Header Card - Compact */}
-        <View style={[styles.headerCard, { backgroundColor: currentColors.card }]}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerLeft}>
-              {getScoreIcon()}
-              <View style={styles.headerText}>
-                <Text style={[styles.headerTitle, { color: currentColors.foreground }]}>
-                  {feedback.isCorrect ? 'Well Done!' : 'Keep Improving!'}
-                </Text>
-                <Text style={[styles.headerSubtitle, { color: currentColors.muted }]}>
-                  AI Evaluation Complete
-                </Text>
+    <ThemedView style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          {/* Main Header Card - Mobile Optimized */}
+          <ThemedView style={[styles.headerCard, { backgroundColor: currentColors.card }]}>
+            <View style={styles.headerContent}>
+              <View style={styles.headerLeft}>
+                {getScoreIcon()}
+                <View style={styles.headerText}>
+                  <ThemedText style={styles.headerTitle}>
+                    {feedback.isCorrect ? 'Well Done!' : 'Keep Improving!'}
+                  </ThemedText>
+                  <ThemedText style={[styles.headerSubtitle, { color: currentColors.muted }]}>
+                    Level 2 Complete
+                  </ThemedText>
+                </View>
               </View>
-            </View>
 
-            <View style={styles.headerRight}>
-              <Text style={[styles.scoreText, { color: getScoreColor(feedback.score) }]}>
-                {feedback.score}%
-              </Text>
-              <View style={[
-                styles.evaluationBadge,
-                {
-                  backgroundColor: evaluationColors.background,
-                  borderColor: evaluationColors.border,
-                }
-              ]}>
-                <Text style={[styles.evaluationBadgeText, { color: evaluationColors.text }]}>
-                  {feedback.evaluationLevel}
-                </Text>
+              <View style={styles.headerRight}>
+                <ThemedText style={[styles.scoreText, { color: getScoreColor(feedback.score) }]}>
+                  {feedback.score}%
+                </ThemedText>
+                <View style={[
+                  styles.evaluationBadge,
+                  {
+                    backgroundColor: evaluationColors.background,
+                    borderColor: evaluationColors.border,
+                  }
+                ]}>
+                  <ThemedText style={[styles.evaluationBadgeText, { color: evaluationColors.text }]}>
+                    {feedback.evaluationLevel}
+                  </ThemedText>
+                </View>
               </View>
             </View>
-          </View>
 
           {/* Level 3 Unlock - Inline */}
           {feedback.shouldProgress && (
             <View style={styles.level3UnlockCard}>
               <View style={styles.level3UnlockContent}>
-                <MaterialCommunityIcons name="star" size={20} color="#7c3aed" />
+                <MaterialCommunityIcons name="star" size={20} color={currentColors.primary} />
                 <View style={styles.level3UnlockText}>
-                  <Text style={styles.level3UnlockTitle}>Level 3 Unlocked!</Text>
-                  <Text style={styles.level3UnlockMessage}>
-                    Excellent work! You've demonstrated mastery and unlocked Level 3 for this atom.
-                  </Text>
+                  <ThemedText style={styles.level3UnlockTitle}>Level 3 Unlocked!</ThemedText>
+                  <ThemedText style={styles.level3UnlockMessage}>
+                    Great! You've unlocked Level 3 for this atom.
+                  </ThemedText>
                 </View>
               </View>
             </View>
           )}
-        </View>
+          </ThemedView>
 
-        {/* Main Content - Mobile Layout */}
-        <View style={styles.mainContent}>
-          {/* Quick Feedback */}
-          <View style={[styles.feedbackCard, { backgroundColor: currentColors.card }]}>
-            <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>Quick Feedback</Text>
-            <View style={[styles.feedbackContent, { backgroundColor: currentColors.accent }]}>
-              <Text style={[styles.feedbackText, { color: currentColors.foreground }]}>
-                {feedback.feedback}
-              </Text>
+          {/* Main Content - Mobile Optimized */}
+          <View style={styles.mainContent}>
+          {/* Essential Feedback - Simplified */}
+          <ThemedView style={[styles.feedbackCard, { backgroundColor: currentColors.card }]}>
+            <View style={styles.feedbackHeader}>
+              <MaterialCommunityIcons name="message-text" size={16} color="#2563eb" />
+              <ThemedText style={styles.cardTitle}>AI Feedback</ThemedText>
             </View>
-          </View>
+            <View style={[styles.feedbackContent, { backgroundColor: currentColors.accent }]}>
+              <ThemedText style={styles.feedbackText}>
+                {feedback.feedback}
+              </ThemedText>
+            </View>
+          </ThemedView>
 
-          {/* Performance Metrics - Compact */}
+          {/* Key Metrics - Mobile Focused */}
           <View style={[styles.metricsCard, { backgroundColor: currentColors.card }]}>
             <View style={styles.metricsHeader}>
-              <MaterialCommunityIcons name="trending-up" size={16} color="#2563eb" />
-              <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                Performance Metrics
-              </Text>
+              <MaterialCommunityIcons name="chart-line" size={16} color="#2563eb" />
+              <ThemedText style={styles.cardTitle}>Your Performance</ThemedText>
             </View>
 
-            {/* Core Metrics */}
-            <View style={styles.coreMetrics}>
-              {/* Semantic Similarity */}
-              <View style={styles.semanticCard}>
-                <View style={styles.metricHeader}>
-                  <MaterialCommunityIcons name="brain" size={12} color="#2563eb" />
-                  <Text style={styles.metricLabel}>Semantic Similarity</Text>
+            {/* Core Metrics - Simplified */}
+            <View style={styles.coreMetricsSimplified}>
+              <View style={styles.metricRow}>
+                <View style={styles.metricInfo}>
+                  <MaterialCommunityIcons name="lightbulb-on" size={14} color="#2563eb" />
+                  <ThemedText style={styles.metricLabel}>Understanding</ThemedText>
                 </View>
-                <View style={styles.progressContainer}>
-                  <View style={styles.progressBackground}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: '#2563eb',
-                          width: `${semanticSimilarity}%`,
-                        }
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.progressText}>
-                    {semanticSimilarity.toFixed(1)}%
-                  </Text>
-                </View>
+                <ThemedText style={[styles.metricValue, { color: '#2563eb' }]}>
+                  {semanticSimilarity.toFixed(0)}%
+                </ThemedText>
               </View>
 
-              {/* Concept Coverage */}
-              <View style={styles.conceptCard}>
-                <View style={styles.metricHeader}>
-                  <MaterialCommunityIcons name="target" size={12} color="#059669" />
-                  <Text style={styles.metricLabel}>Concept Coverage</Text>
+              <View style={styles.metricRow}>
+                <View style={styles.metricInfo}>
+                  <MaterialCommunityIcons name="target" size={14} color="#059669" />
+                  <ThemedText style={styles.metricLabel}>Concept Coverage</ThemedText>
                 </View>
-                <View style={styles.progressContainer}>
-                  <View style={styles.progressBackground}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: '#059669',
-                          width: `${conceptCoverage}%`,
-                        }
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.progressText}>
-                    {conceptCoverage.toFixed(1)}%
-                  </Text>
-                </View>
+                <ThemedText style={[styles.metricValue, { color: '#059669' }]}>
+                  {conceptCoverage.toFixed(0)}%
+                </ThemedText>
               </View>
-            </View>
 
-            {/* Additional Metrics */}
-            <View style={styles.additionalMetrics}>
-              <View style={styles.metricItem}>
-                <Text style={[styles.metricValue, { color: '#2563eb' }]}>
-                  {feedback.score.toFixed(1)}%
-                </Text>
-                <Text style={[styles.metricName, { color: currentColors.muted }]}>Score</Text>
-              </View>
-              <View style={styles.metricItem}>
-                <Text style={[styles.metricValue, { color: '#2563eb' }]}>
+              <View style={styles.metricRow}>
+                <View style={styles.metricInfo}>
+                  <MaterialCommunityIcons name="clock" size={14} color="#7c3aed" />
+                  <ThemedText style={styles.metricLabel}>Response Time</ThemedText>
+                </View>
+                <ThemedText style={[styles.metricValue, { color: '#7c3aed' }]}>
                   {feedback.responseTimeMs ? (feedback.responseTimeMs / 1000).toFixed(0) : '0'}s
-                </Text>
-                <Text style={[styles.metricName, { color: currentColors.muted }]}>Time</Text>
-              </View>
-              <View style={styles.metricItem}>
-                <Text style={[styles.metricValue, { color: '#2563eb' }]}>
-                  {conceptCoverage.toFixed(1)}%
-                </Text>
-                <Text style={[styles.metricName, { color: currentColors.muted }]}>Mastery</Text>
+                </ThemedText>
               </View>
             </View>
-
-            {/* Quality Metrics */}
-            {feedback.detailedAnalysis?.qualityMetrics && (
-              <View style={styles.qualityMetrics}>
-                <Text style={[styles.qualityTitle, { color: currentColors.foreground }]}>
-                  Quality Analysis
-                </Text>
-                <View style={styles.qualityGrid}>
-                  <View style={styles.clarityMetric}>
-                    <Text style={styles.qualityValue}>
-                      {(feedback.detailedAnalysis.qualityMetrics.clarity * 100).toFixed(0)}%
-                    </Text>
-                    <Text style={styles.qualityLabel}>Clarity</Text>
-                  </View>
-                  <View style={styles.completenessMetric}>
-                    <Text style={styles.qualityValue}>
-                      {(feedback.detailedAnalysis.qualityMetrics.completeness * 100).toFixed(0)}%
-                    </Text>
-                    <Text style={styles.qualityLabel}>Complete</Text>
-                  </View>
-                  <View style={styles.accuracyMetric}>
-                    <Text style={styles.qualityValue}>
-                      {(feedback.detailedAnalysis.qualityMetrics.accuracy * 100).toFixed(0)}%
-                    </Text>
-                    <Text style={styles.qualityLabel}>Accuracy</Text>
-                  </View>
-                </View>
-              </View>
-            )}
           </View>
 
-          {/* Concepts Analysis - Compact */}
+          {/* Key Concepts - Mobile Simplified */}
           {(feedback.identifiedConcepts?.length || feedback.missingConcepts?.length) && (
             <View style={[styles.conceptsCard, { backgroundColor: currentColors.card }]}>
               <View style={styles.conceptsHeader}>
                 <MaterialCommunityIcons name="lightbulb" size={16} color="#7c3aed" />
-                <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                  Concept Analysis
-                </Text>
+                <ThemedText style={[styles.cardTitle, { color: currentColors.foreground }]}>
+                  Key Concepts
+                </ThemedText>
               </View>
 
-              {/* Identified Concepts */}
+              {/* Identified Concepts - Top 3 only */}
               {feedback.identifiedConcepts && feedback.identifiedConcepts.length > 0 && (
                 <View style={styles.identifiedSection}>
                   <View style={styles.conceptSectionHeader}>
                     <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                    <Text style={styles.conceptSectionTitle}>Identified ({feedback.identifiedConcepts.length})</Text>
+                    <ThemedText style={styles.conceptSectionTitle}>You Covered</ThemedText>
                   </View>
                   <View style={styles.conceptsList}>
-                    {feedback.identifiedConcepts.slice(0, 6).map((concept, index) => (
+                    {feedback.identifiedConcepts.slice(0, 3).map((concept, index) => (
                       <View key={index} style={styles.identifiedConcept}>
-                        <Text style={styles.identifiedConceptText}>{concept}</Text>
+                        <ThemedText style={styles.identifiedConceptText}>{concept}</ThemedText>
                       </View>
                     ))}
                   </View>
                 </View>
               )}
 
-              {/* Missing Concepts */}
+              {/* Missing Concepts - Top 3 only */}
               {feedback.missingConcepts && feedback.missingConcepts.length > 0 && (
                 <View style={styles.missingSection}>
                   <View style={styles.conceptSectionHeader}>
                     <Ionicons name="alert-circle" size={12} color="#ea580c" />
-                    <Text style={styles.conceptSectionTitle}>Missing ({feedback.missingConcepts.length})</Text>
+                    <ThemedText style={styles.conceptSectionTitle}>To Review</ThemedText>
                   </View>
                   <View style={styles.conceptsList}>
-                    {feedback.missingConcepts.slice(0, 6).map((concept, index) => (
+                    {feedback.missingConcepts.slice(0, 3).map((concept, index) => (
                       <View key={index} style={styles.missingConcept}>
-                        <Text style={styles.missingConceptText}>{concept}</Text>
+                        <ThemedText style={styles.missingConceptText}>{concept}</ThemedText>
                       </View>
                     ))}
                   </View>
@@ -400,90 +332,43 @@ export function Level2FeedbackDisplay({
             </View>
           )}
 
-          {/* Detailed Feedback */}
-          {feedback.detailedFeedback && (
-            <View style={[styles.detailedFeedbackCard, { backgroundColor: currentColors.card }]}>
-              <View style={styles.detailedFeedbackHeader}>
-                <MaterialCommunityIcons name="message-text" size={16} color="#6366f1" />
-                <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                  Detailed Analysis
-                </Text>
-              </View>
-              <View style={[styles.detailedFeedbackContent, { backgroundColor: currentColors.accent }]}>
-                <Text style={[styles.detailedFeedbackText, { color: currentColors.foreground }]}>
-                  {feedback.detailedFeedback}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Strengths and Improvements - Compact */}
+          {/* Growth Tips - Mobile Focused */}
           {(feedback.strengths?.length || feedback.areasForImprovement?.length) && (
             <View style={[styles.improvementCard, { backgroundColor: currentColors.card }]}>
               <View style={styles.improvementHeader}>
                 <MaterialCommunityIcons name="trending-up" size={16} color="#059669" />
-                <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                  Growth Insights
-                </Text>
+                <ThemedText style={[styles.cardTitle, { color: currentColors.foreground }]}>
+                  Growth Tips
+                </ThemedText>
               </View>
 
-              {/* Strengths */}
+              {/* Top Strength */}
               {feedback.strengths && feedback.strengths.length > 0 && (
                 <View style={styles.strengthsSection}>
                   <View style={styles.strengthsHeader}>
                     <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                    <Text style={styles.strengthsTitle}>Strengths</Text>
+                    <ThemedText style={styles.strengthsTitle}>What You Did Well</ThemedText>
                   </View>
-                  <View style={styles.strengthsList}>
-                    {feedback.strengths.slice(0, 3).map((strength, index) => (
-                      <View key={index} style={styles.strengthItem}>
-                        <View style={styles.strengthBullet} />
-                        <Text style={styles.strengthText}>{strength}</Text>
-                      </View>
-                    ))}
+                  <View style={styles.strengthItem}>
+                    <View style={styles.strengthBullet} />
+                    <ThemedText style={styles.strengthText}>{feedback.strengths[0]}</ThemedText>
                   </View>
                 </View>
               )}
 
-              {/* Areas for Improvement */}
+              {/* Top Improvement Area */}
               {feedback.areasForImprovement && feedback.areasForImprovement.length > 0 && (
                 <View style={styles.improvementsSection}>
                   <View style={styles.improvementsHeader}>
                     <Ionicons name="bulb" size={12} color="#ea580c" />
-                    <Text style={styles.improvementsTitle}>Areas to Improve</Text>
+                    <ThemedText style={styles.improvementsTitle}>Focus Next Time</ThemedText>
                   </View>
-                  <View style={styles.improvementsList}>
-                    {feedback.areasForImprovement.slice(0, 3).map((improvement, index) => (
-                      <View key={index} style={styles.improvementItem}>
-                        <View style={styles.improvementBullet} />
-                        <Text style={styles.improvementText}>{improvement}</Text>
-                      </View>
-                    ))}
+                  <View style={styles.improvementItem}>
+                    <View style={styles.improvementBullet} />
+                    <ThemedText style={styles.improvementText}>{feedback.areasForImprovement[0]}</ThemedText>
                   </View>
                 </View>
               )}
-            </View>
-          )}
-
-          {/* Next Steps */}
-          {feedback.nextSteps && feedback.nextSteps.length > 0 && (
-            <View style={[styles.nextStepsCard, { backgroundColor: currentColors.card }]}>
-              <View style={styles.nextStepsHeader}>
-                <Ionicons name="arrow-forward" size={16} color="#7c3aed" />
-                <Text style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                  Next Steps
-                </Text>
-              </View>
-              <View style={styles.nextStepsList}>
-                {feedback.nextSteps.slice(0, 4).map((step, index) => (
-                  <View key={index} style={styles.nextStepItem}>
-                    <View style={styles.nextStepNumber}>
-                      <Text style={styles.nextStepNumberText}>{index + 1}</Text>
-                    </View>
-                    <Text style={styles.nextStepText}>{step}</Text>
-                  </View>
-                ))}
-              </View>
             </View>
           )}
         </View>
@@ -506,47 +391,46 @@ export function Level2FeedbackDisplay({
               {isLoading ? (
                 <>
                   <View style={styles.loadingSpinner} />
-                  <Text style={styles.actionButtonText}>Loading...</Text>
+                  <ThemedText style={styles.actionButtonText}>Loading...</ThemedText>
                 </>
               ) : (
                 <>
                   {getNextActionIcon()}
-                  <Text style={styles.actionButtonText}>{getNextActionText()}</Text>
+                  <ThemedText style={styles.actionButtonText}>{getNextActionText()}</ThemedText>
                 </>
               )}
             </View>
           </TouchableOpacity>
         </View>
-      </View>
-    </ScrollView>
+        </View>
+      </ScrollView>
+    </ThemedView>
   );
 }
-
-const { width: screenWidth } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: currentColors.background,
   },
   content: {
-    padding: 16,
-    gap: 16,
+    paddingHorizontal: 6,
+    paddingTop: 1,
+    paddingBottom: 12,
+    gap: 8,
   },
 
   // Header Card
   headerCard: {
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 6,
     borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.md,
+    borderColor: '#e5e7eb',
   },
   headerContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 2,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -560,7 +444,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -571,7 +455,7 @@ const styles = StyleSheet.create({
   scoreText: {
     fontSize: 24,
     fontWeight: 'bold',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   evaluationBadge: {
     paddingHorizontal: 12,
@@ -588,7 +472,7 @@ const styles = StyleSheet.create({
   level3UnlockCard: {
     backgroundColor: '#f3f4f6',
     borderRadius: BorderRadius.md,
-    padding: 12,
+    padding: 6,
     borderWidth: 1,
     borderColor: '#d1d5db',
   },
@@ -613,51 +497,33 @@ const styles = StyleSheet.create({
 
   // Main Content
   mainContent: {
-    gap: 16,
+    gap: 8,
   },
 
   // Card Components
   feedbackCard: {
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 10,
     borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
   metricsCard: {
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 10,
     borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
   conceptsCard: {
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 10,
     borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
-  },
-  detailedFeedbackCard: {
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
   improvementCard: {
     borderRadius: BorderRadius.lg,
-    padding: 16,
+    padding: 10,
     borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
-  },
-  nextStepsCard: {
-    borderRadius: BorderRadius.lg,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: currentColors.border,
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
 
   // Card Titles
@@ -667,139 +533,64 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
 
+  // Feedback Header
+  feedbackHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+
   // Feedback Content
   feedbackContent: {
     borderRadius: BorderRadius.md,
-    padding: 12,
-    marginTop: 12,
+    padding: 10,
+    marginTop: 8,
   },
   feedbackText: {
     fontSize: 14,
     lineHeight: 20,
   },
 
-  // Metrics
-  metricsHeader: {
+  // Simplified Core Metrics
+  coreMetricsSimplified: {
+    gap: 8,
+  },
+  metricRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    paddingVertical: 6,
   },
-  coreMetrics: {
-    gap: 12,
-    marginBottom: 16,
-  },
-  semanticCard: {
-    backgroundColor: '#eff6ff',
-    borderRadius: BorderRadius.md,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  conceptCard: {
-    backgroundColor: '#ecfdf5',
-    borderRadius: BorderRadius.md,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-  },
-  metricHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  metricLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginLeft: 4,
-    color: '#374151',
-  },
-  progressContainer: {
+  metricInfo: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  progressBackground: {
-    flex: 1,
-    height: 8,
-    backgroundColor: '#e5e7eb',
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  progressText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
-    minWidth: 40,
-  },
 
-  // Additional Metrics
-  additionalMetrics: {
+  // Metrics
+  metricsHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: currentColors.border,
-  },
-  metricItem: {
     alignItems: 'center',
+    marginBottom: 12,
+  },
+  metricLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#374151',
   },
   metricValue: {
     fontSize: 16,
     fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  metricName: {
-    fontSize: 12,
-  },
-
-  // Quality Metrics
-  qualityMetrics: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: currentColors.border,
-  },
-  qualityTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  qualityGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  clarityMetric: {
-    alignItems: 'center',
-  },
-  completenessMetric: {
-    alignItems: 'center',
-  },
-  accuracyMetric: {
-    alignItems: 'center',
-  },
-  qualityValue: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#2563eb',
-    marginBottom: 4,
-  },
-  qualityLabel: {
-    fontSize: 12,
-    color: currentColors.muted,
   },
 
   // Concepts
   conceptsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   identifiedSection: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   missingSection: {
     marginBottom: 0,
@@ -807,7 +598,7 @@ const styles = StyleSheet.create({
   conceptSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   conceptSectionTitle: {
     fontSize: 14,
@@ -818,14 +609,14 @@ const styles = StyleSheet.create({
   conceptsList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
   identifiedConcept: {
     backgroundColor: '#ecfdf5',
     borderColor: '#bbf7d0',
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: BorderRadius.sm,
   },
   identifiedConceptText: {
@@ -837,8 +628,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff7ed',
     borderColor: '#fdba74',
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: BorderRadius.sm,
   },
   missingConceptText: {
@@ -847,29 +638,16 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Detailed Feedback
-  detailedFeedbackHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  detailedFeedbackContent: {
-    borderRadius: BorderRadius.md,
-    padding: 12,
-  },
-  detailedFeedbackText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
+
 
   // Improvement
   improvementHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   strengthsSection: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   improvementsSection: {
     marginBottom: 0,
@@ -877,7 +655,7 @@ const styles = StyleSheet.create({
   strengthsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   strengthsTitle: {
     fontSize: 14,
@@ -885,12 +663,10 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     color: '#047857',
   },
-  strengthsList: {
-    gap: 6,
-  },
   strengthItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    marginBottom: 6,
   },
   strengthBullet: {
     width: 4,
@@ -908,7 +684,7 @@ const styles = StyleSheet.create({
   improvementsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   improvementsTitle: {
     fontSize: 14,
@@ -916,12 +692,10 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     color: '#c2410c',
   },
-  improvementsList: {
-    gap: 6,
-  },
   improvementItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    marginBottom: 6,
   },
   improvementBullet: {
     width: 4,
@@ -937,52 +711,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Next Steps
-  nextStepsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  nextStepsList: {
-    gap: 12,
-  },
-  nextStepItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  nextStepNumber: {
-    width: 24,
-    height: 24,
-    backgroundColor: '#7c3aed',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  nextStepNumberText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: 'white',
-  },
-  nextStepText: {
-    fontSize: 14,
-    color: currentColors.foreground,
-    flex: 1,
-    marginTop: 2,
-  },
+
 
   // Action Button
   actionContainer: {
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 6,
   },
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 32,
-    paddingVertical: 16,
+    paddingVertical: 12,
     borderRadius: BorderRadius.lg,
-    ...Shadows.lg,
   },
   actionButtonContent: {
     flexDirection: 'row',

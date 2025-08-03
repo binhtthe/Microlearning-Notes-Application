@@ -1,15 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
+  Animated,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
-import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
 import { Level3IntegratedInterface } from './Level3IntegratedInterface';
+import { Level3FeedbackDisplay } from './Level3FeedbackDisplay';
 import CompletionChoice from '../CompletionChoice';
 
 // UnifiedQuestionData interface (matching web version)
@@ -141,21 +141,55 @@ export function Level3SessionOrchestrator({
   currentAction,
   level3PopupClosed
 }: Level3SessionOrchestratorProps) {
+  const spinValue = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const startRotation = () => {
+      Animated.loop(
+        Animated.timing(spinValue, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        })
+      ).start();
+    };
+
+    if (state.isLoading || state.ragContextLoading) {
+      startRotation();
+    } else {
+      spinValue.setValue(0);
+    }
+  }, [state.isLoading, state.ragContextLoading, spinValue]);
+
+  const spin = spinValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   // Loading state for initial setup
   if (state.isLoading && !state.currentAtom && !state.isSubmitting) {
     return (
       <View style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
-          <View style={[styles.iconContainer, styles.loadingIconContainer]}>
-            <ActivityIndicator size="large" color="#7c3aed" />
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <Animated.View style={{
+                transform: [{ rotate: spin }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={32}
+                  color="#7c3aed"
+                />
+              </Animated.View>
+            </View>
+            <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+              Loading application session...
+            </Text>
+            <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+              Preparing challenge scenarios
+            </Text>
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-            Loading application session...
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-            Preparing challenge scenarios
-          </Text>
         </View>
       </View>
     );
@@ -205,15 +239,25 @@ export function Level3SessionOrchestrator({
     return (
       <View style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
-          <View style={[styles.iconContainer, styles.contextLoadingIconContainer]}>
-            <ActivityIndicator size="large" color="#6366f1" />
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <Animated.View style={{
+                transform: [{ rotate: spin }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={32}
+                  color="#7c3aed"
+                />
+              </Animated.View>
+            </View>
+            <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+              Finding relevant context...
+            </Text>
+            <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+              Analyzing your notes to provide context
+            </Text>
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-            Finding relevant context...
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-            Analyzing your notes to provide context
-          </Text>
         </View>
       </View>
     );
@@ -224,15 +268,25 @@ export function Level3SessionOrchestrator({
     return (
       <View style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
-          <View style={[styles.iconContainer, styles.questionLoadingIconContainer]}>
-            <ActivityIndicator size="large" color="#7c3aed" />
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <Animated.View style={{
+                transform: [{ rotate: spin }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={32}
+                  color="#7c3aed"
+                />
+              </Animated.View>
+            </View>
+            <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+              Generating challenge question...
+            </Text>
+            <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+              Creating a practical scenario for you
+            </Text>
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-            Generating challenge question...
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-            Creating a practical scenario for you
-          </Text>
         </View>
       </View>
     );
@@ -243,15 +297,25 @@ export function Level3SessionOrchestrator({
     return (
       <View style={styles.fullScreenContainer}>
         <View style={styles.centerContent}>
-          <View style={[styles.iconContainer, styles.swappingIconContainer]}>
-            <ActivityIndicator size="large" color="#7c3aed" />
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <Animated.View style={{
+                transform: [{ rotate: spin }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={32}
+                  color="#7c3aed"
+                />
+              </Animated.View>
+            </View>
+            <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
+              Generating new question...
+            </Text>
+            <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
+              Creating a different challenge scenario
+            </Text>
           </View>
-          <Text style={[styles.primaryText, { color: currentColors.foreground }]}>
-            Generating new question...
-          </Text>
-          <Text style={[styles.secondaryText, { color: currentColors.muted }]}>
-            Creating a different challenge scenario
-          </Text>
         </View>
       </View>
     );
@@ -337,9 +401,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
-  loadingIconContainer: {
-    backgroundColor: '#f3f4f6',
-  },
+
   errorIconContainer: {
     backgroundColor: '#fef2f2',
   },
@@ -407,5 +469,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
+  // Loading states
+  loadingContainer: {
+    alignItems: 'center',
+  },
+  loadingIconContainer: {
+    width: 64,
+    height: 64,
+    backgroundColor: '#f3e8ff', // purple-50 - lighter purple background
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
 
 });

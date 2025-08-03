@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  ActivityIndicator,
+  Animated,
   Dimensions,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -193,6 +193,28 @@ export function Level3IntegratedInterface({
   onSwapQuestion,
   onContinueAfterFeedback
 }: Level3IntegratedInterfaceProps) {
+
+  // Rotation animation for loading icon
+  const rotationValue = useRef(new Animated.Value(0)).current;
+
+  // Start rotation animation when loading
+  useEffect(() => {
+    if (isLoading || isSwappingQuestion) {
+      const startRotation = () => {
+        rotationValue.setValue(0);
+        Animated.loop(
+          Animated.timing(rotationValue, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          })
+        ).start();
+      };
+      startRotation();
+    } else {
+      rotationValue.stopAnimation();
+    }
+  }, [isLoading, isSwappingQuestion, rotationValue]);
 
   // Use difficulty from question if selectedDifficulty is not set but we have a question (resume scenario)
   // Priority: selectedDifficulty > question.difficultyLevel > null
@@ -451,7 +473,20 @@ export function Level3IntegratedInterface({
     <View style={styles.loadingContainer}>
       <View style={styles.loadingContent}>
         <View style={styles.loadingIcon}>
-          <ActivityIndicator size="large" color="#7c3aed" />
+          <Animated.View style={{
+            transform: [{
+              rotate: rotationValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: ['0deg', '360deg']
+              })
+            }]
+          }}>
+            <MaterialCommunityIcons
+              name="refresh"
+              size={32}
+              color="#7c3aed"
+            />
+          </Animated.View>
         </View>
         <Text style={styles.loadingTitle}>
           {isSwappingQuestion ? 'Generating new question...' : 'Generating challenge question...'}
@@ -546,7 +581,7 @@ export function Level3IntegratedInterface({
   );
 }
 
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+const { height: screenHeight } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   container: {
@@ -562,8 +597,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   fullDifficultyContent: {
-    padding: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingBottom: 24,
   },
 
   // Stacked Layout (Mobile)
@@ -571,9 +607,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stackedContent: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    gap: 12,
+    paddingBottom: 24,
   },
   compactDifficultyWrapper: {
     // Wrapper for compact difficulty selection
@@ -585,7 +622,6 @@ const styles = StyleSheet.create({
   questionDisplayWrapper: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    ...Shadows.md,
   },
 
   // Compact Difficulty Selection
@@ -593,7 +629,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     padding: 16,
-    ...Shadows.sm,
   },
   compactDifficultyHeader: {
     flexDirection: 'row',
@@ -747,11 +782,11 @@ const styles = StyleSheet.create({
   loadingIcon: {
     width: 64,
     height: 64,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#f3e8ff', // purple-50 - lighter purple background
     borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
   },
   loadingTitle: {
     fontSize: 16,

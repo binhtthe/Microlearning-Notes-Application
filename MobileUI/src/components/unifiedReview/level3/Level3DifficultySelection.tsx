@@ -5,9 +5,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
 
 interface Level3DifficultySelectionProps {
@@ -20,47 +19,29 @@ const difficultyOptions = [
   {
     value: 'easy' as const,
     label: 'Easy',
-    description: 'Straightforward application with clear guidance',
-    icon: 'brain' as const,
-    iconLibrary: 'MaterialCommunityIcons' as const,
-    colors: {
-      background: '#ecfdf5',
-      border: '#bbf7d0',
-      text: '#065f46',
-      icon: '#059669',
-      button: '#059669',
-      buttonHover: '#047857',
-    }
+    description: 'Clear scenarios with step-by-step guidance',
+    icon: 'checkmark-circle' as const,
+    color: '#059669',
+    bgColor: '#ecfdf5',
+    borderColor: '#bbf7d0',
   },
   {
     value: 'medium' as const,
     label: 'Medium',
-    description: 'Moderate complexity requiring deeper thinking',
-    icon: 'target' as const,
-    iconLibrary: 'MaterialCommunityIcons' as const,
-    colors: {
-      background: '#fffbeb',
-      border: '#fed7aa',
-      text: '#92400e',
-      icon: '#d97706',
-      button: '#d97706',
-      buttonHover: '#b45309',
-    }
+    description: 'Real-world problems requiring analytical thinking',
+    icon: 'radio-button-on' as const,
+    color: '#d97706',
+    bgColor: '#fffbeb',
+    borderColor: '#fed7aa',
   },
   {
     value: 'hard' as const,
     label: 'Hard',
-    description: 'Complex scenarios requiring advanced analysis',
+    description: 'Complex challenges with multiple variables',
     icon: 'flash' as const,
-    iconLibrary: 'Ionicons' as const,
-    colors: {
-      background: '#fef2f2',
-      border: '#fecaca',
-      text: '#991b1b',
-      icon: '#dc2626',
-      button: '#dc2626',
-      buttonHover: '#b91c1c',
-    }
+    color: '#dc2626',
+    bgColor: '#fef2f2',
+    borderColor: '#fecaca',
   }
 ];
 
@@ -70,56 +51,26 @@ export function Level3DifficultySelection({
   atomTitle = 'Unknown Atom'
 }: Level3DifficultySelectionProps) {
 
-  const renderIcon = (option: typeof difficultyOptions[0], size: number = 32) => {
-    if (option.iconLibrary === 'MaterialCommunityIcons') {
-      return (
-        <MaterialCommunityIcons
-          name={option.icon as any}
-          size={size}
-          color={option.colors.icon}
-        />
-      );
-    } else {
-      return (
-        <Ionicons
-          name={option.icon as any}
-          size={size}
-          color={option.colors.icon}
-        />
-      );
-    }
-  };
-
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header */}
+      {/* Compact Header */}
       <View style={styles.header}>
-        <View style={styles.headerIcon}>
-          <View style={styles.headerIconContainer}>
-            <MaterialCommunityIcons name="target" size={32} color="#7c3aed" />
-          </View>
-          <Text style={[styles.headerTitle, { color: currentColors.foreground }]}>
-            Level 3: Application
-          </Text>
+        <View style={styles.headerIconContainer}>
+          <Ionicons name="apps" size={28} color="#7c3aed" />
         </View>
-
         <Text style={[styles.headerSubtitle, { color: currentColors.muted }]}>
           Choose your challenge level for:
         </Text>
         <Text style={styles.atomTitle}>
           {atomTitle}
         </Text>
-        <Text style={[styles.headerDescription, { color: currentColors.muted }]}>
-          Select the difficulty level that matches your confidence and learning goals.
-          Each level provides different complexity and depth of application scenarios.
-        </Text>
       </View>
 
-      {/* Difficulty Options */}
+      {/* Enhanced Difficulty Options */}
       <View style={styles.optionsContainer}>
         {difficultyOptions.map((option) => (
           <TouchableOpacity
@@ -129,85 +80,43 @@ export function Level3DifficultySelection({
             style={[
               styles.optionCard,
               {
-                backgroundColor: option.colors.background,
-                borderColor: option.colors.border,
+                backgroundColor: option.bgColor,
+                borderColor: option.borderColor,
                 opacity: isLoading ? 0.6 : 1,
               }
             ]}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
           >
-            {/* Icon and Title */}
-            <View style={styles.optionHeader}>
+            <View style={styles.optionContent}>
               <View style={styles.optionIconContainer}>
-                {renderIcon(option, 32)}
+                <Ionicons
+                  name={option.icon}
+                  size={24}
+                  color={option.color}
+                />
               </View>
-              <Text style={[styles.optionTitle, { color: option.colors.text }]}>
-                {option.label}
-              </Text>
-              <Text style={[styles.optionDescription, { color: option.colors.text }]}>
-                {option.description}
-              </Text>
-            </View>
-
-            {/* Select Button */}
-            <View style={styles.optionButtonContainer}>
-              <View
-                style={[
-                  styles.optionButton,
-                  { backgroundColor: option.colors.button }
-                ]}
-              >
-                <Text style={styles.optionButtonText}>
-                  Select {option.label}
+              <View style={styles.optionTextContainer}>
+                <Text style={[styles.optionLabel, { color: option.color }]}>
+                  {option.label}
                 </Text>
-                <Ionicons name="arrow-forward" size={20} color="white" />
+                <Text style={[styles.optionDescription, { color: option.color }]}>
+                  {option.description}
+                </Text>
               </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={currentColors.muted}
+              />
             </View>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Additional Info */}
-      <View style={[styles.infoCard, { backgroundColor: currentColors.card }]}>
-        <View style={styles.infoContent}>
-          <View style={styles.infoIconContainer}>
-            <MaterialCommunityIcons name="brain" size={20} color="#3b82f6" />
-          </View>
-          <View style={styles.infoTextContainer}>
-            <Text style={[styles.infoTitle, { color: currentColors.foreground }]}>
-              What to Expect
-            </Text>
-            <View style={styles.infoList}>
-              <View style={styles.infoItem}>
-                <Text style={styles.infoBullet}>•</Text>
-                <Text style={[styles.infoText, { color: currentColors.muted }]}>
-                  <Text style={styles.infoBold}>Easy:</Text> Clear scenarios with step-by-step guidance
-                </Text>
-              </View>
-              <View style={styles.infoItem}>
-                <Text style={styles.infoBullet}>•</Text>
-                <Text style={[styles.infoText, { color: currentColors.muted }]}>
-                  <Text style={styles.infoBold}>Medium:</Text> Real-world problems requiring analytical thinking
-                </Text>
-              </View>
-              <View style={styles.infoItem}>
-                <Text style={styles.infoBullet}>•</Text>
-                <Text style={[styles.infoText, { color: currentColors.muted }]}>
-                  <Text style={styles.infoBold}>Hard:</Text> Complex challenges with multiple variables and constraints
-                </Text>
-              </View>
-            </View>
-            <Text style={[styles.infoFooter, { color: currentColors.muted }]}>
-              You can always swap questions up to 3 times if you want to try a different approach.
-            </Text>
-          </View>
-        </View>
-      </View>
+      
     </ScrollView>
   );
 }
-
-const { width: screenWidth } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   container: {
@@ -215,162 +124,76 @@ const styles = StyleSheet.create({
     backgroundColor: currentColors.background,
   },
   contentContainer: {
-    padding: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 8,
+    paddingVertical: 16,
+    paddingBottom: 40,
   },
 
-  // Header
+  // Compact Header
   header: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  headerIcon: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  headerIconContainer: {
-    width: 64,
-    height: 64,
-    backgroundColor: '#f3f4f6',
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  headerSubtitle: {
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  atomTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#7c3aed',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  headerDescription: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 16,
-  },
-
-  // Options
-  optionsContainer: {
-    gap: 16,
-    marginBottom: 24,
-  },
-  optionCard: {
-    borderRadius: BorderRadius.lg,
-    padding: 24,
-    borderWidth: 1,
-    ...Shadows.md,
-  },
-  optionHeader: {
     alignItems: 'center',
     marginBottom: 20,
   },
-  optionIconContainer: {
-    width: 64,
-    height: 64,
-    backgroundColor: 'white',
-    borderRadius: 16,
+  headerIconContainer: {
+    width: 56,
+    height: 56,
+    backgroundColor: '#f3f4f6',
+    borderRadius: BorderRadius.lg,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
     ...Shadows.sm,
   },
-  optionTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  optionDescription: {
+  headerSubtitle: {
     fontSize: 14,
     textAlign: 'center',
-    lineHeight: 20,
+    marginBottom: 4,
   },
-  optionButtonContainer: {
-    alignItems: 'center',
-  },
-  optionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderRadius: BorderRadius.lg,
-    gap: 12,
-    minWidth: 200,
-    ...Shadows.lg,
-  },
-  optionButtonText: {
+  atomTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: 'white',
+    color: '#7c3aed',
+    textAlign: 'center',
   },
 
-  // Info Card
-  infoCard: {
+  // Enhanced Options
+  optionsContainer: {
+    gap: 12,
+    marginBottom: 20,
+  },
+  optionCard: {
     borderRadius: BorderRadius.lg,
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
-    borderColor: currentColors.border,
     ...Shadows.sm,
   },
-  infoContent: {
+  optionContent: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
-  infoIconContainer: {
-    width: 36,
-    height: 36,
-    backgroundColor: '#eff6ff',
+  optionIconContainer: {
+    width: 40,
+    height: 40,
+    backgroundColor: 'white',
     borderRadius: BorderRadius.md,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
-    flexShrink: 0,
+    ...Shadows.sm,
   },
-  infoTextContainer: {
+  optionTextContainer: {
     flex: 1,
   },
-  infoTitle: {
-    fontSize: 16,
+  optionLabel: {
+    fontSize: 18,
     fontWeight: '600',
-    marginBottom: 12,
+    marginBottom: 2,
   },
-  infoList: {
-    gap: 8,
-    marginBottom: 12,
+  optionDescription: {
+    fontSize: 13,
+    opacity: 0.8,
+    lineHeight: 18,
   },
-  infoItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  infoBullet: {
-    fontSize: 14,
-    color: currentColors.muted,
-    marginRight: 8,
-    marginTop: 1,
-  },
-  infoText: {
-    fontSize: 14,
-    lineHeight: 20,
-    flex: 1,
-  },
-  infoBold: {
-    fontWeight: '600',
-  },
-  infoFooter: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
+
+
 });

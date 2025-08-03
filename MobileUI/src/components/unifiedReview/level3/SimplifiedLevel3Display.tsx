@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,10 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
-  ActivityIndicator,
-  Dimensions,
+  Animated,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { currentColors, Shadows, BorderRadius } from '@/src/constants';
-import { ReviewQuestion } from '@/src/types/unifiedReviewSession';
+import { currentColors, BorderRadius } from '@/src/constants';
 
 // UnifiedQuestionData interface (matching web version)
 interface UnifiedQuestionData {
@@ -106,6 +104,28 @@ export function SimplifiedLevel3Display({
 }: SimplifiedLevel3DisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
 
+  // Rotation animation for loading icons
+  const rotationValue = useRef(new Animated.Value(0)).current;
+
+  // Start rotation animation when loading
+  useEffect(() => {
+    if (isSwappingQuestion || isSubmitting) {
+      const startRotation = () => {
+        rotationValue.setValue(0);
+        Animated.loop(
+          Animated.timing(rotationValue, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          })
+        ).start();
+      };
+      startRotation();
+    } else {
+      rotationValue.stopAnimation();
+    }
+  }, [isSwappingQuestion, isSubmitting, rotationValue]);
+
   // Update validation when answer changes
   useEffect(() => {
     setValidation(validateLevel3Answer(userAnswer));
@@ -165,25 +185,30 @@ export function SimplifiedLevel3Display({
               >
                 {isSwappingQuestion ? (
                   <>
-                    <ActivityIndicator size="small" color="#9ca3af" />
+                    <Animated.View style={{
+                      transform: [{
+                        rotate: rotationValue.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['0deg', '360deg']
+                        })
+                      }]
+                    }}>
+                      <MaterialCommunityIcons
+                        name="refresh"
+                        size={16}
+                        color="#9ca3af"
+                      />
+                    </Animated.View>
                     <Text style={[styles.swapButtonText, { color: '#9ca3af' }]}>
                       Generating...
                     </Text>
                   </>
                 ) : (
-                  <>
-                    <MaterialCommunityIcons
-                      name="refresh"
-                      size={12}
-                      color={(isSubmitting || hasAnswered || isSwappingQuestion) ? '#9ca3af' : 'white'}
-                    />
-                    <Text style={[
-                      styles.swapButtonText,
-                      { color: (isSubmitting || hasAnswered || isSwappingQuestion) ? '#9ca3af' : 'white' }
-                    ]}>
-                      New Question
-                    </Text>
-                  </>
+                  <MaterialCommunityIcons
+                    name="refresh"
+                    size={16}
+                    color={(isSubmitting || hasAnswered || isSwappingQuestion) ? '#9ca3af' : 'white'}
+                  />
                 )}
               </TouchableOpacity>
             </View>
@@ -230,7 +255,7 @@ export function SimplifiedLevel3Display({
       )}
 
       {/* Answer Input Section */}
-      <View style={styles.answerCard}>
+      <View style={styles.textInputCard}>
         <View style={styles.answerHeader}>
           <View style={styles.answerHeaderLeft}>
             <View style={styles.answerIcon}>
@@ -238,148 +263,88 @@ export function SimplifiedLevel3Display({
             </View>
             <Text style={styles.answerTitle}>Your Response</Text>
           </View>
-          <View style={styles.answerStats}>
-            <View style={styles.wordCount}>
-              <Text style={styles.wordCountText}>
-                {validation.wordCount}w
-              </Text>
-            </View>
-            <Text style={styles.statsSeparator}>|</Text>
-            <Text style={styles.statsText}>Any length accepted</Text>
-          </View>
         </View>
-
-        <View style={styles.answerContent}>
-          {/* Text Input */}
-          <View style={styles.textInputContainer}>
-            <TextInput
-              value={userAnswer}
-              onChangeText={onAnswerChange}
-              editable={!hasAnswered}
-              placeholder="Provide a clear and structured response with practical examples..."
-              placeholderTextColor={currentColors.muted}
-              multiline
-              textAlignVertical="top"
-              style={[
-                styles.textInput,
-                {
-                  backgroundColor: hasAnswered
-                    ? '#f9fafb'
-                    : userAnswer.length > 0
-                      ? 'white'
-                      : '#f9fafb',
-                  borderColor: hasAnswered
-                    ? '#d1d5db'
-                    : userAnswer.length > 0
-                      ? '#3b82f6'
-                      : '#d1d5db',
-                  color: hasAnswered ? '#9ca3af' : currentColors.foreground,
-                }
-              ]}
-            />
-            <View style={styles.characterCount}>
-              <Text style={styles.characterCountText}>
-                {validation.characterCount} characters
-              </Text>
-            </View>
-          </View>
-
-          {/* Validation Messages */}
-          {validation.warnings.length > 0 && validation.errors.length === 0 && !hasAnswered && (
-            <View style={styles.warningsContainer}>
-              <View style={styles.warningsHeader}>
-                <MaterialCommunityIcons name="lightbulb-outline" size={12} color="#d97706" />
-                <Text style={styles.warningsTitle}>Suggestions:</Text>
-              </View>
-              <View style={styles.warningsList}>
-                {validation.warnings.map((warning, index) => (
-                  <View key={index} style={styles.warningItem}>
-                    <View style={styles.warningBullet} />
-                    <Text style={styles.warningText}>{warning}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          )}
-
-          {/* Status Message */}
-          {!hasAnswered && (
-            <View style={[
-              styles.statusContainer,
+        <View style={styles.textInputContainer}>
+          <TextInput
+            value={userAnswer}
+            onChangeText={onAnswerChange}
+            editable={!hasAnswered}
+            placeholder="Provide a clear and structured response with practical examples..."
+            placeholderTextColor="#9ca3af"
+            multiline
+            textAlignVertical="top"
+            style={[
+              styles.textInput,
               {
-                backgroundColor: userAnswer.trim().length > 0 ? '#f0fdf4' : '#eff6ff',
-                borderColor: userAnswer.trim().length > 0 ? '#bbf7d0' : '#bfdbfe',
-              }
-            ]}>
-              <Ionicons
-                name="checkmark-circle"
-                size={12}
-                color={userAnswer.trim().length > 0 ? '#16a34a' : '#2563eb'}
-              />
-              <Text style={[
-                styles.statusText,
-                { color: userAnswer.trim().length > 0 ? '#15803d' : '#1d4ed8' }
-              ]}>
-                {userAnswer.trim().length > 0
-                  ? 'Ready for submission.'
-                  : 'Enter at least 1 character to submit your response.'
-                }
-              </Text>
-            </View>
-          )}
-
-          {/* Submit Button */}
-          <View style={styles.submitContainer}>
-            <TouchableOpacity
-              onPress={handleSubmit}
-              disabled={isSubmitting || hasAnswered || userAnswer.trim().length === 0}
-              style={[
-                styles.submitButton,
-                {
-                  backgroundColor: isSubmitting
+                backgroundColor: hasAnswered
+                  ? '#f9fafb'
+                  : userAnswer.length > 0
+                    ? 'white'
+                    : '#f9fafb',
+                borderColor: hasAnswered
+                  ? '#d1d5db'
+                  : userAnswer.length > 0
                     ? '#3b82f6'
-                    : (hasAnswered || userAnswer.trim().length === 0)
-                      ? '#e5e7eb'
-                      : '#3b82f6',
-                  opacity: isSubmitting ? 0.9 : 1,
-                }
-              ]}
-              activeOpacity={0.8}
-            >
-              {isSubmitting ? (
-                <>
-                  <ActivityIndicator size="small" color="white" />
-                  <Text style={styles.submitButtonText}>Evaluating Response...</Text>
-                </>
-              ) : hasAnswered ? (
-                <>
-                  <Ionicons name="checkmark-circle" size={16} color="#9ca3af" />
-                  <Text style={[styles.submitButtonText, { color: '#9ca3af' }]}>Submitted</Text>
-                </>
-              ) : (
-                <>
-                  <Ionicons
-                    name="send"
-                    size={16}
-                    color={userAnswer.trim().length === 0 ? '#9ca3af' : 'white'}
-                  />
-                  <Text style={[
-                    styles.submitButtonText,
-                    { color: userAnswer.trim().length === 0 ? '#9ca3af' : 'white' }
-                  ]}>
-                    Submit Response
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+                    : '#d1d5db',
+                color: hasAnswered ? '#9ca3af' : currentColors.foreground,
+              }
+            ]}
+          />
         </View>
+
+
+      </View>
+
+      {/* Submit Button - Outside of Your Response container */}
+      <View style={styles.submitContainer}>
+        <TouchableOpacity
+          onPress={handleSubmit}
+          disabled={isSubmitting || hasAnswered || userAnswer.trim().length === 0}
+          style={[
+            styles.submitButton,
+            {
+              backgroundColor: isSubmitting
+                ? '#3b82f6'
+                : (hasAnswered || userAnswer.trim().length === 0)
+                  ? '#e5e7eb'
+                  : '#3b82f6',
+              opacity: isSubmitting ? 0.9 : 1,
+            }
+          ]}
+          activeOpacity={0.8}
+        >
+          {isSubmitting ? (
+            <>
+              <Animated.View style={{
+                transform: [{
+                  rotate: rotationValue.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['0deg', '360deg']
+                  })
+                }]
+              }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={16}
+                  color="white"
+                />
+              </Animated.View>
+              <Text style={[styles.submitButtonText, { color: 'white' }]}>Evaluating Response...</Text>
+            </>
+          ) : hasAnswered ? (
+            <>
+              <Text style={[styles.submitButtonText, { color: '#9ca3af' }]}>Submitted</Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.submitButtonText, { color: userAnswer.trim().length === 0 ? '#9ca3af' : 'white' }]}>Submit Response</Text>
+            </>
+          )}
+        </TouchableOpacity>
       </View>
     </ScrollView>
   );
 }
-
-const { width: screenWidth } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   container: {
@@ -387,30 +352,27 @@ const styles = StyleSheet.create({
     backgroundColor: currentColors.background,
   },
   contentContainer: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 32,
+    padding: 12,
+    gap: 12,
+    paddingBottom: 24,
   },
 
   // Question Card
   questionCard: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
-    borderWidth: 2,
-    borderColor: '#f87171',
-    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
   },
   questionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: '#fef2f2',
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f87171',
   },
   questionHeaderLeft: {
     flexDirection: 'row',
@@ -450,8 +412,8 @@ const styles = StyleSheet.create({
   swapButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
     gap: 4,
@@ -461,7 +423,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   questionContent: {
-    padding: 16,
+    padding: 12,
     backgroundColor: '#fef2f2',
   },
   questionText: {
@@ -476,8 +438,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
   scenarioHeader: {
     flexDirection: 'row',
@@ -487,8 +448,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#eff6ff',
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: '#bfdbfe',
     gap: 8,
   },
   scenarioTitle: {
@@ -511,8 +470,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    ...Shadows.sm,
+    borderColor: '#e5e7eb',
   },
   hintsHeader: {
     flexDirection: 'row',
@@ -522,8 +480,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fffbeb',
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: '#fed7aa',
     gap: 8,
   },
   hintsTitle: {
@@ -556,26 +512,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Answer Card
-  answerCard: {
+  // Text Input Card (combined with answer header)
+  textInputCard: {
     backgroundColor: 'white',
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
-    ...Shadows.md,
-    flex: 1,
+    borderColor: '#e5e7eb',
+    gap: 0,
   },
   answerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: '#eff6ff',
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: '#bfdbfe',
   },
   answerHeaderLeft: {
     flexDirection: 'row',
@@ -596,64 +549,19 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#1e40af',
   },
-  answerStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  wordCount: {
-    backgroundColor: '#dbeafe',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-  },
-  wordCountText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#1d4ed8',
-  },
-  statsSeparator: {
-    fontSize: 12,
-    color: '#93c5fd',
-  },
-  statsText: {
-    fontSize: 12,
-    color: '#1d4ed8',
-  },
-
-  // Answer Content
-  answerContent: {
-    padding: 16,
-    backgroundColor: '#f8fafc',
-    gap: 12,
-  },
   textInputContainer: {
     position: 'relative',
   },
   textInput: {
-    minHeight: 120,
-    maxHeight: 200,
-    padding: 16,
-    borderWidth: 2,
-    borderRadius: BorderRadius.lg,
+    minHeight: 180,
+    maxHeight: 300,
+    padding: 12,
+    borderWidth: 0,
     fontSize: 14,
     lineHeight: 20,
     textAlignVertical: 'top',
   },
-  characterCount: {
-    position: 'absolute',
-    bottom: 8,
-    right: 8,
-    backgroundColor: 'white',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    ...Shadows.sm,
-  },
-  characterCountText: {
-    fontSize: 12,
-    color: '#9ca3af',
-  },
+
 
   // Warnings
   warningsContainer: {
@@ -697,35 +605,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Status
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    gap: 8,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
+
 
   // Submit Button
   submitContainer: {
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   submitButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 32,
-    paddingVertical: 16,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 8,
     borderRadius: BorderRadius.lg,
-    gap: 12,
-    ...Shadows.lg,
   },
   submitButtonText: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
   },
 });

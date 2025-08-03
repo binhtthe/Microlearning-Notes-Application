@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Animated,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { currentColors, Shadows, BorderRadius } from '@/src/constants';
@@ -18,6 +19,7 @@ import { QuestionType } from '@/src/types/unifiedReviewSession';
 
 export function Level1SessionContent() {
   const [selectedQuestionType, setSelectedQuestionType] = useState<QuestionType | null>(null);
+  const spinValue = useRef(new Animated.Value(0)).current;
 
   const {
     // Session state
@@ -43,6 +45,29 @@ export function Level1SessionContent() {
     getCurrentAttemptNumber,
     getMaxAttempts
   } = useUnifiedSession();
+
+  useEffect(() => {
+    const startRotation = () => {
+      Animated.loop(
+        Animated.timing(spinValue, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        })
+      ).start();
+    };
+
+    if (status === 'loading') {
+      startRotation();
+    } else {
+      spinValue.setValue(0);
+    }
+  }, [status, spinValue]);
+
+  const spin = spinValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   // Handle question type selection
   const handleQuestionTypeSelect = (questionType: QuestionType) => {
@@ -94,9 +119,17 @@ export function Level1SessionContent() {
       <View style={[styles.container, styles.centerContent]}>
         <View style={styles.loadingContainer}>
           <View style={styles.loadingIconContainer}>
-            <View style={[styles.loadingRing, { backgroundColor: currentColors.mutedLight }]} />
+            <Animated.View 
+              style={[
+                styles.loadingRing, 
+                { 
+                  backgroundColor: '#e9d5ff',
+                  transform: [{ rotate: spin }]
+                }
+              ]} 
+            />
             <View style={[styles.loadingInner, { backgroundColor: currentColors.card }]}>
-              <MaterialCommunityIcons name="brain" size={24} color="#2563eb" />
+              <MaterialCommunityIcons name="refresh" size={24} color="#7c3aed" />
             </View>
           </View>
           <Text style={[styles.loadingText, { color: currentColors.muted }]}>
