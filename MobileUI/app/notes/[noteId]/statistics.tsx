@@ -629,7 +629,12 @@ export default function NoteStatisticsPage() {
             <>
               <View style={styles.atomsList}>
                 {currentAtoms.map((atom) => (
-                  <View key={atom.atomId} style={styles.atomItem}>
+                  <TouchableOpacity
+                    key={atom.atomId}
+                    style={styles.atomItem}
+                    onPress={() => router.push(`/notes/${noteId}/${atom.atomId}/atomReviewDetail`)}
+                    activeOpacity={0.7}
+                  >
                     <View style={styles.atomContent}>
                       <ThemedText style={styles.atomTitle} numberOfLines={2}>
                         {atom.title}
@@ -683,7 +688,12 @@ export default function NoteStatisticsPage() {
                         </View>
                       )}
                     </View>
-                  </View>
+
+                    {/* Navigation indicator */}
+                    <View style={styles.navigationIndicator}>
+                      <Ionicons name="chevron-forward" size={16} color={currentColors.muted} />
+                    </View>
+                  </TouchableOpacity>
                 ))}
               </View>
 
@@ -1180,6 +1190,7 @@ const styles = StyleSheet.create({
   },
   atomItem: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
     paddingBottom: 16,
     borderBottomWidth: 1,
@@ -1221,6 +1232,11 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  navigationIndicator: {
+    marginLeft: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   pagination: {
     flexDirection: 'row',
