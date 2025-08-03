@@ -1081,9 +1081,10 @@ namespace NoteManagementFunction.Services
             }
 
             // If there are attempts but no failures and no completion, it's in progress
+            // BUT only if the user has actually started reviewing this atom (has attempts)
             if (validAttempts.Any())
             {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has attempts but no completion/failure - in_progress");
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has {validAttempts.Count} attempts but no completion/failure - in_progress");
                 return "in_progress";
             }
 
@@ -1095,7 +1096,8 @@ namespace NoteManagementFunction.Services
         /// Check if an atom is currently in progress based on session pause state
         /// An atom is in progress if:
         /// 1. User paused at this atom's index in an active/paused session, AND
-        /// 2. The atom hasn't failed at any level
+        /// 2. The atom hasn't failed at any level, AND
+        /// 3. The user has actually started reviewing this atom (has attempts)
         /// </summary>
         private bool IsAtomInProgress(string atomId, List<UnifiedReviewSession> sessions, List<UnifiedAttempt> attempts)
         {
@@ -1119,8 +1121,20 @@ namespace NoteManagementFunction.Services
                     var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
                     if (currentAtom.AtomId == atomId)
                     {
-                        Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) in session {session.SessionId} - in progress");
-                        return true;
+                        // IMPORTANT: Only mark as "in progress" if the user has actually started this atom
+                        // (i.e., has attempts). Being at the pause position doesn't mean it's in progress
+                        // if the user hasn't actually started reviewing it yet.
+                        var validAttempts = ValidateAttempts(attempts);
+                        if (validAttempts.Any())
+                        {
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) and has {validAttempts.Count} attempts - in progress");
+                            return true;
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) but has no attempts - not started yet");
+                            return false;
+                        }
                     }
                 }
             }

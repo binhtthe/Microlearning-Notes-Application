@@ -11,6 +11,7 @@ import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
 import { AtomCard } from '@/src/components/notes/AtomCard';
 import { useToastContext } from '@/src/contexts/ToastContext';
+import { ArchiveConfirmationModal } from '@/src/components/modals/ArchiveConfirmationModal';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
@@ -1018,6 +1019,10 @@ export default function NotesScreen() {
   // AI Chat state
   const [isChatVisible, setIsChatVisible] = useState(false);
 
+  // Archive confirmation modal state
+  const [archiveConfirmationVisible, setArchiveConfirmationVisible] = useState(false);
+  const [atomToArchive, setAtomToArchive] = useState<{ id: string; title: string } | null>(null);
+
   // Helper function to strip HTML tags from content
   const stripHtmlTags = (html: string): string => {
     if (!html) return '';
@@ -1401,16 +1406,54 @@ export default function NotesScreen() {
         toast.error(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. ${response.data?.message || response.error?.message || ''}`);
         return;
       }
-      setAtoms(prevAtoms => prevAtoms.map(atom =>
-        atom.atomId === atomId
-          ? { ...atom, isArchived: shouldArchive }
-          : atom
-      ));
-      toast.success(`Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
+
+      if (shouldArchive) {
+        // Remove archived atom from the current list view
+        setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== atomId));
+        toast.success('Atom archived successfully');
+      } else {
+        // Update atom status for unarchive (keep in list)
+        setAtoms(prevAtoms => prevAtoms.map(atom =>
+          atom.atomId === atomId
+            ? { ...atom, isArchived: false }
+            : atom
+        ));
+        toast.success('Atom unarchived successfully');
+      }
     } catch (error) {
       console.error('Error archiving atom:', error);
       toast.error('An error occurred while archiving atom');
     }
+  };
+
+  // Show confirmation dialog for archive action
+  const showArchiveConfirmation = (atomId: string, isCurrentlyArchived: boolean) => {
+    const atom = atoms.find(a => a.atomId === atomId);
+    const atomTitle = atom?.title || 'this atom';
+
+    if (isCurrentlyArchived) {
+      // Direct unarchive without confirmation
+      handleArchiveAtom(atomId, false);
+    } else {
+      // Show custom confirmation modal for archive
+      setAtomToArchive({ id: atomId, title: atomTitle });
+      setArchiveConfirmationVisible(true);
+    }
+  };
+
+  // Handle archive confirmation
+  const handleArchiveConfirmation = () => {
+    if (atomToArchive) {
+      setArchiveConfirmationVisible(false);
+      handleArchiveAtom(atomToArchive.id, true);
+      setAtomToArchive(null);
+    }
+  };
+
+  // Handle archive cancellation
+  const handleArchiveCancellation = () => {
+    setArchiveConfirmationVisible(false);
+    setAtomToArchive(null);
   };
 
   const handleDeleteAtom = async (atomId: string) => {
@@ -2142,18 +2185,29 @@ export default function NotesScreen() {
                       <Ionicons name="pencil" size={16} color={currentColors.primary} />
                     </TouchableOpacity>
                     
+                    {/* Statistics button */}
+                    <TouchableOpacity
+                      style={styles.actionButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        router.push(`/notes/${note.noteId}/statistics`);
+                      }}
+                    >
+                      <Ionicons name="stats-chart-outline" size={16} color="#10b981" />
+                    </TouchableOpacity>
+
                     {/* Archive/Unarchive button */}
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.actionButton}
                       onPress={(e) => {
                         e.stopPropagation();
                         handleArchiveNote(note.noteId, !note.isArchived);
                       }}
                     >
-                      <Ionicons 
-                        name={note.isArchived ? "archive-outline" : "archive"} 
-                        size={16} 
-                        color={currentColors.warning} 
+                      <Ionicons
+                        name={note.isArchived ? "archive-outline" : "archive"}
+                        size={16}
+                        color={currentColors.warning}
                       />
                     </TouchableOpacity>
                     
@@ -2289,11 +2343,11 @@ export default function NotesScreen() {
                         </TouchableOpacity>
                         
                         {/* Archive/Unarchive button */}
-                        <TouchableOpacity 
+                        <TouchableOpacity
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleArchiveAtom(atom.atomId, !atom.isArchived);
+                            showArchiveConfirmation(atom.atomId, atom.isArchived || false);
                           }}
                         >
                           <Ionicons 
@@ -2423,6 +2477,14 @@ export default function NotesScreen() {
         onConfirm={handleConfirmDeleteAtom}
         onCancel={handleCancelDeleteAtom}
         isLoading={isDeletingAtom}
+      />
+
+      {/* Archive Confirmation Modal */}
+      <ArchiveConfirmationModal
+        visible={archiveConfirmationVisible}
+        atomTitle={atomToArchive?.title || ''}
+        onConfirm={handleArchiveConfirmation}
+        onCancel={handleArchiveCancellation}
       />
     </ThemedView>
   );

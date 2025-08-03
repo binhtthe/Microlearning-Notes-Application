@@ -93,6 +93,15 @@ function UnifiedSessionContent() {
   const params = useLocalSearchParams();
   const sessionId = params.sessionId as string | undefined;
   const { user } = useAuth();
+
+  // Debug logging for URL parameters
+  useEffect(() => {
+    console.log('🔍 [DEBUG] Session page loaded with URL params:', {
+      params,
+      sessionId,
+      allParams: JSON.stringify(params)
+    });
+  }, [params, sessionId]);
   const insets = useSafeAreaInsets();
   const toast = useToastContext();
 
@@ -137,6 +146,19 @@ function UnifiedSessionContent() {
     skipAtom,
     getCurrentAttemptNumber
   } = useUnifiedSession(sessionId, user?.userid);
+
+  // Debug logging for session data
+  useEffect(() => {
+    console.log('🔍 [DEBUG] Session component loaded with:', {
+      sessionId,
+      sessionType,
+      noteId,
+      status,
+      isPausing,
+      currentAtom: currentAtom?.title,
+      userId: user?.userid
+    });
+  }, [sessionId, sessionType, noteId, status, isPausing, currentAtom?.title, user?.userid]);
 
   // Question type selection state
   const [selectedQuestionType, setSelectedQuestionType] = useState<QuestionType | null>(null);
@@ -336,13 +358,41 @@ function UnifiedSessionContent() {
   };
 
   // Function to handle back navigation based on sessionType
-  const handleBackNavigation = () => {
-    if (sessionType === 'note-specific' && noteId) {
-      // Navigate to note statistics page
-      router.push(`/notes/${noteId}/statistics`);
+  const handleBackNavigation = async () => {
+    console.log('🔙 [DEBUG] ===== BACK NAVIGATION FUNCTION CALLED =====');
+    console.log('🔙 [DEBUG] Back navigation triggered:', {
+      status,
+      isPausing,
+      sessionType,
+      noteId,
+      sessionId
+    });
+
+    // If session is being paused, wait a moment for it to complete
+    if (isPausing) {
+      console.log('⏳ Pause in progress, waiting for completion...');
+      // Wait a bit for the pause to complete
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+
+    // If session is paused or was being paused, navigate with pause parameters
+    if (status === 'paused' || isPausing) {
+      if (sessionType === 'note-specific' && noteId) {
+        console.log('🔄 Back navigation during/after pause - redirecting to note statistics with pause params');
+        router.push(`/notes/${noteId}/statistics?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+      } else {
+        console.log('🔄 Back navigation during/after pause - redirecting to review tab with pause params');
+        router.push(`/(tabs)/review?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+      }
     } else {
-      // Navigate to review tab for daily sessions or fallback
-      router.push('/(tabs)/review');
+      // Normal back navigation
+      if (sessionType === 'note-specific' && noteId) {
+        console.log('🔙 Normal back navigation to note statistics page');
+        router.push(`/notes/${noteId}/statistics`);
+      } else {
+        console.log('🔙 Normal back navigation to review tab');
+        router.push('/(tabs)/review');
+      }
     }
   };
 
@@ -389,22 +439,51 @@ function UnifiedSessionContent() {
     }
   }, [currentAtom, currentQuestion, hasAnswered, isSubmitting, showDifficultySelection, showLevel3DifficultySelection]);
 
-  // Auto-redirect when session is paused based on session type
+  // Auto-redirect when session is paused or completed based on session type
   useEffect(() => {
+    console.log('📊 Session status changed:', {
+      status,
+      isPausing,
+      sessionType,
+      noteId,
+      sessionId
+    });
+
     if (status === 'paused') {
+      console.log('⏸️ Session paused detected, setting up auto-redirect');
+      // Add a small delay to ensure the pause operation is fully complete
+      const redirectTimer = setTimeout(() => {
+        if (sessionType === 'note-specific' && noteId) {
+          console.log('🔄 Auto-redirecting to note statistics page for paused note-specific session:', {
+            noteId,
+            sessionType,
+            sessionId
+          });
+          router.push(`/notes/${noteId}/statistics?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+        } else {
+          console.log('🔄 Auto-redirecting to review tab for paused daily session:', {
+            sessionType: sessionType || 'daily (fallback)',
+            sessionId
+          });
+          router.push(`/(tabs)/review?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+        }
+      }, 100); // Small delay to ensure state is stable
+
+      return () => clearTimeout(redirectTimer);
+    } else if (status === 'completed') {
       if (sessionType === 'note-specific' && noteId) {
-        console.log('🔄 Redirecting to note statistics page for note-specific session:', {
+        console.log('🎉 Session completed - redirecting to results page for note-specific session:', {
           noteId,
           sessionType,
           sessionId
         });
-        router.push(`/notes/${noteId}/statistics?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+        router.push(`/unifiedReview/results?sessionId=${sessionId || ''}&sessionType=note-specific&noteId=${noteId}`);
       } else {
-        console.log('🔄 Redirecting to review tab for daily session:', {
+        console.log('🎉 Session completed - redirecting to results page for daily session:', {
           sessionType: sessionType || 'daily (fallback)',
           sessionId
         });
-        router.push(`/(tabs)/review?fromPause=true&sessionId=${sessionId || ''}&atomTitle=${currentAtom?.title || 'Unknown Atom'}&currentLevel=${currentAtom?.currentLevel?.toString() || '1'}`);
+        router.push(`/unifiedReview/results?sessionId=${sessionId || ''}&sessionType=daily`);
       }
     }
   }, [status, router, sessionId, currentAtom, sessionType, noteId]);
@@ -620,7 +699,10 @@ function UnifiedSessionContent() {
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={handleBackNavigation}
+            onPress={() => {
+              console.log('🔙 [DEBUG] Back button pressed!');
+              handleBackNavigation();
+            }}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Ionicons name="chevron-back" size={24} color={currentColors.text} />
@@ -662,7 +744,17 @@ function UnifiedSessionContent() {
           {/* Pause Button - only show when session data is available */}
           {sessionMetrics && currentAtom && (
             <TouchableOpacity
-              onPress={pauseSession}
+              onPress={() => {
+                console.log('⏸️ [DEBUG] Pause button pressed in header!');
+                console.log('⏸️ [DEBUG] Current session state:', {
+                  sessionId,
+                  sessionType,
+                  noteId,
+                  status,
+                  isPausing
+                });
+                pauseSession();
+              }}
               style={styles.headerActionIcon}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
@@ -826,8 +918,8 @@ function UnifiedSessionContent() {
                     }}>
                       <MaterialCommunityIcons
                         name="refresh"
-                        size={32}
-                        color="#7c3aed"
+                        size={16}
+                        color="white"
                       />
                     </Animated.View>
                   </View>
@@ -1350,13 +1442,14 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   generationIconContainer: {
-    width: 64,
-    height: 64,
-    backgroundColor: '#f3e8ff', // purple-50 - lighter purple background
-    borderRadius: 32,
+    padding: 4, // Match headerActionIcon padding
+    backgroundColor: '#7c3aed', // Match primary color
+    borderRadius: 6, // Match border radius style
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
+    flexDirection: 'row',
+    gap: 0,
   },
   spinningIcon: {
     // Animation will be handled by React Native Reanimated if needed

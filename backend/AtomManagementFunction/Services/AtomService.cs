@@ -178,6 +178,10 @@ namespace AtomManagementFunction.Services
         public async Task<GetAllAtomsResponse> GetAtomsByUserIdAsync(string userId, string tag = null)
         {
             var atoms = await _atomRepository.GetByUserIdAsync(userId);
+
+            // Filter out archived atoms (only return active atoms)
+            atoms = atoms.Where(a => !a.IsArchived).ToList();
+
             if (!string.IsNullOrEmpty(tag))
             {
                 atoms = atoms.Where(a => a.Tags != null && a.Tags.Contains(tag)).ToList();
@@ -214,6 +218,75 @@ namespace AtomManagementFunction.Services
                         Console.WriteLine($"Error fetching note {noteId}: {ex.Message}");
                         noteTitleCache[noteId] = "No Source Note";
                     }
+                }
+            }
+
+            var atomResponses = atoms.Select(atom => new AtomResponse
+            {
+                AtomId = atom.AtomId,
+                UserId = atom.UserId,
+                NoteId = atom.NoteId,
+                NoteTitle = !string.IsNullOrEmpty(atom.NoteId) && noteTitleCache.ContainsKey(atom.NoteId)
+                    ? noteTitleCache[atom.NoteId]
+                    : "No Source Note",
+                Title = atom.Title,
+                Content = atom.Content,
+                Type = atom.Type,
+                ParentAtomId = atom.ParentAtomId,
+                ChildAtomIds = atom.ChildAtomIds ?? new List<string>(),
+                PositionX = atom.PositionX,
+                PositionY = atom.PositionY,
+                ImportanceScore = atom.ImportanceScore,
+                DifficultyScore = atom.DifficultyScore,
+                Tags = atom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = atom.CreatedAt,
+                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
+                IsArchived = atom.IsArchived
+            }).ToList();
+
+            return new GetAllAtomsResponse
+            {
+                Atoms = atomResponses,
+                TotalCount = atomResponses.Count
+            };
+        }
+
+        public async Task<GetAllAtomsResponse> GetArchivedAtomsByUserIdAsync(string userId, string tag = null)
+        {
+            var atoms = await _atomRepository.GetByUserIdAsync(userId);
+
+            // Filter to only return archived atoms
+            atoms = atoms.Where(a => a.IsArchived).ToList();
+
+            if (!string.IsNullOrEmpty(tag))
+            {
+                atoms = atoms.Where(a => a.Tags != null && a.Tags.Contains(tag)).ToList();
+            }
+
+            // Create a dictionary to cache note titles
+            var noteTitleCache = new Dictionary<string, string>();
+
+            // Get unique note IDs
+            var noteIds = atoms.Where(a => !string.IsNullOrEmpty(a.NoteId))
+                              .Select(a => a.NoteId)
+                              .Distinct()
+                              .ToList();
+
+            // Fetch note titles in batch
+            foreach (var noteId in noteIds)
+            {
+                try
+                {
+                    var note = await _noteRepository.GetByIdAsync(noteId);
+                    if (note != null)
+                    {
+                        noteTitleCache[noteId] = note.Title;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[WARNING] Failed to fetch note title for noteId {noteId}: {ex.Message}");
+                    noteTitleCache[noteId] = "Unknown Note";
                 }
             }
 

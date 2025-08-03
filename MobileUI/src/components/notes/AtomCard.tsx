@@ -74,20 +74,25 @@ export function AtomCard({
 
   const handleArchive = () => {
     const isCurrentlyArchived = atom.isArchived;
-    const action = isCurrentlyArchived ? 'unarchive' : 'archive';
-    const actionTitle = isCurrentlyArchived ? 'Unarchive' : 'Archive';
 
-    Alert.alert(
-      `${actionTitle} Atom`,
-      `${actionTitle} this atom?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: actionTitle,
-          onPress: () => onArchive?.(atom.atomId, !isCurrentlyArchived)
-        }
-      ]
-    );
+    if (isCurrentlyArchived) {
+      // Direct unarchive without confirmation
+      onArchive?.(atom.atomId, false);
+    } else {
+      // Show confirmation for archive with improved message
+      Alert.alert(
+        'Archive Atom',
+        `Archive "${atom.title}"? You can find it in your archived items later.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Archive',
+            onPress: () => onArchive?.(atom.atomId, true),
+            style: 'default'
+          }
+        ]
+      );
+    }
   };
 
   const handleDelete = () => {

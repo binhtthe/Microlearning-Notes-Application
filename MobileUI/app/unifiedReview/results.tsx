@@ -14,13 +14,27 @@ export default function ReviewResultsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const sessionId = params.sessionId as string | undefined;
+  const sessionType = params.sessionType as string | undefined;
+  const noteId = params.noteId as string | undefined;
 
   const handleBackToReview = () => {
-    router.push('/(tabs)/review');
+    if (sessionType === 'note-specific' && noteId) {
+      // Navigate back to note statistics page for note-specific sessions
+      router.push(`/notes/${noteId}/statistics`);
+    } else {
+      // Navigate back to review tab for daily sessions
+      router.push('/(tabs)/review');
+    }
   };
 
   const handleStartNewSession = () => {
-    router.push('/unifiedReview/review-intro');
+    if (sessionType === 'note-specific' && noteId) {
+      // For note-specific sessions, go back to note statistics to start another session
+      router.push(`/notes/${noteId}/statistics`);
+    } else {
+      // For daily sessions, go to review intro
+      router.push('/unifiedReview/review-intro');
+    }
   };
 
   return (

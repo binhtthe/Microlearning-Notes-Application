@@ -1121,6 +1121,73 @@ class UnifiedReviewService {
   }
 
   /**
+   * Start a note-specific review session containing ALL atoms from a specific note
+   * Unlike daily review sessions, this creates a dedicated session for a single note
+   */
+  async startNoteSpecificSession(userId: string, noteId: string): Promise<UnifiedSessionResponse> {
+    try {
+      console.log('🚀 Starting note-specific review session for user:', userId, 'note:', noteId);
+      console.log('📋 Backend will automatically check for existing sessions and return existing one if found');
+
+      const headers = await getAuthHeaders();
+      const requestBody = {
+        userId: userId.trim(),
+        noteId: noteId.trim(),
+        maxAtoms: 100, // Allow more atoms for note-specific sessions
+        settings: {
+          showHints: true,
+          useAIEvaluation: true,
+          useRAGContext: true,
+          enableDetailedFeedback: true,
+          trackResponseTime: true
+        }
+      };
+
+      console.log('📤 Sending session creation request to backend...');
+      const response = await fetch(`${API_BASE_URL}/reviews/unified/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('❌ Failed to start note-specific session:', response.status, errorText);
+        throw new Error(`Failed to start note-specific session: ${response.status} ${errorText}`);
+      }
+
+      const apiResponse = await response.json();
+      console.log('📋 Note-specific session API response:', apiResponse);
+
+      if (!apiResponse.success || !apiResponse.data) {
+        throw new Error(apiResponse.error || 'Failed to start note-specific session');
+      }
+
+      const sessionData = apiResponse.data;
+      console.log('✅ Note-specific session ready:', {
+        sessionId: sessionData.sessionId,
+        status: sessionData.status,
+        sessionType: sessionData.sessionType || 'note-specific',
+        noteId: sessionData.noteId,
+        isNewSession: !sessionData.messages?.some((msg: string) => msg.includes('Resuming')),
+        atomCount: sessionData.allAtoms?.length || 0
+      });
+
+      // Log whether this was a new session or resumed existing session
+      if (sessionData.messages?.some((msg: string) => msg.includes('Resuming'))) {
+        console.log('🔄 Backend returned existing session (session deduplication worked)');
+      } else {
+        console.log('🆕 Backend created new session');
+      }
+
+      return sessionData;
+    } catch (error) {
+      console.error('❌ Error starting note-specific session:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Restart a note-specific session that was previously paused or interrupted
    */
   async restartNoteSpecificSession(userId: string, sessionId: string, noteId: string): Promise<UnifiedSessionResponse> {

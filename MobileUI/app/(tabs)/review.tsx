@@ -161,7 +161,7 @@ export default function ReviewScreen() {
   const [isExistingSessionPaused, setIsExistingSessionPaused] = useState(false);
   const [checkingSession, setCheckingSession] = useState(false);
 
-  // Check for pause session notification on page load
+  // Check for pause session notification and completion messages on page load
   useEffect(() => {
     // Prevent duplicate notifications
     if (notificationShownRef.current) {
@@ -169,6 +169,7 @@ export default function ReviewScreen() {
     }
 
     const fromPause = searchParams.fromPause as string;
+    const fromCompletion = searchParams.fromCompletion as string;
     const sessionId = searchParams.sessionId as string;
     const atomTitle = searchParams.atomTitle as string;
     const currentLevel = searchParams.currentLevel as string;
@@ -189,6 +190,18 @@ export default function ReviewScreen() {
       // Clean up URL parameters by navigating to clean URL
       // Note: In React Native, we don't need to clean URL params like in web
       // The notification will handle the session resumption
+    } else if (fromCompletion === 'true' && sessionId) {
+      console.log('🎉 Detected session completion redirect');
+
+      // Mark notification as shown
+      notificationShownRef.current = true;
+
+      // Show completion alert
+      Alert.alert(
+        'Session Complete!',
+        'Great job! You have completed your review session.',
+        [{ text: 'OK' }]
+      );
     }
   }, [searchParams, showNotification]);
 
