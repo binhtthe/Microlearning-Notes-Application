@@ -160,7 +160,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate Level 3 question (Application) - calls Python Lambda function with enhanced RAG context, parallel processing, and ultra-quality prompting
+        /// Generate Level 3 question (Application) - calls simplified Python Lambda function
         /// </summary>
         public async Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
             string atomId,
@@ -193,19 +193,12 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogWarning($"[UnifiedQuestionGen] Could not retrieve note content: {ex.Message}");
                 }
 
-                // Step 2: Enhanced content analysis with note context
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Starting enhanced content analysis for atom: {atomId}");
-
-                var contentAnalysisTask = AnalyzeContentForOptimization(atomContent, difficultyLevel, context);
-                var contentAnalysis = await contentAnalysisTask;
-
-                // Step 3: Determine content source with note context
+                // Step 2: Simple content source determination (no complex analysis needed)
                 string contentSource = string.IsNullOrEmpty(noteContent) ? "atom_content_only" : "atom_with_note_context";
-                double contextQualityScore = string.IsNullOrEmpty(noteContent) ? 0.7 : 0.9; // Higher quality with note context
 
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Using content source: {contentSource}, atom: {atomContent.Length} chars, note: {noteContent.Length} chars, quality: {contextQualityScore:F2}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Using content source: {contentSource}, atom: {atomContent.Length} chars, note: {noteContent.Length} chars");
 
-                // Step 4: Send both atom and note content to Level3QuestionGenerationFunction
+                // Step 3: Call simplified Python Lambda function
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
                     atomContent, // Primary atom content
                     noteContent, // Full note content for context
@@ -218,7 +211,7 @@ namespace ReviewSystemFunction.Services.Unified
                     forceUnique,
                     variationSeed);
 
-                // Step 5: Convert Python response to UnifiedQuestionData
+                // Step 4: Convert Python response to UnifiedQuestionData
                 var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, null, difficultyLevel, context);
 
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question using {contentSource}: {questionData.QuestionType}");
@@ -315,15 +308,28 @@ namespace ReviewSystemFunction.Services.Unified
         {
             try
             {
-                // Extract streamlined fields from Python Lambda response
+                // Extract streamlined fields from Python Lambda response (new simplified structure)
                 var questionId = GetStringProperty(pythonResult, "questionId") ?? Guid.NewGuid().ToString();
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
                 var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
 
-                // Try to extract the scenario from nested metadata structure if not found at root level
+                // Extract the actual question and scenario from the new simplified structure
+                var actualQuestion = primaryQuestion;
+                if (string.IsNullOrEmpty(actualQuestion))
+                {
+                    // Try to get from metadata.pythonLambdaResponse.question (new structure)
+                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
+                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
+                        pythonLambdaResponse.TryGetProperty("question", out var questionElement))
+                    {
+                        actualQuestion = questionElement.GetString() ?? "";
+                    }
+                }
+
+                // Extract scenario from new structure if not at root level
                 if (string.IsNullOrEmpty(scenario))
                 {
-                    // Try to get from nested metadata.pythonLambdaResponse.scenario
+                    // Try to get from metadata.pythonLambdaResponse.scenario (new structure)
                     if (pythonResult.TryGetProperty("metadata", out var metadata) &&
                         metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
                         pythonLambdaResponse.TryGetProperty("scenario", out var scenarioElement))
@@ -332,32 +338,15 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                // Try to extract the actual question from nested metadata structure
-                var actualQuestion = primaryQuestion;
-                if (string.IsNullOrEmpty(actualQuestion))
-                {
-                    // Try to get from nested metadata.pythonLambdaResponse.metadata.pythonLambdaResponse.question
-                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
-                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
-                        pythonLambdaResponse.TryGetProperty("metadata", out var nestedMetadata) &&
-                        nestedMetadata.TryGetProperty("pythonLambdaResponse", out var nestedPythonResponse) &&
-                        nestedPythonResponse.TryGetProperty("question", out var questionElement))
-                    {
-                        actualQuestion = questionElement.GetString() ?? "";
-                    }
-                }
-
                 var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
 
-                // Try to extract hints from nested metadata structure if not found at root level
+                // Try to extract hints from new simplified structure if not found at root level
                 if (hints.Count == 0)
                 {
-                    // Try to get from nested metadata.pythonLambdaResponse.metadata.pythonLambdaResponse.hints
+                    // Try to get from metadata.pythonLambdaResponse.hints (new simplified structure)
                     if (pythonResult.TryGetProperty("metadata", out var metadata) &&
                         metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
-                        pythonLambdaResponse.TryGetProperty("metadata", out var nestedMetadata) &&
-                        nestedMetadata.TryGetProperty("pythonLambdaResponse", out var nestedPythonResponse) &&
-                        nestedPythonResponse.TryGetProperty("hints", out var hintsElement) &&
+                        pythonLambdaResponse.TryGetProperty("hints", out var hintsElement) &&
                         hintsElement.ValueKind == JsonValueKind.Array)
                     {
                         hints = hintsElement.EnumerateArray().Select(h => h.GetString() ?? "").Where(h => !string.IsNullOrEmpty(h)).ToList();
@@ -1199,51 +1188,7 @@ namespace ReviewSystemFunction.Services.Unified
 
 
 
-        /// <summary>
-        /// Perform OpenAI-powered context analysis for any field/domain
-        /// </summary>
-        private async Task<OpenAIRAGAnalysis> PerformOpenAIContextAnalysis(
-            string atomContent,
-            string noteContent,
-            ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[RAG] Starting OpenAI context analysis");
 
-                // Get OpenAI API key from environment
-                var openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
-                if (string.IsNullOrEmpty(openAIApiKey))
-                {
-                    context.Logger.LogWarning($"[RAG] OpenAI API key not configured");
-                    return null;
-                }
-
-                // Prepare OpenAI prompt for context analysis
-                var analysisPrompt = CreateRAGAnalysisPrompt(atomContent, noteContent);
-
-                // Call OpenAI API
-                var openAIResponse = await CallOpenAIForRAGAnalysis(analysisPrompt, openAIApiKey, context);
-
-                if (openAIResponse == null)
-                {
-                    context.Logger.LogWarning($"[RAG] OpenAI API call failed");
-                    return null;
-                }
-
-                // Parse OpenAI response into structured analysis
-                var analysis = ParseOpenAIRAGResponse(openAIResponse, noteContent, context);
-
-                context.Logger.LogInformation($"[RAG] OpenAI detected field: {analysis?.DetectedField}, concepts: {analysis?.KeyConcepts?.Count ?? 0}");
-
-                return analysis;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error in OpenAI context analysis: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Create OpenAI prompt for RAG context analysis
@@ -1333,56 +1278,7 @@ Focus on finding content that would help create better educational questions abo
 
 
 
-        /// <summary>
-        /// Parse OpenAI response into structured RAG analysis
-        /// </summary>
-        private OpenAIRAGAnalysis ParseOpenAIRAGResponse(string openAIResponse, string noteContent, ILambdaContext context)
-        {
-            try
-            {
-                // Extract JSON from OpenAI response (it might be wrapped in markdown)
-                var jsonStart = openAIResponse.IndexOf('{');
-                var jsonEnd = openAIResponse.LastIndexOf('}');
 
-                if (jsonStart == -1 || jsonEnd == -1)
-                {
-                    context.Logger.LogWarning($"[RAG] Could not find JSON in OpenAI response");
-                    return null;
-                }
-
-                var jsonContent = openAIResponse.Substring(jsonStart, jsonEnd - jsonStart + 1);
-                var analysisData = JObject.Parse(jsonContent);
-
-                var analysis = new OpenAIRAGAnalysis
-                {
-                    DetectedField = analysisData["detectedField"]?.ToString() ?? "general",
-                    KeyConcepts = analysisData["keyConcepts"]?.ToObject<List<string>>() ?? new List<string>(),
-                    RelevantSections = analysisData["relevantSections"]?.ToObject<List<string>>() ?? new List<string>(),
-                    RelevanceScore = analysisData["relevanceScore"]?.ToObject<double>() ?? 0.5,
-                    QualityScore = analysisData["qualityScore"]?.ToObject<double>() ?? 0.5,
-                    ContextSummary = analysisData["summary"]?.ToString() ?? "",
-                    ApplicationHints = new List<string>()
-                };
-
-                // Convert relevant sections to context chunks
-                analysis.RelevantChunks = CreateContextChunksFromSections(analysis.RelevantSections, noteContent);
-
-                // Add application hints if available
-                var fieldTerms = analysisData["fieldSpecificTerms"]?.ToObject<List<string>>();
-                if (fieldTerms != null)
-                {
-                    analysis.ApplicationHints = fieldTerms;
-                }
-
-                context.Logger.LogInformation($"[RAG] Parsed OpenAI analysis: {analysis.DetectedField} field, {analysis.KeyConcepts.Count} concepts");
-                return analysis;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error parsing OpenAI response: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Create context chunks from relevant sections identified by OpenAI
@@ -1417,54 +1313,7 @@ Focus on finding content that would help create better educational questions abo
             return chunks;
         }
 
-        /// <summary>
-        /// Build enhanced context from OpenAI analysis
-        /// </summary>
-        private string BuildEnhancedContext(string atomContent, OpenAIRAGAnalysis analysis, string noteContent)
-        {
-            var contextBuilder = new List<string>();
 
-            // Start with the atom content
-            contextBuilder.Add($"Primary Concept: {atomContent}");
-
-            // Add field context
-            if (!string.IsNullOrEmpty(analysis.DetectedField))
-            {
-                contextBuilder.Add($"\nField: {analysis.DetectedField}");
-            }
-
-            // Add key concepts
-            if (analysis.KeyConcepts?.Any() == true)
-            {
-                contextBuilder.Add($"\nKey Concepts: {string.Join(", ", analysis.KeyConcepts)}");
-            }
-
-            // Add relevant sections
-            if (analysis.RelevantSections?.Any() == true)
-            {
-                contextBuilder.Add("\nRelevant Context from Note:");
-                for (int i = 0; i < analysis.RelevantSections.Count; i++)
-                {
-                    contextBuilder.Add($"\n{i + 1}. {analysis.RelevantSections[i]}");
-                }
-            }
-
-            // Add summary if available
-            if (!string.IsNullOrEmpty(analysis.ContextSummary))
-            {
-                contextBuilder.Add($"\nContext Summary: {analysis.ContextSummary}");
-            }
-
-            var combinedContext = string.Join("\n", contextBuilder);
-
-            // Ensure context is not too long (limit to ~2500 characters for API efficiency)
-            if (combinedContext.Length > 2500)
-            {
-                combinedContext = combinedContext.Substring(0, 2497) + "...";
-            }
-
-            return combinedContext;
-        }
 
         /// <summary>
         /// Perform fallback RAG analysis when OpenAI is not available
@@ -3002,120 +2851,7 @@ This should help solve the issue.";
 
         #endregion
 
-        #region Enhanced Content Analysis and Optimization
 
-        /// <summary>
-        /// Analyze content for optimization opportunities
-        /// </summary>
-        private async Task<ContentOptimizationResult> AnalyzeContentForOptimization(string atomContent, string difficultyLevel, ILambdaContext context)
-        {
-            return await Task.Run(() =>
-            {
-                var words = atomContent.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                var complexity = CalculateContentComplexity(atomContent, words);
-                var domain = DetermineDomainContext(atomContent, new List<ContextChunk>());
-                var keyConcepts = ExtractKeyConcepts(atomContent, words);
-
-                return new ContentOptimizationResult
-                {
-                    Complexity = complexity,
-                    Domain = domain,
-                    KeyConcepts = keyConcepts,
-                    WordCount = words.Length,
-                    RecommendedQuestionType = DetermineOptimalQuestionType(complexity, domain, difficultyLevel),
-                    InterdisciplinaryPotential = CalculateInterdisciplinaryPotential(atomContent, domain)
-                };
-            });
-        }
-
-        /// <summary>
-        /// Generate enhanced context fallback when RAG is not available
-        /// </summary>
-        private string GenerateEnhancedContextFallback(string atomContent, ContentOptimizationResult analysis)
-        {
-            var enhancedContext = $@"
-Enhanced Context Analysis:
-
-Primary Domain: {analysis.Domain}
-Content Complexity: {analysis.Complexity:F2}
-Key Concepts: {string.Join(", ", analysis.KeyConcepts)}
-
-Interdisciplinary Connections:
-- Technology Integration: How this concept applies in digital transformation and automation
-- Business Applications: Strategic implications for organizational decision-making and competitive advantage
-- Social Impact: Broader societal implications, ethical considerations, and community effects
-- Innovation Opportunities: Potential for creative problem-solving and breakthrough solutions
-
-Cross-Domain Thinking Prompts:
-- Systems Perspective: How does this concept interact with larger systems and ecosystems?
-- Stakeholder Analysis: What different perspectives and interests are involved?
-- Future Implications: How might this concept evolve and impact future developments?
-- Scalability Considerations: How does implementation vary across different scales and contexts?
-
-Real-World Application Scenarios:
-- Industry Implementation: Practical applications across different sectors and use cases
-- Problem-Solving Framework: Structured approach to applying this concept to complex challenges
-- Innovation Catalyst: How this concept can drive innovation and creative solutions
-- Strategic Decision-Making: Using this concept to inform high-level strategic choices
-";
-
-            return enhancedContext.Trim();
-        }
-
-        /// <summary>
-        /// Calculate interdisciplinary potential of content
-        /// </summary>
-        private double CalculateInterdisciplinaryPotential(string content, string domain)
-        {
-            var basePotential = 0.5;
-
-            // Check for cross-domain keywords
-            var crossDomainKeywords = new[]
-            {
-                "system", "process", "strategy", "innovation", "analysis", "design", "implementation",
-                "optimization", "integration", "transformation", "collaboration", "communication"
-            };
-
-            var crossDomainScore = crossDomainKeywords.Count(keyword =>
-                content.ToLower().Contains(keyword)) * 0.1;
-
-            // Bonus for interdisciplinary domain
-            var domainBonus = domain == "interdisciplinary" ? 0.3 : 0.0;
-
-            return Math.Min(1.0, basePotential + crossDomainScore + domainBonus);
-        }
-
-        /// <summary>
-        /// Determine optimal question type based on analysis
-        /// </summary>
-        private string DetermineOptimalQuestionType(double complexity, string domain, string difficultyLevel)
-        {
-            if (complexity > 0.7 && difficultyLevel == "hard")
-                return "systems_analysis";
-            else if (domain == "technology" && complexity > 0.5)
-                return "design_challenge";
-            else if (domain == "business")
-                return "strategic_scenario";
-            else if (complexity > 0.6)
-                return "problem_solving";
-            else
-                return "application";
-        }
-
-        /// <summary>
-        /// Content optimization result
-        /// </summary>
-        public class ContentOptimizationResult
-        {
-            public double Complexity { get; set; }
-            public string Domain { get; set; }
-            public List<string> KeyConcepts { get; set; } = new List<string>();
-            public int WordCount { get; set; }
-            public string RecommendedQuestionType { get; set; }
-            public double InterdisciplinaryPotential { get; set; }
-        }
-
-        #endregion
 
     }
 }
