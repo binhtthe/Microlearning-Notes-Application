@@ -34,7 +34,7 @@ namespace AtomManagementFunction.Handlers
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 403,
-                    Body = JsonHelper.Serialize(new { message = "Forbidden: You do not own this atom." })
+                    Body = JsonHelper.Serialize(new { message = "Atom not found in trash" })
                 };
             }
             var result = await _atomService.RestoreAtomAsync(atomId);
