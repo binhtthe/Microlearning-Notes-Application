@@ -1,19 +1,52 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { UIAtom } from "@/types/atom";
 import { atomService } from "@/services/atomService";
 import { getCurrentUserId } from "@/utils/auth";
 
 /**
  * Custom hook for managing atom extraction state and operations
+ *
+ * @param noteId (optional) - nếu truyền vào, sẽ tự động fetch các atoms đã gắn với noteId này khi mount/đổi note
  */
-export function useAtomExtraction() {
+export function useAtomExtraction(noteId?: string) {
   const [extractedAtoms, setExtractedAtoms] = useState<UIAtom[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isAllSaved, setIsAllSaved] = useState(false);
   const [hasExtractedCurrentContent, setHasExtractedCurrentContent] = useState(false);
+  const [isLoadingAtoms, setIsLoadingAtoms] = useState(false);
+  const [hasNewExtractedAtoms, setHasNewExtractedAtoms] = useState(false);
+
+  // Fetch all atoms for this noteId when noteId changes
+  useEffect(() => {
+    if (!noteId) return;
+    let cancelled = false;
+    async function fetchAtoms() {
+      setIsLoadingAtoms(true);
+      try {
+        // Lấy tất cả atoms của user rồi filter theo noteId
+        const allAtoms = await atomService.getAllAtomsByUser();
+        const filtered = (allAtoms || []).filter(atom => atom.noteId === noteId);
+        if (!cancelled) {
+          setExtractedAtoms(filtered);
+          setIsAllSaved(true);
+          setHasExtractedCurrentContent(true);
+          setHasNewExtractedAtoms(false); // Atoms đã lưu, không phải mới extract
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setExtractedAtoms([]);
+          console.error('Error fetching atoms for noteId:', noteId, err);
+        }
+      } finally {
+        if (!cancelled) setIsLoadingAtoms(false);
+      }
+    }
+    fetchAtoms();
+    return () => { cancelled = true; };
+  }, [noteId]);
 
   const extractAtoms = useCallback(async (
     editor: { getText: () => string },
@@ -57,6 +90,7 @@ export function useAtomExtraction() {
         if (uiAtoms.length > 0) {
           setIsAllSaved(false);
           setHasExtractedCurrentContent(true);
+          setHasNewExtractedAtoms(true); // Có atoms mới được extract
           showNotification(
             "Atoms Extracted Successfully!",
             `${uiAtoms.length} atoms extracted. Review and save them.`,
@@ -64,6 +98,7 @@ export function useAtomExtraction() {
           );
         } else {
           setHasExtractedCurrentContent(true);
+          setHasNewExtractedAtoms(false); // Không có atoms mới
           showNotification(
             "No Atoms Found",
             "No atoms were extracted from this content.",
@@ -89,6 +124,7 @@ export function useAtomExtraction() {
       setExtractedAtoms(fallbackAtoms);
       setIsAllSaved(false);
       setHasExtractedCurrentContent(true);
+      setHasNewExtractedAtoms(false); // Không có atoms mới
     } finally {
       setIsExtracting(false);
     }
@@ -149,6 +185,7 @@ export function useAtomExtraction() {
     // Add to local state (no API calls until "Save All")
     setExtractedAtoms((atoms) => [...atoms, newAtom]);
     setIsAllSaved(false); // Reset save state since we have new content
+    setHasNewExtractedAtoms(true); // Có atoms mới được thêm
   }, []);
 
   const saveAllAtoms = useCallback(async (
@@ -191,6 +228,7 @@ export function useAtomExtraction() {
       if (success) {
         console.log(`Successfully saved ${extractedAtoms.length} atoms`);
         setIsAllSaved(true);
+        setHasNewExtractedAtoms(false); // Đã lưu, không còn atoms mới
 
         showNotification(
           "Knowledge Base Updated!",
@@ -220,6 +258,7 @@ export function useAtomExtraction() {
     setExtractedAtoms([]);
     setIsAllSaved(false);
     setHasExtractedCurrentContent(false);
+    setHasNewExtractedAtoms(false); // Reset atoms mới
   }, []);
 
   return {
@@ -229,6 +268,8 @@ export function useAtomExtraction() {
     isSaving,
     isAllSaved,
     hasExtractedCurrentContent,
+    isLoadingAtoms,
+    hasNewExtractedAtoms,
 
     // Actions
     extractAtoms,
