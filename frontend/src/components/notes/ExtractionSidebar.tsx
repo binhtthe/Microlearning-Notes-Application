@@ -21,6 +21,8 @@ interface ExtractionSidebarProps {
   onRejectSuggestion: (suggestionId: string) => void;
   onAddManualAtom: (atomData: { title: string; content: string; tags: string[]; importance: number; difficulty: number }) => void;
   noteId?: string;
+  isEditMode?: boolean; // Thêm prop để biết có đang ở edit mode không
+  hasNewExtractedAtoms?: boolean; // Thêm prop để biết có atoms mới được extract không
 }
 
 export function ExtractionSidebar({
@@ -36,6 +38,8 @@ export function ExtractionSidebar({
   onAcceptSuggestion,
   onRejectSuggestion,
   onAddManualAtom,
+  isEditMode = false,
+  hasNewExtractedAtoms = false,
 }: ExtractionSidebarProps) {
   const [activeTab, setActiveTab] = useState("atoms");
   const [showInlineCreator, setShowInlineCreator] = useState(false);  
@@ -107,7 +111,7 @@ export function ExtractionSidebar({
               </div>
 
               {/* Save All Button */}
-              {extractedAtoms.length > 0 && (
+              {extractedAtoms.length > 0 && (!isEditMode || hasNewExtractedAtoms) && (
                 <button
                   onClick={onSaveAllAtoms}
                   disabled={isSaving || isAllSaved}

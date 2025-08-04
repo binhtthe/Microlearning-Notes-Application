@@ -68,7 +68,8 @@ function EditNotePage() {
     addManualAtom,
     saveAllAtoms,
     resetExtractionState,
-  } = useAtomExtraction();
+    hasNewExtractedAtoms,
+  } = useAtomExtraction(noteId);
 
   // State management
   const [title, setTitle] = useState('');
@@ -608,6 +609,8 @@ function EditNotePage() {
             onRejectSuggestion={handleRejectSuggestion}
             onAddManualAtom={(atomData) => addManualAtom(atomData, savedNoteId)}
             noteId={savedNoteId}
+            isEditMode={true}
+            hasNewExtractedAtoms={hasNewExtractedAtoms}
             // Remove tags and onTagsChange props if present
           />
           
