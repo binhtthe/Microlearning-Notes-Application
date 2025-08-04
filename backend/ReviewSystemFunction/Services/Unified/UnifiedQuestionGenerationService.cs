@@ -319,10 +319,53 @@ namespace ReviewSystemFunction.Services.Unified
                 var questionId = GetStringProperty(pythonResult, "questionId") ?? Guid.NewGuid().ToString();
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
                 var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
+
+                // Try to extract the scenario from nested metadata structure if not found at root level
+                if (string.IsNullOrEmpty(scenario))
+                {
+                    // Try to get from nested metadata.pythonLambdaResponse.scenario
+                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
+                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
+                        pythonLambdaResponse.TryGetProperty("scenario", out var scenarioElement))
+                    {
+                        scenario = scenarioElement.GetString() ?? "";
+                    }
+                }
+
+                // Try to extract the actual question from nested metadata structure
+                var actualQuestion = primaryQuestion;
+                if (string.IsNullOrEmpty(actualQuestion))
+                {
+                    // Try to get from nested metadata.pythonLambdaResponse.metadata.pythonLambdaResponse.question
+                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
+                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
+                        pythonLambdaResponse.TryGetProperty("metadata", out var nestedMetadata) &&
+                        nestedMetadata.TryGetProperty("pythonLambdaResponse", out var nestedPythonResponse) &&
+                        nestedPythonResponse.TryGetProperty("question", out var questionElement))
+                    {
+                        actualQuestion = questionElement.GetString() ?? "";
+                    }
+                }
+
                 var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
 
-                // Build the main question text - use primaryQuestion or fallback to scenario
-                var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion) ? primaryQuestion : scenario;
+                // Try to extract hints from nested metadata structure if not found at root level
+                if (hints.Count == 0)
+                {
+                    // Try to get from nested metadata.pythonLambdaResponse.metadata.pythonLambdaResponse.hints
+                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
+                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
+                        pythonLambdaResponse.TryGetProperty("metadata", out var nestedMetadata) &&
+                        nestedMetadata.TryGetProperty("pythonLambdaResponse", out var nestedPythonResponse) &&
+                        nestedPythonResponse.TryGetProperty("hints", out var hintsElement) &&
+                        hintsElement.ValueKind == JsonValueKind.Array)
+                    {
+                        hints = hintsElement.EnumerateArray().Select(h => h.GetString() ?? "").Where(h => !string.IsNullOrEmpty(h)).ToList();
+                    }
+                }
+
+                // Build the main question text - use actualQuestion or fallback to scenario
+                var mainQuestionText = !string.IsNullOrEmpty(actualQuestion) ? actualQuestion : scenario;
 
                 // Extract evaluation data from Python response
                 var evaluationData = ExtractEvaluationData(pythonResult, difficultyLevel, context);

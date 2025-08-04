@@ -127,7 +127,7 @@ export function SimplifiedLevel3Display({
         </div>
         <div className="p-4 bg-red-50/40">
           <p className="text-gray-900 leading-relaxed font-medium text-sm">
-            {question.question}
+            {question.question || question.scenario || "Please provide your analysis and solution for this scenario."}
           </p>
         </div>
       </div>
