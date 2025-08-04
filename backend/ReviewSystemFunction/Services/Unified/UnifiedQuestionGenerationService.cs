@@ -249,36 +249,14 @@ namespace ReviewSystemFunction.Services.Unified
             // Send both atom content and note content to Level3QuestionGenerationFunction
             context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: atom content {atomContent.Length} chars, note content {noteContent.Length} chars");
 
-            // Prepare request data for Python Lambda function (using camelCase for consistency)
+            // Prepare simplified request data for Python Lambda function
             var requestData = new
             {
-                // Separate atom content and note content
-                content = atomContent, // The atom content itself
-                noteContent = noteContent, // Full note content for context
-                contentSource = contentSource, // Indicates whether note context is available
-
-                // Question generation parameters
-                questionType = questionType,
-                difficultyLevel = difficultyLevel,
-                industryFocus = "auto", // Let Python function determine from content
-                includeRealWorld = includeRealWorld,
-                multiStep = false,
-
-                // NEW: Uniqueness parameters for ultra-fast generation
-                previousQuestion = previousQuestion ?? "",
-                forceUnique = forceUnique,
-                variationSeed = variationSeed ?? $"cs_{DateTime.UtcNow.Ticks}_{Guid.NewGuid().ToString("N")[..8]}",
-
-                // Backward compatibility - send content as multiple parameter names
+                // Simplified input parameters as specified
                 atomContent = atomContent,
-                atom_content = atomContent,
-                ragContext = noteContent,
-                rag_context = noteContent,
-                difficulty_level = difficultyLevel,
-                question_type = questionType,
-                industry_focus = "auto",
-                include_real_world = includeRealWorld,
-                multi_step = false
+                noteContent = noteContent,
+                difficultyLevel = difficultyLevel,
+                questionType = questionType
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);
@@ -293,7 +271,28 @@ namespace ReviewSystemFunction.Services.Unified
             if (!response.IsSuccessStatusCode)
             {
                 context.Logger.LogError($"[UnifiedQuestionGen] Level 3 API error: {response.StatusCode} - {responseContent}");
-                throw new HttpRequestException($"Level 3 API call failed: {response.StatusCode}");
+
+                // Try to parse error details from Python Lambda response
+                try
+                {
+                    var errorResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+                    if (errorResult.TryGetProperty("errorMessage", out var errorMessageElement))
+                    {
+                        var errorMessage = errorMessageElement.GetString();
+                        throw new HttpRequestException($"Level 3 question generation failed: {errorMessage}");
+                    }
+                    else if (errorResult.TryGetProperty("message", out var messageElement))
+                    {
+                        var message = messageElement.GetString();
+                        throw new HttpRequestException($"Level 3 question generation failed: {message}");
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // If we can't parse the error, fall back to generic message
+                }
+
+                throw new HttpRequestException($"Level 3 API call failed: {response.StatusCode} - {responseContent}");
             }
 
             // Parse the JSON response
@@ -302,70 +301,64 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Convert Python Lambda response to UnifiedQuestionData
+        /// Convert Python Lambda response to UnifiedQuestionData (simplified structure)
         /// </summary>
         private UnifiedQuestionData ConvertPythonResponseToUnifiedQuestion(JsonElement pythonResult, string atomId, RAGContextResult ragContext, string difficultyLevel, ILambdaContext context)
         {
             try
             {
-                // Extract streamlined fields from Python Lambda response (new simplified structure)
-                var questionId = GetStringProperty(pythonResult, "questionId") ?? Guid.NewGuid().ToString();
+                // Extract fields from new simplified response structure
+                var meaningSummary = GetStringProperty(pythonResult, "meaningSummary") ?? "";
+                var question = GetStringProperty(pythonResult, "question") ?? "";
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
-                var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
+                var expectedApproach = GetStringProperty(pythonResult, "expectedApproach") ?? "";
 
-                // Extract the actual question and scenario from the new simplified structure
-                var actualQuestion = primaryQuestion;
-                if (string.IsNullOrEmpty(actualQuestion))
+                // Extract hints array
+                var hints = new List<string>();
+                if (pythonResult.TryGetProperty("hints", out var hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
                 {
-                    // Try to get from metadata.pythonLambdaResponse.question (new structure)
-                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
-                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
-                        pythonLambdaResponse.TryGetProperty("question", out var questionElement))
+                    foreach (var hint in hintsElement.EnumerateArray())
                     {
-                        actualQuestion = questionElement.GetString() ?? "";
+                        var hintText = hint.GetString();
+                        if (!string.IsNullOrEmpty(hintText))
+                        {
+                            hints.Add(hintText);
+                        }
                     }
                 }
 
-                // Extract scenario from new structure if not at root level
-                if (string.IsNullOrEmpty(scenario))
+                // Extract evaluation points array
+                var evaluationPoints = new List<string>();
+                if (pythonResult.TryGetProperty("evaluationPoints", out var evalPointsElement) && evalPointsElement.ValueKind == JsonValueKind.Array)
                 {
-                    // Try to get from metadata.pythonLambdaResponse.scenario (new structure)
-                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
-                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
-                        pythonLambdaResponse.TryGetProperty("scenario", out var scenarioElement))
+                    foreach (var point in evalPointsElement.EnumerateArray())
                     {
-                        scenario = scenarioElement.GetString() ?? "";
+                        var pointText = point.GetString();
+                        if (!string.IsNullOrEmpty(pointText))
+                        {
+                            evaluationPoints.Add(pointText);
+                        }
                     }
                 }
 
-                var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
-
-                // Try to extract hints from new simplified structure if not found at root level
-                if (hints.Count == 0)
+                // Create evaluation data from the simplified response
+                var evaluationData = new Level3EvaluationData
                 {
-                    // Try to get from metadata.pythonLambdaResponse.hints (new simplified structure)
-                    if (pythonResult.TryGetProperty("metadata", out var metadata) &&
-                        metadata.TryGetProperty("pythonLambdaResponse", out var pythonLambdaResponse) &&
-                        pythonLambdaResponse.TryGetProperty("hints", out var hintsElement) &&
-                        hintsElement.ValueKind == JsonValueKind.Array)
-                    {
-                        hints = hintsElement.EnumerateArray().Select(h => h.GetString() ?? "").Where(h => !string.IsNullOrEmpty(h)).ToList();
-                    }
-                }
-
-                // Build the main question text - use actualQuestion or fallback to scenario
-                var mainQuestionText = !string.IsNullOrEmpty(actualQuestion) ? actualQuestion : scenario;
-
-                // Extract evaluation data from Python response
-                var evaluationData = ExtractEvaluationData(pythonResult, difficultyLevel, context);
+                    ExpectedApproach = expectedApproach,
+                    EvaluationPoints = evaluationPoints,
+                    Context = scenario,
+                    DifficultyLevel = difficultyLevel,
+                    QuestionType = "application",
+                    GenerationTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                };
 
                 var questionData = new UnifiedQuestionData
                 {
-                    QuestionId = questionId,
+                    QuestionId = Guid.NewGuid().ToString(),
                     AtomId = atomId,
                     Level = 3,
-                    QuestionType = GetStringProperty(pythonResult, "questionType") ?? "application",
-                    Question = mainQuestionText,
+                    QuestionType = "application",
+                    Question = question,
 
                     // Level 3 specific fields
                     Scenario = scenario,
@@ -381,22 +374,20 @@ namespace ReviewSystemFunction.Services.Unified
                     {
                         ["source"] = "Level3QuestionGenerationFunction",
                         ["generation_timestamp"] = DateTime.UtcNow.ToString("O"),
-                        ["rag_context_relevance"] = ragContext?.RelevanceScore ?? 0.0,
-                        ["rag_context_quality"] = ragContext?.QualityScore ?? 0.0,
-                        ["rag_source_note"] = ragContext?.SourceNoteId ?? "",
-                        ["rag_context_length"] = ragContext?.CombinedContext?.Length ?? 0,
-                        ["difficultyLevel"] = difficultyLevel, // Store difficulty level for evaluation
-                        ["selectedDifficulty"] = difficultyLevel, // Alternative key for compatibility
-                        ["pythonLambdaResponse"] = pythonResult,
-                        ["hasEvaluationData"] = evaluationData != null
+                        ["difficultyLevel"] = difficultyLevel,
+                        ["meaningSummary"] = meaningSummary,
+                        ["expectedApproach"] = expectedApproach,
+                        ["evaluationPoints"] = evaluationPoints,
+                        ["pythonLambdaResponse"] = pythonResult
                     }
                 };
 
                 // Simple validation
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Converted simplified Python response to UnifiedQuestionData: {questionData.QuestionType}");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Question ID: {questionData.QuestionId}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Primary question: {primaryQuestion?.Substring(0, Math.Min(100, primaryQuestion?.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Question: {question?.Substring(0, Math.Min(100, question?.Length ?? 0))}...");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Hints provided: {hints.Count}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Evaluation points: {evaluationPoints.Count}");
 
                 return questionData;
             }

@@ -1,14 +1,15 @@
 """
-Enhanced Level 3 Question Generation Function
-High-quality educational questions with fast performance
-Optimized balance between speed and educational value
+Advanced Level 3 Question Generation Function
+Generates high-quality, creative, and practical Level 3 application questions based on semantic understanding
+Direct integration with OpenAI for structured, tailored educational content
+No fallback mechanism; raises errors for invalid API responses
 """
 import json
 import os
 import logging
 import requests
-import re
 from datetime import datetime
+import re
 
 # Configure logging
 logger = logging.getLogger()
@@ -18,186 +19,162 @@ logger.setLevel(logging.INFO)
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
 
 def detect_language(text: str) -> str:
-    """Enhanced language detection with better accuracy"""
+    """Simple language detection for Vietnamese vs English"""
     if not text:
         return "english"
 
-    # Check for Vietnamese characters
     vietnamese_chars = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ'
-    vietnamese_char_count = sum(1 for char in text if char in vietnamese_chars)
+    vietnamese_words = ['là', 'của', 'và', 'với', 'trong', 'cho', 'từ', 'có', 'được', 'này', 'đó', 'một', 'các', 'những']
 
-    # Check for Vietnamese words
-    vietnamese_words = ['là', 'của', 'và', 'với', 'trong', 'cho', 'từ', 'có', 'được', 'này', 'đó', 'một', 'các', 'những', 'khi', 'nếu', 'để', 'về', 'theo', 'như', 'sẽ', 'đã', 'đang', 'phải', 'cần', 'nên', 'không', 'chỉ', 'cũng', 'rất', 'nhiều']
-    vietnamese_word_count = sum(1 for word in vietnamese_words if word in text.lower())
+    char_count = sum(1 for char in text if char in vietnamese_chars)
+    char_ratio = char_count / len(text) if text else 0
+    word_count = sum(1 for word in vietnamese_words if word in text.lower())
 
-    # Calculate Vietnamese indicators
-    char_ratio = vietnamese_char_count / len(text) if text else 0
-    word_indicator = vietnamese_word_count > 2
+    return "vietnamese" if (char_ratio > 0.02 or word_count > 1) else "english"
 
-    return "vietnamese" if (char_ratio > 0.02 or word_indicator) else "english"
+def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty_level: str, language: str) -> str:
+    """Create an advanced, flexible, and high-quality prompt for generating Level 3 application questions based on semantic understanding"""
+    # Combine content intelligently
+    if note_content and note_content.strip():
+        content_context = f"CORE LEARNING UNIT (Atom): {atom_content}\n\nBROADER CONTEXT (Note): {note_content}"
+    else:
+        content_context = f"LEARNING CONTENT: {atom_content}"
 
+    # Define difficulty-specific instructions with semantic focus
+    difficulty_guidance = {
+        "easy": """
+        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Design a simple, engaging question requiring direct application of the core meaning of the atom content.
+        - Create a highly specific and relatable scenario with a single stakeholder or straightforward real-world situation (e.g., a rural village of 5,000 people facing a local issue, a small business with 20 employees) that aligns with the summarized meaning.
+        - The question should focus on one clear, practical outcome or benefit tied to the core meaning (e.g., a specific improvement or action).
+        - Provide exactly 2-3 concise, beginner-friendly hints that guide learners to apply the core meaning without revealing the answer.
+        - Include exactly 3-4 evaluation points focusing on clarity of application, relevance to the scenario, and understanding of the core meaning.
+        - Use simple, accessible language suitable for beginners or general learners, ensuring the question is engaging and easy to understand.
+        """,
+        "medium": """
+        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Design a moderately complex question requiring analysis of a real-world situation and a well-justified solution based on the core meaning of the atom content.
+        - Create a detailed scenario involving multiple stakeholders or factors (e.g., a mid-sized city of 100,000 residents, a non-profit with budget constraints) and incorporate specific constraints or trade-offs from the atom or note content that align with the summarized meaning.
+        - The question should demand analytical reasoning, comparison of multiple options, and a practical, justified solution.
+        - Provide exactly 3-4 specific hints that guide learners to analyze the situation, consider constraints, and apply the core meaning without giving away the answer.
+        - Include exactly 4-5 evaluation points assessing the learner's ability to analyze the situation, justify their solution, and address constraints while reflecting the core meaning.
+        - Use clear, professional language suitable for intermediate learners or practitioners, balancing accessibility with analytical depth.
+        """,
+        "hard": """
+        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Design a complex, multi-dimensional question requiring the development of a long-term strategy or comprehensive plan integrating the core meaning of the atom content and, if available, the note content.
+        - Create a rich, detailed scenario involving diverse stakeholders, complex constraints, and long-term implications (e.g., a regional government initiative for 1 million residents, a national sustainability program) that aligns with the summarized meaning.
+        - The question should demand critical thinking, creative problem-solving, and consideration of economic, social, and environmental factors, with a clear structure (e.g., multiple phases or steps).
+        - Provide exactly 3-4 insightful hints that guide learners to break down the problem, consider multiple dimensions, and develop a structured, innovative plan based on the core meaning.
+        - Include exactly 4-5 evaluation points assessing the depth of analysis, feasibility, creativity, and sustainability of the proposed strategy, ensuring alignment with the core meaning.
+        - Use precise, technical language suitable for advanced learners or professionals, while maintaining clarity and engagement.
+        """
+    }
 
-
-def create_enhanced_prompt(content: str, language: str) -> str:
-    """Create sophisticated prompts that leverage OpenAI's domain recognition capabilities"""
+    # Select difficulty guidance
+    difficulty_instruction = difficulty_guidance.get(difficulty_level.lower(), difficulty_guidance["medium"])
 
     if language == "vietnamese":
-        return f"""Bạn là chuyên gia thiết kế câu hỏi giáo dục chuyên nghiệp. Dựa trên nội dung sau, hãy tạo một câu hỏi ứng dụng thực tế (Level 3 - Application) chất lượng cao:
+        return f"""Bạn là một chuyên gia thiết kế câu hỏi giáo dục hàng đầu, với khả năng tạo ra các câu hỏi ứng dụng (Level 3) chất lượng cao, sáng tạo, thực tiễn, và phù hợp với nội dung được cung cấp. Nhiệm vụ của bạn là tạo một câu hỏi khuyến khích tư duy phân tích sâu sắc, giải quyết vấn đề sáng tạo, và ứng dụng thực tế, dựa trên ý nghĩa cốt lõi của nội dung và mức độ khó được yêu cầu.
 
-NỘI DUNG HỌC TẬP:
-{content}
+{content_context}
 
-HƯỚNG DẪN THÔNG MINH:
+**MỨC ĐỘ KHÓ**: {difficulty_level}
 
-🎯 **Phân tích tự động lĩnh vực**:
-   - Tự động xác định lĩnh vực học thuật/chuyên môn của nội dung (công nghệ, kinh doanh, khoa học, y tế, giáo dục, v.v.)
-   - Điều chỉnh phong cách câu hỏi, thuật ngữ và bối cảnh phù hợp với lĩnh vực đã phát hiện
-   - Sử dụng các ví dụ và tình huống thực tế đặc trưng cho lĩnh vực đó
+**HƯỚNG DẪN TẠO CÂU HỎI**:
+{difficulty_instruction}
 
-1. **Câu hỏi ứng dụng thực tế**:
-   - Tạo tình huống thực tế cụ thể yêu cầu áp dụng kiến thức vào lĩnh vực chuyên môn
-   - Câu hỏi phải có tính thách thức và khuyến khích tư duy phản biện
-   - Yêu cầu phân tích, tổng hợp và đánh giá thông tin trong bối cảnh chuyên nghiệp
-   - Liên kết với môi trường làm việc thực tế của lĩnh vực
+**YÊU CẦU CHUNG**:
+- Trước tiên, tóm tắt ý nghĩa cốt lõi và các ý tưởng chính của nội dung atom (và note nếu có) trong 1-2 câu (50-100 ký tự) để đảm bảo hiểu rõ nội dung trước khi tạo câu hỏi.
+- Câu hỏi phải dựa chặt chẽ trên ý nghĩa cốt lõi của nội dung atom, phản ánh đúng mục đích, lợi ích, hoặc thách thức được đề cập, thay vì chỉ sử dụng các từ khóa.
+- Nếu có note content, sử dụng nó để làm phong phú bối cảnh hoặc thêm các ràng buộc thực tế, nhưng không được vượt quá phạm vi của note.
+- Tạo bối cảnh (CONTEXT) chi tiết, thực tế, và cụ thể (ví dụ: một thành phố ven biển với 200.000 dân đối mặt với ô nhiễm rác thải, một doanh nghiệp nhỏ với ngân sách 50 triệu đồng mỗi năm), gắn liền với ý nghĩa cốt lõi của nội dung atom.
+- Câu hỏi phải khuyến khích tư duy phân tích, giải quyết vấn đề sáng tạo, và ứng dụng thực tiễn, tránh các tình huống quá lý thuyết, không khả thi, hoặc chung chung.
+- Gợi ý (hints) phải cụ thể, hữu ích, định hướng cách tiếp cận vấn đề mà không tiết lộ đáp án, phản ánh ý nghĩa cốt lõi của nội dung atom, với số lượng chính xác theo mức độ khó (2-3 cho easy, 3-4 cho medium, 3-4 cho hard).
+- Tiêu chí đánh giá (EVALUATION_POINTS) phải rõ ràng, đo lường được, liên quan trực tiếp đến mục tiêu học tập, phù hợp với mức độ khó, phản ánh các khía cạnh như phân tích, tính khả thi, hoặc sáng tạo, với số lượng chính xác (3-4 cho easy, 4-5 cho medium, 4-5 cho hard).
+- Đảm bảo câu hỏi thân thiện, dễ tiếp cận, sử dụng ngôn ngữ phù hợp với đối tượng học viên (tùy thuộc vào mức độ khó: học sinh, sinh viên, hoặc chuyên gia).
+- Đảm bảo toàn bộ phản hồi (CONTEXT, question, hints, EXPECTED_APPROACH, EVALUATION_POINTS) sử dụng đúng ngôn ngữ {language} (tiếng Việt), không pha trộn tiếng Anh.
+- Tránh lặp lại các mẫu câu hỏi, bối cảnh, hoặc cách tiếp cận, đảm bảo mỗi câu hỏi độc đáo, sáng tạo, và phù hợp với ý nghĩa nội dung cụ thể.
+- Nếu không có note content, tạo bối cảnh dựa hoàn toàn trên ý nghĩa cốt lõi của atom content, nhưng vẫn đảm bảo tính thực tế và chi tiết.
+- Đảm bảo câu hỏi và bối cảnh phản ánh đúng ý nghĩa cốt lõi của nội dung atom, không chỉ dựa vào từ khóa.
 
-2. **Bối cảnh/Tình huống chuyên nghiệp**:
-   - Tạo kịch bản thực tế, cụ thể phù hợp với lĩnh vực đã phát hiện
-   - Sử dụng thuật ngữ và bối cảnh chuyên môn phù hợp
-   - Cung cấp đủ thông tin để học viên hiểu vấn đề trong ngữ cảnh chuyên nghiệp
-
-3. **Gợi ý hướng dẫn thông minh** (2-3 gợi ý):
-   - Gợi ý 1: Hướng dẫn cách tiếp cận phù hợp với lĩnh vực chuyên môn
-   - Gợi ý 2: Các yếu tố quan trọng đặc trưng cho lĩnh vực cần xem xét
-   - Gợi ý 3: Phương pháp thực hiện hoặc tiêu chí đánh giá theo chuẩn chuyên nghiệp
-
-ĐỊNH DẠNG TRẢ VỀ (JSON chính xác):
+**TRẢ VỀ JSON CHÍNH XÁC**:
 {{
-    "question": "Câu hỏi ứng dụng thực tế cụ thể, yêu cầu học viên phân tích và đề xuất giải pháp chuyên nghiệp",
-    "scenario": "Bối cảnh/tình huống chuyên nghiệp thực tế phù hợp với lĩnh vực đã phát hiện",
+    "MEANING_SUMMARY": "Tóm tắt ý nghĩa cốt lõi của atom content (và note content nếu có) trong 1-2 câu (50-100 ký tự)",
+    "CONTEXT": "Bối cảnh chi tiết, thực tế, cụ thể, gắn chặt với ý nghĩa cốt lõi của nội dung atom",
+    "question": "Câu hỏi ứng dụng yêu cầu phân tích sâu sắc, giải pháp cụ thể, và sáng tạo, phù hợp với mức độ khó",
     "hints": [
-        "Gợi ý 1: Hướng dẫn cách tiếp cận chuyên môn",
-        "Gợi ý 2: Các yếu tố quan trọng đặc trưng cho lĩnh vực",
-        "Gợi ý 3: Phương pháp thực hiện theo chuẩn chuyên nghiệp"
+        "Gợi ý 1: Hướng dẫn cách phân tích hoặc tiếp cận vấn đề, liên quan đến ý nghĩa cốt lõi",
+        "Gợi ý 2: Hỗ trợ đánh giá các lựa chọn hoặc xây dựng giải pháp, không tiết lộ đáp án",
+        "... (thêm gợi ý nếu cần, theo mức độ khó)"
+    ],
+    "EXPECTED_APPROACH": "Mô tả chi tiết cách tiếp cận mong đợi từ học viên, bao gồm các bước phân tích, ra quyết định, hoặc xây dựng giải pháp, gắn với ý nghĩa cốt lõi",
+    "EVALUATION_POINTS": [
+        "Tiêu chí đánh giá 1: Cụ thể, đo lường được, liên quan đến mục tiêu học tập và ý nghĩa cốt lõi",
+        "Tiêu chí đánh giá 2: Đánh giá khả năng phân tích, giải pháp, hoặc tính thực tiễn",
+        "Tiêu chí đánh giá 3: Đánh giá tính khả thi, sáng tạo, hoặc bền vững của giải pháp",
+        "... (thêm tiêu chí nếu cần, theo mức độ khó)"
     ]
 }}
 
-LưU Ý: Tự động nhận diện lĩnh vực và điều chỉnh toàn bộ câu hỏi cho phù hợp. Đảm bảo câu hỏi có tính ứng dụng cao trong bối cảnh chuyên nghiệp thực tế."""
-
+**LƯU Ý**:
+- Chỉ trả về JSON hợp lệ, không bao gồm văn bản, markdown, hoặc ký tự thừa trước/sau JSON.
+- Nếu không thể tạo JSON hợp lệ hoặc câu hỏi không đạt yêu cầu, không trả về gì cả (hệ thống sẽ xử lý lỗi).
+"""
     else:
-        return f"""You are a professional educational question designer. Based on the following content, create a high-quality Level 3 Application question:
+        return f"""You are a top-tier educational question design expert, capable of crafting high-quality Level 3 (Application) questions that are creative, practical, and precisely aligned with the semantic meaning of the provided content. Your task is to create a question that encourages deep analytical thinking, creative problem-solving, and real-world application, with a precise number of hints and evaluation points, based on the core meaning of the content and requested difficulty level.
 
-LEARNING CONTENT:
-{content}
+{content_context}
 
-INTELLIGENT INSTRUCTIONS:
+**DIFFICULTY LEVEL**: {difficulty_level}
 
-🎯 **Automatic Domain Recognition**:
-   - Automatically identify the academic/professional domain of the content (technology, business, science, healthcare, education, etc.)
-   - Adapt question style, terminology, and context to match the detected domain
-   - Use domain-specific examples and realistic scenarios characteristic of that field
+**QUESTION DESIGN GUIDANCE**:
+{difficulty_instruction}
 
-1. **Real-World Application Question**:
-   - Create a specific, realistic scenario requiring knowledge application within the professional domain
-   - Question should be challenging and encourage critical thinking appropriate to the field
-   - Require analysis, synthesis, and evaluation of information in professional contexts
-   - Connect to actual work environments and industry practices
+**GENERAL REQUIREMENTS**:
+- First, summarize the core meaning and main ideas of the atom content (and note content if provided) in 1-2 sentences (50-100 characters) to ensure a deep understanding before designing the question.
+- The question must be tightly based on the core meaning of the atom content, reflecting its purpose, benefits, or challenges, rather than relying solely on keywords.
+- If note content is provided, use it to enrich the context or add realistic constraints, but do not exceed its scope.
+- Create a detailed, realistic, and specific context (CONTEXT) tightly tied to the core meaning of the atom content (e.g., a coastal city with 200,000 residents facing waste pollution, a small business with an annual budget of $50,000).
+- The question must encourage analytical thinking, creative problem-solving, and practical application, avoiding overly theoretical, infeasible, or generic scenarios.
+- Hints must be specific, helpful, and guide the learner's approach without revealing the answer, reflecting the core meaning of the atom content, with a precise number based on difficulty (2-3 for easy, 3-4 for medium, 3-4 for hard).
+- Evaluation points must be clear, measurable, directly tied to learning objectives, and aligned with the difficulty level, reflecting aspects like analysis, feasibility, or creativity, with a precise number (3-4 for easy, 4-5 for medium, 4-5 for hard).
+- Ensure the question is user-friendly, accessible, and uses language appropriate for the target audience (based on difficulty level: students, undergraduates, or professionals).
+- Ensure all response content (CONTEXT, question, hints, EXPECTED_APPROACH, EVALUATION_POINTS) is in {language} (English), with no mixing of other languages.
+- Avoid repetitive question patterns, scenarios, or approaches, ensuring each question is unique, creative, and tailored to the specific content's meaning.
+- If no note content is provided, create a context based solely on the core meaning of the atom content, maintaining realism and detail.
+- Ensure the question and context reflect the core meaning of the atom content, not just its keywords.
 
-2. **Professional Scenario/Context**:
-   - Develop a realistic, domain-appropriate scenario that professionals would encounter
-   - Use proper terminology and context specific to the detected field
-   - Provide sufficient information for learners to understand the professional problem
-
-3. **Intelligent Guiding Hints** (2-3 hints):
-   - Hint 1: Domain-appropriate approach guidance and analysis framework
-   - Hint 2: Field-specific factors and professional considerations
-   - Hint 3: Implementation methods or evaluation criteria following industry standards
-
-RETURN FORMAT (exact JSON):
+**RETURN EXACT JSON**:
 {{
-    "question": "Specific real-world application question requiring professional analysis and solution development",
-    "scenario": "Realistic professional context/situation appropriate to the detected domain",
+    "MEANING_SUMMARY": "Summary of the core meaning of the atom content (and note content if provided) in 1-2 sentences (50-100 characters)",
+    "CONTEXT": "Detailed, realistic, specific context tightly tied to the core meaning of the atom content",
+    "question": "Application question requiring deep analysis, specific and creative solution, aligned with difficulty level",
     "hints": [
-        "Hint 1: Professional approach and analysis guidance",
-        "Hint 2: Domain-specific factors and considerations",
-        "Hint 3: Implementation methods following professional standards"
+        "Hint 1: Guidance on analyzing or approaching the problem, tied to the core meaning",
+        "Hint 2: Support for evaluating options or developing solutions, without revealing the answer",
+        "... (add more hints as needed, based on difficulty)"
+    ],
+    "EXPECTED_APPROACH": "Detailed description of the expected learner approach, including steps for analysis, decision-making, or solution development, tied to the core meaning",
+    "EVALUATION_POINTS": [
+        "Evaluation point 1: Specific, measurable, tied to learning objectives and core meaning",
+        "Evaluation point 2: Assesses analysis, solution quality, or practicality",
+        "Evaluation point 3: Evaluates feasibility, creativity, or sustainability of the solution",
+        "... (add more evaluation points as needed, based on difficulty)"
     ]
 }}
 
-NOTE: Automatically detect the domain and adapt the entire question accordingly. Ensure high application value in real professional contexts."""
+**NOTE**:
+- Return only valid JSON, with no extra text, markdown, or characters before/after the JSON.
+- If valid JSON cannot be generated or the question does not meet requirements, return nothing (the system will handle the error).
+"""
 
-def generate_level3_question(content: str, language: str = None) -> dict:
-    """Generate enhanced Level 3 application question leveraging OpenAI's domain intelligence"""
-
-    if not language:
-        language = detect_language(content)
-
-    # Create sophisticated prompt that leverages OpenAI's domain recognition
-    prompt = create_enhanced_prompt(content, language)
-
-    # Enhanced OpenAI API call with optimized parameters
-    headers = {
-        'Authorization': f'Bearer {OPENAI_API_KEY}',
-        'Content-Type': 'application/json'
-    }
-
-    # Optimized payload for quality and performance balance
-    payload = {
-        'model': 'gpt-3.5-turbo',  # Fast and cost-effective while maintaining quality
-        'messages': [
-            {
-                'role': 'system',
-                'content': 'You are an expert educational question designer with advanced domain recognition capabilities. Automatically identify the academic/professional domain of any content and create high-quality Level 3 application questions that require real-world problem-solving skills. Always return valid JSON format exactly as requested. Focus on practical scenarios that challenge learners to apply knowledge creatively within their professional context.'
-            },
-            {
-                'role': 'user',
-                'content': prompt
-            }
-        ],
-        'temperature': 0.7,  # Balanced creativity and consistency
-        'max_tokens': 1200,  # Sufficient for detailed questions and hints
-        'top_p': 0.9,       # Focus on high-probability tokens for quality
-        'frequency_penalty': 0.3,  # Encourage varied language
-        'presence_penalty': 0.2    # Encourage comprehensive responses
-    }
-
+def parse_json_response(content_text: str) -> dict:
+    """Parse JSON response from OpenAI with robust error handling"""
     try:
-        logger.info(f"Making OpenAI API call for {language} content with automatic domain detection")
+        # Log raw response for debugging
+        logger.debug(f"Raw OpenAI response: {content_text[:1000]}...")
 
-        response = requests.post(
-            'https://api.openai.com/v1/chat/completions',
-            headers=headers,
-            json=payload,
-            timeout=25  # Slightly reduced timeout for faster failure detection
-        )
-
-        if response.status_code == 200:
-            result = response.json()
-            content_text = result['choices'][0]['message']['content'].strip()
-
-            # Enhanced JSON parsing with multiple fallback methods
-            question_data = parse_openai_response(content_text, logger)
-
-            # Validate and enhance the response
-            validated_data = validate_and_enhance_response(question_data, language, logger)
-
-            if validated_data:
-                logger.info("Successfully generated high-quality Level 3 question with hints")
-                return validated_data
-            else:
-                logger.warning("Generated question failed validation, using fallback")
-                return create_fallback_question(content, language)
-            
-        else:
-            logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
-            return create_fallback_question(content, language)
-
-    except Exception as e:
-        logger.error(f"Error generating question: {str(e)}")
-        return create_fallback_question(content, language)
-
-def parse_openai_response(content_text: str, logger) -> dict:
-    """Enhanced JSON parsing with multiple fallback methods"""
-    try:
         # Method 1: Direct JSON parsing
         if content_text.startswith('{') and content_text.endswith('}'):
             return json.loads(content_text)
@@ -217,177 +194,244 @@ def parse_openai_response(content_text: str, logger) -> dict:
             json_content = content_text[start:end+1]
             return json.loads(json_content)
 
-        # Method 4: Try to extract JSON using regex
-        import re
-        json_pattern = r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}'
-        matches = re.findall(json_pattern, content_text, re.DOTALL)
-        if matches:
-            return json.loads(matches[0])
+        # Method 4: Advanced JSON cleanup
+        cleaned_content = content_text
+        # Remove trailing commas
+        cleaned_content = re.sub(r',\s*}', '}', cleaned_content)
+        cleaned_content = re.sub(r',\s*\]', ']', cleaned_content)
+        # Fix missing quotes
+        cleaned_content = re.sub(r'([{,]\s*)(\w+):', r'\1"\2":', cleaned_content)
+        # Remove newlines and control characters
+        cleaned_content = re.sub(r'[\n\r\t]', '', cleaned_content)
+        # Fix unterminated strings
+        cleaned_content = re.sub(r'("[^"]*?)\s*([,}])', r'\1"\2', cleaned_content)
+        try:
+            return json.loads(cleaned_content)
+        except:
+            pass
 
         logger.error("Could not extract valid JSON from OpenAI response")
-        return None
+        raise ValueError("Invalid JSON response from OpenAI")
 
     except json.JSONDecodeError as e:
         logger.error(f"JSON parsing error: {str(e)}")
-        return None
+        raise ValueError(f"JSON parsing error: {str(e)}")
     except Exception as e:
         logger.error(f"Unexpected error in JSON parsing: {str(e)}")
-        return None
+        raise ValueError(f"Unexpected error in JSON parsing: {str(e)}")
 
-def validate_and_enhance_response(question_data: dict, language: str, logger) -> dict:
-    """Validate and enhance the generated question response"""
+def validate_comprehensive_response(question_data: dict, atom_content: str, difficulty_level: str, language: str) -> bool:
+    """Validate high-quality question response based on semantic alignment"""
     if not question_data:
-        return None
+        logger.error("No question data provided for validation")
+        return False
 
-    try:
-        # Check required fields
-        required_fields = ['question', 'scenario', 'hints']
-        if not all(key in question_data for key in required_fields):
-            logger.warning(f"Missing required fields. Found: {list(question_data.keys())}")
-            return None
+    required_fields = ['MEANING_SUMMARY', 'CONTEXT', 'question', 'hints', 'EXPECTED_APPROACH', 'EVALUATION_POINTS']
+    if not all(key in question_data for key in required_fields):
+        logger.error(f"Missing required fields. Found: {list(question_data.keys())}")
+        return False
 
-        # Validate question quality
-        question = question_data.get('question', '').strip()
-        scenario = question_data.get('scenario', '').strip()
-        hints = question_data.get('hints', [])
+    # Validate field quality
+    meaning_summary = question_data.get('MEANING_SUMMARY', '').strip()
+    if len(meaning_summary) < 50 or len(meaning_summary) > 100:
+        logger.error("MEANING_SUMMARY must be 50-100 characters")
+        return False
 
-        # Quality checks
-        if len(question) < 20:
-            logger.warning("Question too short, likely low quality")
-            return None
+    if len(question_data.get('question', '').strip()) < 50:
+        logger.error("Question too short or lacks depth")
+        return False
 
-        if len(scenario) < 10:
-            logger.warning("Scenario too short, likely low quality")
-            return None
+    if len(question_data.get('CONTEXT', '').strip()) < 60:
+        logger.error("Context too short or not detailed enough")
+        return False
 
-        if not isinstance(hints, list) or len(hints) < 2:
-            logger.warning("Insufficient hints provided")
-            return None
+    # Validate number of hints
+    hints = question_data.get('hints', [])
+    if not isinstance(hints, list):
+        logger.error("Hints is not a list")
+        return False
+    hints_count = len(hints)
+    if difficulty_level.lower() == "easy" and not (2 <= hints_count <= 3):
+        logger.error(f"Invalid number of hints for easy level: {hints_count}")
+        return False
+    if difficulty_level.lower() == "medium" and not (3 <= hints_count <= 4):
+        logger.error(f"Invalid number of hints for medium level: {hints_count}")
+        return False
+    if difficulty_level.lower() == "hard" and not (3 <= hints_count <= 4):
+        logger.error(f"Invalid number of hints for hard level: {hints_count}")
+        return False
 
-        # Enhance hints if needed
-        enhanced_hints = []
-        for hint in hints:
-            if isinstance(hint, str) and len(hint.strip()) > 5:
-                enhanced_hints.append(hint.strip())
+    # Validate number of evaluation points
+    evaluation_points = question_data.get('EVALUATION_POINTS', [])
+    if not isinstance(evaluation_points, list):
+        logger.error("Evaluation points is not a list")
+        return False
+    eval_count = len(evaluation_points)
+    if difficulty_level.lower() == "easy" and not (3 <= eval_count <= 4):
+        logger.error(f"Invalid number of evaluation points for easy level: {eval_count}")
+        return False
+    if difficulty_level.lower() == "medium" and not (4 <= eval_count <= 5):
+        logger.error(f"Invalid number of evaluation points for medium level: {eval_count}")
+        return False
+    if difficulty_level.lower() == "hard" and not (4 <= eval_count <= 5):
+        logger.error(f"Invalid number of evaluation points for hard level: {eval_count}")
+        return False
 
-        if len(enhanced_hints) < 2:
-            logger.warning("Hints quality too low")
-            return None
+    if len(question_data.get('EXPECTED_APPROACH', '').strip()) < 80:
+        logger.error("Expected approach too vague or short")
+        return False
 
-        # Return validated and enhanced data
-        return {
-            'question': question,
-            'scenario': scenario,
-            'hints': enhanced_hints[:3]  # Limit to 3 hints maximum
-        }
+    # Check semantic alignment (basic check)
+    meaning_summary = meaning_summary.lower()
+    question_text = (question_data.get('CONTEXT', '') + ' ' + question_data.get('question', '')).lower()
+    summary_words = set(word for word in meaning_summary.split() if len(word) > 4)
+    question_words = set(word for word in question_text.split() if len(word) > 4)
+    common_concepts = summary_words.intersection(question_words)
+    if len(common_concepts) < 2:
+        logger.error(f"Question lacks semantic alignment with meaning summary. Common concepts: {common_concepts}")
+        return False
 
-    except Exception as e:
-        logger.error(f"Error in response validation: {str(e)}")
-        return None
+    # Check for generic or repetitive content
+    generic_phrases = ['generic', 'apply the concept', 'broadly applicable', 'in general']
+    for field in ['CONTEXT', 'question', 'EXPECTED_APPROACH', 'MEANING_SUMMARY']:
+        if any(phrase in question_data.get(field, '').lower() for phrase in generic_phrases):
+            logger.error(f"{field} contains generic or repetitive language")
+            return False
 
-def create_fallback_question(content: str, language: str) -> dict:
-    """Create a high-quality fallback question when OpenAI fails"""
+    # Check language consistency
+    if language == "vietnamese" and "imagine" in question_text.lower():
+        logger.error("Inconsistent language detected: English phrases in Vietnamese response")
+        return False
+    if language == "english" and any(char in question_text for char in 'àáạảãâầấậẩẫăằắặẳẵ'):
+        logger.error("Inconsistent language detected: Vietnamese characters in English response")
+        return False
 
-    # Extract key concepts from content for better fallback
-    content_preview = content[:300] if len(content) > 300 else content
+    return True
 
-    if language == "vietnamese":
-        return {
-            "question": f"Dựa trên kiến thức về '{content_preview}', hãy phân tích tình huống và đề xuất một giải pháp toàn diện trong môi trường chuyên nghiệp thực tế. Giải pháp của bạn cần bao gồm phân tích vấn đề, đánh giá các lựa chọn khả thi, và kế hoạch triển khai cụ thể phù hợp với lĩnh vực chuyên môn.",
-            "scenario": "Bạn đang làm việc trong môi trường chuyên nghiệp và cần áp dụng kiến thức này để giải quyết một thách thức thực tế. Tình huống yêu cầu bạn không chỉ hiểu lý thuyết mà còn biết cách ứng dụng hiệu quả trong bối cảnh chuyên môn cụ thể.",
-            "hints": [
-                "Bắt đầu bằng việc xác định và phân tích các yếu tố cốt lõi của vấn đề trong bối cảnh chuyên nghiệp",
-                "Đánh giá ưu nhược điểm của các phương pháp tiếp cận khác nhau dựa trên tiêu chuẩn chuyên môn",
-                "Phát triển kế hoạch triển khai chi tiết với các bước thực hiện và tiêu chí đánh giá thành công theo chuẩn ngành"
-            ]
-        }
-    else:
-        return {
-            "question": f"Based on the knowledge of '{content_preview}', analyze the situation and propose a comprehensive solution in a professional environment. Your solution should include problem analysis, evaluation of feasible options, and a specific implementation plan appropriate to the professional domain.",
-            "scenario": "You are working in a professional environment and need to apply this knowledge to solve a real-world challenge. The situation requires you to not only understand the theory but also know how to apply it effectively in the specific professional context.",
-            "hints": [
-                "Start by identifying and analyzing the core factors of the problem within the professional context",
-                "Evaluate the advantages and disadvantages of different approaches based on professional standards",
-                "Develop a detailed implementation plan with specific steps and success evaluation criteria following industry standards"
-            ]
-        }
+def generate_comprehensive_question(atom_content: str, note_content: str, difficulty_level: str, language: str = None) -> dict:
+    """Generate high-quality Level 3 question based on semantic understanding"""
+    if not atom_content.strip():
+        logger.error("No atom content provided")
+        raise ValueError("No atom content provided")
+
+    if not OPENAI_API_KEY:
+        logger.error("OpenAI API key not found")
+        raise ValueError("OpenAI API key not found")
+
+    if not language:
+        language = detect_language(atom_content)
+
+    # Create comprehensive prompt
+    prompt = create_comprehensive_prompt(atom_content, note_content, difficulty_level, language)
+
+    # OpenAI API call with retry logic
+    headers = {
+        'Authorization': f'Bearer {OPENAI_API_KEY}',
+        'Content-Type': 'application/json'
+    }
+
+    payload = {
+        'model': 'gpt-3.5-turbo',
+        'messages': [
+            {
+                'role': 'system',
+                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY, CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively.'
+            },
+            {
+                'role': 'user',
+                'content': prompt
+            }
+        ],
+        'temperature': 0.3,
+        'max_tokens': 1500 if language == "vietnamese" else 2000,  # Optimize for Vietnamese
+        'top_p': 0.8
+    }
+
+    max_retries = 2
+    for attempt in range(max_retries):
+        try:
+            logger.info(f"Generating high-quality Level 3 question (Attempt {attempt + 1}) for {language} content")
+            response = requests.post(
+                'https://api.openai.com/v1/chat/completions',
+                headers=headers,
+                json=payload,
+                timeout=30
+            )
+
+            if response.status_code != 200:
+                logger.error(f"OpenAI API error: {response.status_code} - {response.text}")
+                raise ValueError(f"OpenAI API error: {response.status_code} - {response.text}")
+
+            result = response.json()
+            content_text = result['choices'][0]['message']['content'].strip()
+
+            # Parse JSON response
+            question_data = parse_json_response(content_text)
+            if not question_data:
+                logger.error("Failed to parse valid JSON from OpenAI response")
+                raise ValueError("Failed to parse valid JSON from OpenAI response")
+
+            # Validate response
+            if not validate_comprehensive_response(question_data, atom_content, difficulty_level, language):
+                logger.error("Generated question failed validation")
+                raise ValueError("Generated question failed validation")
+
+            # Retry for language inconsistency
+            if language == "vietnamese" and "imagine" in (question_data.get('CONTEXT', '') + question_data.get('question', '')).lower():
+                logger.info("Retrying due to language inconsistency")
+                payload['messages'][0]['content'] += " Ensure all response content is in Vietnamese, with no English phrases."
+                payload['temperature'] = max(0.1, payload['temperature'] - 0.1)
+                continue
+
+            logger.info("Successfully generated high-quality Level 3 question")
+            return question_data
+
+        except Exception as e:
+            logger.warning(f"Attempt {attempt + 1} failed: {str(e)}")
+            if attempt == max_retries - 1:
+                logger.error(f"Error generating question after {max_retries} attempts: {str(e)}")
+                raise ValueError(f"Error generating question after {max_retries} attempts: {str(e)}")
+            # Adjust payload for retry
+            payload['temperature'] = max(0.1, payload['temperature'] - 0.1)
+            payload['messages'][0]['content'] += " Ensure response is valid JSON with no extra text, markdown, or incomplete objects."
 
 def lambda_handler(event, context):
-    """Enhanced Lambda handler - high quality with fast performance"""
+    """Advanced Lambda handler for high-quality Level 3 question generation based on semantic understanding"""
     try:
-        logger.info("🚀 Enhanced Level 3 Question Generation - Processing request")
+        logger.info("🚀 High-Quality Level 3 Question Generation - Processing request")
 
-        # Extract parameters from event
-        atom_content = event.get('atomContent', '')
+        # Extract input parameters
+        atom_content = event.get('atomContent', '') or event.get('content', '')
         note_content = event.get('noteContent', '')
+        difficulty_level = event.get('difficultyLevel', 'medium')
+        question_type = event.get('questionType', 'application')
 
-        # Enhanced content preparation
-        if note_content and len(note_content.strip()) > 0:
-            # Combine atom and note content intelligently
-            content = f"CORE CONCEPT:\n{atom_content}\n\nBROADER CONTEXT:\n{note_content}"
-            logger.info(f"Using enhanced content: atom ({len(atom_content)} chars) + note ({len(note_content)} chars)")
-        else:
-            content = atom_content
-            logger.info(f"Using atom content only: {len(atom_content)} chars")
+        if not atom_content.strip():
+            logger.error("No atom content provided")
+            raise ValueError("No atom content provided")
 
-        if not content.strip():
-            raise ValueError("No content provided")
+        logger.info(f"Processing: atom ({len(atom_content)} chars), note ({len(note_content)} chars), difficulty: {difficulty_level}, type: {question_type}")
 
-        # Detect language for enhanced processing (domain detection handled by OpenAI)
-        language = detect_language(content)
+        # Detect language
+        language = detect_language(atom_content)
+        logger.info(f"Detected language: {language}")
 
-        logger.info(f"Detected language: {language} (domain detection delegated to OpenAI)")
+        # Generate comprehensive question
+        question_data = generate_comprehensive_question(atom_content, note_content, difficulty_level, language)
 
-        # Generate enhanced question with OpenAI's intelligent domain recognition
-        question_data = generate_level3_question(content, language)
-
-        # Build response in expected format with enhanced metadata
+        # Build response structure
         response = {
-            "atomId": event.get('atomId', ''),
-            "level": 3,
-            "scenario": question_data.get('scenario', ''),
-            "metadata": {
-                "source": "Level3QuestionGenerationFunction",
-                "generation_timestamp": datetime.utcnow().isoformat() + "Z",
-                "detected_language": language,
-                "domain_detection": "handled_by_openai",
-                "pythonLambdaResponse": {
-                    "question": question_data.get('question', ''),
-                    "scenario": question_data.get('scenario', ''),
-                    "hints": question_data.get('hints', []),
-                    "timeNeeded": "15-20 phút" if language == "vietnamese" else "15-20 minutes",
-                    "educationalValue": "Giúp học viên hiểu rõ cách áp dụng kiến thức vào bài toán thực tế và rèn luyện kỹ năng phân tích, thiết kế giải pháp trong môi trường làm việc chuyên nghiệp" if language == "vietnamese" else "Helps learners understand how to apply knowledge to real-world problems and develop analytical and solution design skills in professional environments"
-                }
-            }
+            "meaningSummary": question_data.get('MEANING_SUMMARY', ''),
+            "scenario": question_data.get('CONTEXT', ''),
+            "question": question_data.get('question', ''),
+            "hints": question_data.get('hints', []),
+            "expectedApproach": question_data.get('EXPECTED_APPROACH', ''),
+            "evaluationPoints": question_data.get('EVALUATION_POINTS', [])
         }
 
-        logger.info("✅ Successfully generated enhanced Level 3 question with quality hints")
+        logger.info("✅ Successfully generated high-quality Level 3 question")
         return response
 
     except Exception as e:
         logger.error(f"❌ Error in lambda_handler: {str(e)}")
-
-        # Enhanced fallback response
-        atom_content = event.get('atomContent', '')
-        language = detect_language(atom_content)
-        fallback = create_fallback_question(atom_content, language)
-
-        return {
-            "atomId": event.get('atomId', ''),
-            "level": 3,
-            "scenario": fallback.get('scenario', ''),
-            "metadata": {
-                "source": "Level3QuestionGenerationFunction",
-                "generation_timestamp": datetime.utcnow().isoformat() + "Z",
-                "detected_language": language,
-                "domain_detection": "handled_by_openai",
-                "fallback_used": True,
-                "pythonLambdaResponse": {
-                    "question": fallback.get('question', ''),
-                    "scenario": fallback.get('scenario', ''),
-                    "hints": fallback.get('hints', []),
-                    "timeNeeded": "15-20 phút" if language == "vietnamese" else "15-20 minutes",
-                    "educationalValue": "Giúp học viên hiểu rõ cách áp dụng kiến thức vào bài toán thực tế trong bối cảnh chuyên nghiệp" if language == "vietnamese" else "Helps learners understand how to apply knowledge to real-world problems in professional contexts"
-                }
-            }
-        }
+        raise ValueError(f"Error generating question: {str(e)}")

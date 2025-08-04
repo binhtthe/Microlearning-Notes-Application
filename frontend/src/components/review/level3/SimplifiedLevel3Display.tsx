@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UnifiedQuestionData } from '@/hooks/useUnifiedSession';
-import { FileText, Target, Lightbulb, CheckCircle, RefreshCw, HelpCircle, Send } from 'lucide-react';
+import { FileText, Target, Lightbulb, CheckCircle, RefreshCw, HelpCircle, Send, BookOpen, Info, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface SimplifiedLevel3DisplayProps {
   question: UnifiedQuestionData;
@@ -78,8 +78,47 @@ export function SimplifiedLevel3Display({
 
   const canSwapQuestion = questionSwapCount < maxQuestionSwaps;
 
+  // Get meaning summary from metadata or direct field
+  const meaningSummary = question.meaningSummary ||
+    (question.metadata?.meaningSummary as string) ||
+    null;
+
   return (
     <div className="space-y-4 min-h-0">
+
+      {/* Meaning Summary (if available) */}
+      {meaningSummary && (
+        <div className="bg-white border border-indigo-200 rounded-lg shadow-sm">
+          <div className="px-4 py-2 border-b border-indigo-200 bg-indigo-50 rounded-t-lg">
+            <div className="flex items-center space-x-2">
+              <Info className="w-3 h-3 text-indigo-600" />
+              <h3 className="font-bold text-indigo-800 text-xs">Core Concept</h3>
+            </div>
+          </div>
+          <div className="p-4 bg-indigo-50/30">
+            <p className="text-xs text-indigo-900 leading-relaxed font-medium">
+              {meaningSummary}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Scenario Context (if provided and different from question) */}
+      {question.scenario && question.scenario !== question.question && (
+        <div className="bg-white border border-blue-200 rounded-lg shadow-sm">
+          <div className="px-4 py-2 border-b border-blue-200 bg-blue-50 rounded-t-lg">
+            <div className="flex items-center space-x-2">
+              <BookOpen className="w-3 h-3 text-blue-600" />
+              <h3 className="font-bold text-blue-800 text-xs">Scenario Context</h3>
+            </div>
+          </div>
+          <div className="p-4 bg-blue-50/30">
+            <p className="text-sm text-blue-900 leading-relaxed">
+              {question.scenario}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Main Question */}
       <div className="bg-white border-2 border-red-400 rounded-lg shadow-md">
@@ -93,7 +132,7 @@ export function SimplifiedLevel3Display({
                 <h3 className="font-bold text-red-800 text-sm">Your Challenge</h3>
               </div>
             </div>
-            
+
             {/* Question Switching Controls */}
             {canSwapQuestion && onSwapQuestion && (
               <div className="flex items-center space-x-2">
@@ -132,53 +171,74 @@ export function SimplifiedLevel3Display({
         </div>
       </div>
 
-      {/* Scenario Context (if provided) */}
-      {question.scenario && question.scenario !== question.question && (
-        <div className="bg-white border border-blue-200 rounded-lg shadow-sm">
-          <div className="px-4 py-2 border-b border-blue-200 bg-blue-50 rounded-t-lg">
-            <div className="flex items-center space-x-2">
-              <FileText className="w-3 h-3 text-blue-600" />
-              <h3 className="font-bold text-blue-800 text-xs">Context</h3>
-            </div>
-          </div>
-          <div className="p-4 bg-blue-50/30">
-            <p className="text-xs text-blue-900 leading-relaxed">
-              {question.scenario}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Hints (if provided) - Hidden behind Show Hints button */}
+      {/* Enhanced Hints Section (if provided) */}
       {question.hints && question.hints.length > 0 && (
         <div className="bg-white border border-amber-200 rounded-lg shadow-sm">
-          <div className="px-4 py-2 border-b border-amber-200 bg-amber-50 rounded-t-lg">
+          <div className="px-4 py-3 border-b border-amber-200 bg-gradient-to-r from-amber-50 to-yellow-50 rounded-t-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
-                <HelpCircle className="w-3 h-3 text-amber-600" />
-                <h3 className="font-bold text-amber-800 text-xs">Need Guidance?</h3>
+                <div className="w-5 h-5 bg-amber-200 rounded-lg flex items-center justify-center">
+                  <HelpCircle className="w-3 h-3 text-amber-700" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-amber-800 text-sm">Need Guidance?</h3>
+                  <p className="text-xs text-amber-700 opacity-80">
+                    {question.hints.length} helpful {question.hints.length === 1 ? 'hint' : 'hints'} available
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => setShowHints(!showHints)}
-                className="px-3 py-1 text-xs font-medium bg-amber-100 text-amber-700 rounded hover:bg-amber-200 transition-colors duration-200 flex items-center space-x-1"
+                aria-expanded={showHints}
+                aria-controls="hints-content"
+                className="px-4 py-2 text-sm font-medium bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200 transition-all duration-200 flex items-center space-x-2 shadow-sm hover:shadow"
               >
-                <HelpCircle className="w-3 h-3" />
+                <HelpCircle className="w-4 h-4" />
                 <span>{showHints ? 'Hide Hints' : 'Show Hints'}</span>
+                {showHints ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
-          {showHints && (
+
+          {/* Collapsible Hints Content */}
+          <div
+            id="hints-content"
+            className={`transition-all duration-300 ease-in-out overflow-hidden ${
+              showHints ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
+            }`}
+          >
             <div className="p-4 bg-amber-50/30">
-              <ul className="space-y-2">
+              <div className="space-y-3">
                 {question.hints.map((hint, index) => (
-                  <li key={index} className="flex items-start space-x-2">
-                    <span className="w-1 h-1 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
-                    <span className="text-xs text-amber-900 leading-relaxed">{hint}</span>
-                  </li>
+                  <div
+                    key={index}
+                    className="flex items-start space-x-3 p-3 bg-white/60 rounded-lg border border-amber-100"
+                  >
+                    <div className="flex-shrink-0 w-6 h-6 bg-amber-200 rounded-full flex items-center justify-center mt-0.5">
+                      <span className="text-xs font-bold text-amber-800">{index + 1}</span>
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm text-amber-900 leading-relaxed">{hint}</p>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
+
+              {/* Hints Usage Tip */}
+              <div className="mt-4 p-3 bg-amber-100/50 rounded-lg border border-amber-200">
+                <div className="flex items-center space-x-2">
+                  <Lightbulb className="w-4 h-4 text-amber-600" />
+                  <p className="text-xs text-amber-800 font-medium">
+                    Use these hints to guide your thinking, but try to develop your own approach first.
+                  </p>
+                </div>
+              </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 

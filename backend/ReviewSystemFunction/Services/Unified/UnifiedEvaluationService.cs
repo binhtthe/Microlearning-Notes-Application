@@ -902,6 +902,61 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Extract expected approach from question data for Level 3 evaluation
+        /// </summary>
+        private string ExtractExpectedApproach(UnifiedQuestionData question)
+        {
+            // Check evaluation data first (most accurate)
+            if (question.EvaluationData?.ExpectedApproach != null)
+            {
+                return question.EvaluationData.ExpectedApproach;
+            }
+
+            // Check metadata for expected approach
+            if (question.Metadata?.ContainsKey("expectedApproach") == true)
+            {
+                return question.Metadata["expectedApproach"]?.ToString() ?? "";
+            }
+
+            // Fallback to expected answer
+            return ExtractExpectedAnswer(question);
+        }
+
+        /// <summary>
+        /// Extract evaluation points from question data for Level 3 evaluation
+        /// </summary>
+        private List<string> ExtractEvaluationPoints(UnifiedQuestionData question)
+        {
+            // Check evaluation data first (most accurate)
+            if (question.EvaluationData?.EvaluationPoints?.Any() == true)
+            {
+                return question.EvaluationData.EvaluationPoints;
+            }
+
+            // Check metadata for evaluation points
+            if (question.Metadata?.ContainsKey("evaluationPoints") == true)
+            {
+                var metaPoints = question.Metadata["evaluationPoints"];
+                if (metaPoints is List<string> pointsList)
+                {
+                    return pointsList;
+                }
+                else if (metaPoints is string pointsString)
+                {
+                    return pointsString.Split(',').Select(p => p.Trim()).ToList();
+                }
+            }
+
+            // Fallback to evaluation criteria names
+            if (question.EvaluationCriteria?.Any() == true)
+            {
+                return question.EvaluationCriteria.Select(c => c.Description).ToList();
+            }
+
+            return new List<string>();
+        }
+
+        /// <summary>
         /// Extract key concepts from question data
         /// </summary>
         private List<string> ExtractKeyConcepts(UnifiedQuestionData question)
@@ -947,32 +1002,28 @@ namespace ReviewSystemFunction.Services.Unified
                     throw new InvalidOperationException("Level 3 evaluation API URL is required but not configured");
                 }
 
-                // Prepare enhanced evaluation request - camelCase format for Level3EvaluationFunction
-                // Simple validation - no evaluation criteria needed
+                // Prepare evaluation request according to Level3EvaluationFunction specification
                 context.Logger.LogInformation($"[UnifiedEval] Evaluating Level 3 question: {question.QuestionId}");
 
-                // Extract difficulty level from question metadata or use default
+                // Extract evaluation data from question metadata
                 var difficultyLevel = ExtractDifficultyLevel(question);
-                var expectedAnswer = ExtractExpectedAnswer(question);
-                var keyConcepts = ExtractKeyConcepts(question);
+                var expectedApproach = ExtractExpectedApproach(question);
+                var evaluationPoints = ExtractEvaluationPoints(question);
 
+                // Prepare request data according to Python Lambda expected format
+                // The Python function expects either a single response object or an array of responses
                 var requestData = new
                 {
-                    userResponse = userResponse,
+                    // Single response format (Python will handle both single and batch)
+                    question = question.Question ?? "",
                     atomContent = question.AtomContent ?? "",
-                    context = question.AtomContent ?? question.Scenario ?? "",
-                    questionId = question.QuestionId, // Pass question ID for evaluation data retrieval
-                    questionData = new
-                    {
-                        questionId = question.QuestionId, // Also include in questionData for backward compatibility
-                        scenario = question.Scenario ?? "",
-                        primaryQuestion = question.Question ?? "",
-                        task = question.Question ?? "",
-                        hints = question.Hints ?? new List<string>(),
-                        difficultyLevel = difficultyLevel,
-                        expectedAnswer = expectedAnswer,
-                        keyConcepts = keyConcepts
-                    }
+                    noteContent = question.Scenario ?? "", // Use scenario as note content for context
+                    userAnswer = userResponse, // Python expects 'userAnswer' or 'userResponse'
+                    userResponse = userResponse, // Include both for compatibility
+                    expectedApproach = expectedApproach,
+                    evaluationPoints = evaluationPoints,
+                    questionId = question.QuestionId,
+                    hints = question.Hints ?? new List<string>()
                 };
 
                 var jsonContent = JsonConvert.SerializeObject(requestData);
@@ -990,12 +1041,81 @@ namespace ReviewSystemFunction.Services.Unified
                 if (!response.IsSuccessStatusCode)
                 {
                     context.Logger.LogError($"[UnifiedEval] Level 3 evaluation API error: {response.StatusCode} - {responseContent}");
+
+                    // Try to parse error response from Python Lambda
+                    try
+                    {
+                        var errorResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+                        if (errorResult.TryGetProperty("body", out var errorBodyElement))
+                        {
+                            var errorBody = JsonHelper.Deserialize<JsonElement>(errorBodyElement.GetString());
+                            if (errorBody.TryGetProperty("error", out var errorTypeElement) &&
+                                errorBody.TryGetProperty("message", out var errorMessageElement))
+                            {
+                                var errorType = errorTypeElement.GetString();
+                                var errorMessage = errorMessageElement.GetString();
+                                throw new InvalidOperationException($"Level 3 evaluation failed - {errorType}: {errorMessage}");
+                            }
+                        }
+                    }
+                    catch (System.Text.Json.JsonException)
+                    {
+                        // If we can't parse the error, fall back to generic message
+                    }
+
                     throw new InvalidOperationException($"Level 3 evaluation API failed: {response.StatusCode} - {responseContent}");
                 }
 
-                // Parse enhanced response
+                // Parse enhanced response - Python Lambda returns results in 'body' field
                 var apiResult = JsonHelper.Deserialize<JsonElement>(responseContent);
-                return ParseEnhancedEvaluationResponse(apiResult, question, context);
+
+                // Handle Lambda response format with body field
+                JsonElement evaluationResults;
+                if (apiResult.TryGetProperty("body", out var bodyElement))
+                {
+                    // Lambda response format - parse the body as JSON
+                    var bodyContent = bodyElement.GetString();
+                    if (string.IsNullOrEmpty(bodyContent))
+                    {
+                        throw new InvalidOperationException("Empty body in Lambda response");
+                    }
+
+                    evaluationResults = JsonHelper.Deserialize<JsonElement>(bodyContent);
+                    context.Logger.LogInformation($"[UnifiedEval] Parsed Lambda response body");
+                }
+                else
+                {
+                    // Direct response format (for testing or different deployment)
+                    evaluationResults = apiResult;
+                    context.Logger.LogInformation($"[UnifiedEval] Using direct response format");
+                }
+
+                // Handle both single result and array response formats
+                JsonElement evaluationResult;
+                if (evaluationResults.ValueKind == JsonValueKind.Array && evaluationResults.GetArrayLength() > 0)
+                {
+                    // Python Lambda returns array, take first result
+                    evaluationResult = evaluationResults[0];
+                    context.Logger.LogInformation($"[UnifiedEval] Parsed array response, using first result");
+                }
+                else if (evaluationResults.ValueKind == JsonValueKind.Object)
+                {
+                    // Direct object response
+                    evaluationResult = evaluationResults;
+                    context.Logger.LogInformation($"[UnifiedEval] Parsed direct object response");
+                }
+                else
+                {
+                    context.Logger.LogError($"[UnifiedEval] Unexpected response format: {evaluationResults.ValueKind}");
+                    throw new InvalidOperationException($"Unexpected response format from Level 3 evaluation API");
+                }
+
+                var parsedResponse = ParseEnhancedEvaluationResponse(evaluationResult, question, context);
+
+                // Validate required fields from Python Lambda response
+                ValidateLevel3EvaluationResponse(parsedResponse, context);
+
+                return parsedResponse;
             }
             catch (Exception ex)
             {
@@ -1178,6 +1298,74 @@ namespace ReviewSystemFunction.Services.Unified
                 >= 60 => 1,  // 1 day for needs improvement
                 _ => 1       // 1 day for inadequate performance
             };
+        }
+
+        /// <summary>
+        /// Validate Level 3 evaluation response from Python Lambda function
+        /// </summary>
+        private void ValidateLevel3EvaluationResponse(AIEvaluationResponse response, ILambdaContext context)
+        {
+            var errors = new List<string>();
+
+            // Validate required fields according to Python Lambda specification
+            if (response.OverallScore < 0 || response.OverallScore > 100)
+            {
+                errors.Add($"Invalid score: {response.OverallScore} (must be 0-100)");
+            }
+
+            if (string.IsNullOrEmpty(response.Feedback) || response.Feedback.Length < 20)
+            {
+                errors.Add($"Invalid feedback: must be at least 20 characters (current: {response.Feedback?.Length ?? 0})");
+            }
+
+            if (string.IsNullOrEmpty(response.DetailedFeedback) || response.DetailedFeedback.Length < 100)
+            {
+                errors.Add($"Invalid detailedFeedback: must be at least 100 characters (current: {response.DetailedFeedback?.Length ?? 0})");
+            }
+
+            // Validate detailed scoring fields
+            var scoringFields = new[]
+            {
+                ("conceptualUnderstanding", response.ConceptualUnderstanding),
+                ("appliedThinking", response.AppliedThinking),
+                ("depthAndQuality", response.DepthAndQuality),
+                ("communication", response.Communication)
+            };
+
+            foreach (var (fieldName, score) in scoringFields)
+            {
+                if (score < 0 || score > 100)
+                {
+                    errors.Add($"Invalid {fieldName}: {score} (must be 0-100)");
+                }
+            }
+
+            // Validate array fields have minimum required items
+            if (response.CorrectAspects?.Count < 2)
+            {
+                errors.Add($"Invalid correctAspects: must have at least 2 items (current: {response.CorrectAspects?.Count ?? 0})");
+            }
+
+            if (response.Improvements?.Count < 2)
+            {
+                errors.Add($"Invalid improvements: must have at least 2 items (current: {response.Improvements?.Count ?? 0})");
+            }
+
+            // Validate nextAction
+            if (string.IsNullOrEmpty(response.NextAction) ||
+                (response.NextAction != "continue" && response.NextAction != "retry"))
+            {
+                errors.Add($"Invalid nextAction: '{response.NextAction}' (must be 'continue' or 'retry')");
+            }
+
+            if (errors.Any())
+            {
+                var errorMessage = $"Level 3 evaluation response validation failed: {string.Join("; ", errors)}";
+                context.Logger.LogError($"[UnifiedEval] {errorMessage}");
+                throw new InvalidOperationException(errorMessage);
+            }
+
+            context.Logger.LogInformation($"[UnifiedEval] Level 3 evaluation response validation passed");
         }
 
         #region Level 2 Helper Methods - Integrated from Original Level2 Services

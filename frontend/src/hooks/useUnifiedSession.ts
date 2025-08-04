@@ -106,6 +106,7 @@ export interface UnifiedQuestionData {
   deepeningQuestions?: string[];  // Follow-up questions for deeper learning
   successIndicators?: string;     // What makes a good answer
   challengeLevel?: string;        // Why this question is challenging
+  meaningSummary?: string;        // Core concept summary from AI generation
 
   // Common metadata
   generatedAt: string;
