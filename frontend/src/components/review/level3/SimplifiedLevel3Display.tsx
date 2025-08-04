@@ -103,8 +103,8 @@ export function SimplifiedLevel3Display({
         </div>
       )}
 
-      {/* Scenario Context (if provided and different from question) */}
-      {question.scenario && question.scenario !== question.question && (
+      {/* Scenario Context (if provided) */}
+      {(question.scenario || question.Scenario) && (
         <div className="bg-white border border-blue-200 rounded-lg shadow-sm">
           <div className="px-4 py-2 border-b border-blue-200 bg-blue-50 rounded-t-lg">
             <div className="flex items-center space-x-2">
@@ -114,7 +114,7 @@ export function SimplifiedLevel3Display({
           </div>
           <div className="p-4 bg-blue-50/30">
             <p className="text-sm text-blue-900 leading-relaxed">
-              {question.scenario}
+              {question.scenario || question.Scenario}
             </p>
           </div>
         </div>

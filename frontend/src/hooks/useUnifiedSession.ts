@@ -91,6 +91,7 @@ export interface UnifiedQuestionData {
   questionStyle?: string;
   // Level 3 fields
   scenario?: string;
+  Scenario?: string; // Backend sometimes returns uppercase
   task?: string;
   constraints?: string[];
   expectedOutput?: string;

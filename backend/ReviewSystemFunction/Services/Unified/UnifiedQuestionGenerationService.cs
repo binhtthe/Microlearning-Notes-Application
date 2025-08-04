@@ -313,6 +313,11 @@ namespace ReviewSystemFunction.Services.Unified
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
                 var expectedApproach = GetStringProperty(pythonResult, "expectedApproach") ?? "";
 
+                // Debug logging for scenario extraction
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Python response scenario: '{scenario}'");
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Python response question: '{question}'");
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Full Python response: {pythonResult.GetRawText()}");
+
                 // Extract hints array
                 var hints = new List<string>();
                 if (pythonResult.TryGetProperty("hints", out var hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)

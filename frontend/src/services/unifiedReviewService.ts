@@ -160,6 +160,7 @@ export interface UnifiedQuestionData {
   keyConcepts?: string[];
   questionStyle?: string;
   scenario?: string;
+  Scenario?: string; // Backend sometimes returns uppercase
   task?: string;
   constraints?: string[];
   expectedOutput?: string;

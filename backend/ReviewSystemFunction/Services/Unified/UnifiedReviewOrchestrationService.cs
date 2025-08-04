@@ -1285,7 +1285,7 @@ namespace ReviewSystemFunction.Services.Unified
                             {
                                 atomId = atomId,
                                 level = 3,
-                                scenario = level3Question.Question,
+                                scenario = level3Question.Scenario,
                                 metadata = level3Question.Metadata,
                                 generatedAt = level3Question.GeneratedAt
                             },
@@ -1352,18 +1352,129 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                // Extract Level 3 specific data from Python response (including note_paragraph)
-                if (level == 3 && pythonResponse.QuestionData is JsonElement jsonElement3 &&
-                    jsonElement3.ValueKind == JsonValueKind.Object)
+                // Extract Level 3 specific data from Python response (including note_paragraph, context, and hints)
+                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Level = {level}, pythonResponse.QuestionData type = {pythonResponse.QuestionData?.GetType().Name}");
+
+                // Convert anonymous type to JsonElement for processing
+                JsonElement jsonElement3;
+                if (level == 3 && pythonResponse.QuestionData != null)
                 {
                     try
                     {
+                        // Serialize the anonymous type to JSON string, then deserialize to JsonElement
+                        var jsonString = System.Text.Json.JsonSerializer.Serialize(pythonResponse.QuestionData);
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: Serialized QuestionData JSON: {jsonString}");
+                        jsonElement3 = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(jsonString);
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: Successfully converted to JsonElement, ValueKind = {jsonElement3.ValueKind}");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogError($"[UnifiedReview] ERROR: Failed to convert QuestionData to JsonElement: {ex.Message}");
+                        jsonElement3 = default;
+                    }
+                }
+                else
+                {
+                    jsonElement3 = default;
+                }
+
+                if (level == 3 && jsonElement3.ValueKind == JsonValueKind.Object)
+                {
+                    try
+                    {
+                        // Debug log the full JSON structure
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: pythonResponse.QuestionData JSON: {jsonElement3.GetRawText()}");
+
+                        // Extract note_paragraph
                         if (jsonElement3.TryGetProperty("note_paragraph", out var noteParagraphElement))
                         {
                             unifiedQuestion.NoteParagraph = noteParagraphElement.GetString();
                         }
 
-                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 data - NoteParagraph: {unifiedQuestion.NoteParagraph?.Length ?? 0} chars");
+                        // Extract scenario as Scenario (Python Lambda returns scenario from CONTEXT)
+                        if (jsonElement3.TryGetProperty("scenario", out var scenarioElement))
+                        {
+                            unifiedQuestion.Scenario = scenarioElement.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 scenario as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+                        // Also try CONTEXT for backward compatibility
+                        else if (jsonElement3.TryGetProperty("CONTEXT", out var contextElement))
+                        {
+                            unifiedQuestion.Scenario = contextElement.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 CONTEXT as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+                        // Also try lowercase context for backward compatibility
+                        else if (jsonElement3.TryGetProperty("context", out var contextElementLower))
+                        {
+                            unifiedQuestion.Scenario = contextElementLower.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 context as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+
+                        // Extract hints from Python response - check multiple paths
+                        JsonElement hintsElement;
+                        bool hintsFound = false;
+
+                        // First try hints (lowercase - Python Lambda returns this)
+                        if (jsonElement3.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            hintsFound = true;
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in direct path");
+                        }
+                        // Then try HINTS (uppercase for backward compatibility)
+                        else if (jsonElement3.TryGetProperty("HINTS", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            hintsFound = true;
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found HINTS in direct path");
+                        }
+                        // Then try nested path: pythonResponse.QuestionData.pythonLambdaResponse.hints
+                        else if (jsonElement3.TryGetProperty("pythonLambdaResponse", out var pythonLambdaElement))
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found pythonLambdaResponse, checking for hints...");
+                            if (pythonLambdaElement.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                            {
+                                hintsFound = true;
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in nested pythonLambdaResponse path");
+                            }
+                            else
+                            {
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints not found in pythonLambdaResponse or not array");
+                            }
+                        }
+                        // Try metadata path: pythonResponse.QuestionData.metadata.pythonLambdaResponse.hints
+                        else if (jsonElement3.TryGetProperty("metadata", out var metadataElement) &&
+                                 metadataElement.TryGetProperty("pythonLambdaResponse", out var metadataPythonLambdaElement))
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found metadata.pythonLambdaResponse, checking for hints...");
+                            if (metadataPythonLambdaElement.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                            {
+                                hintsFound = true;
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in metadata.pythonLambdaResponse path");
+                            }
+                            else
+                            {
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints not found in metadata.pythonLambdaResponse or not array");
+                            }
+                        }
+                        else
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: pythonLambdaResponse not found in any path");
+                        }
+
+                        if (hintsFound)
+                        {
+                            unifiedQuestion.Hints = hintsElement.EnumerateArray()
+                                .Where(x => x.ValueKind == JsonValueKind.String)
+                                .Select(x => x.GetString())
+                                .Where(x => !string.IsNullOrEmpty(x))
+                                .ToList();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 hints: {unifiedQuestion.Hints.Count} hints");
+                        }
+                        else
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints property not found in any path");
+                        }
+
+                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 data - NoteParagraph: {unifiedQuestion.NoteParagraph?.Length ?? 0} chars, Context: {unifiedQuestion.Scenario?.Length ?? 0} chars, Hints: {unifiedQuestion.Hints?.Count ?? 0}");
                     }
                     catch (Exception ex)
                     {
