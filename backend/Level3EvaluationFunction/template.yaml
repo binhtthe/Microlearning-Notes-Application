@@ -20,6 +20,10 @@ Resources:
       Environment:
         Variables:
           LOG_LEVEL: INFO
+          QUESTIONS_TABLE_NAME: Questions
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: Questions
       Events:
         Level3EvaluationApi:
           Type: HttpApi

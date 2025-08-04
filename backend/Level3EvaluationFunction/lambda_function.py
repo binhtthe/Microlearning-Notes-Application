@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import unicodedata
+import boto3
 from openai import OpenAI
 
 # Configure logging
@@ -14,6 +15,53 @@ logger.setLevel(logging.INFO)
 # test
 
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+
+# Initialize DynamoDB client for retrieving evaluation data
+dynamodb = boto3.resource('dynamodb')
+
+def retrieve_evaluation_data(question_id):
+    """
+    Retrieve stored evaluation data for a question from the database
+    Returns the evaluation criteria that were generated during question creation
+    """
+    try:
+        if not question_id:
+            logger.warning("No question ID provided for evaluation data retrieval")
+            return None
+
+        # Try to get evaluation data from the questions table
+        table_name = os.environ.get('QUESTIONS_TABLE_NAME', 'Questions')
+        table = dynamodb.Table(table_name)
+
+        logger.info(f"Retrieving evaluation data for question ID: {question_id}")
+
+        response = table.get_item(Key={'QuestionId': question_id})
+
+        if 'Item' in response:
+            item = response['Item']
+            evaluation_data = item.get('EvaluationData')
+
+            if evaluation_data:
+                logger.info(f"Retrieved evaluation data: {len(evaluation_data.get('evaluation_points', []))} evaluation points")
+                return {
+                    'expected_approach': evaluation_data.get('ExpectedApproach', ''),
+                    'evaluation_points': evaluation_data.get('EvaluationPoints', []),
+                    'key_challenges': evaluation_data.get('KeyChallenges', []),
+                    'real_world_relevance': evaluation_data.get('RealWorldRelevance', ''),
+                    'context': evaluation_data.get('Context', ''),
+                    'difficulty_level': evaluation_data.get('DifficultyLevel', ''),
+                    'question_type': evaluation_data.get('QuestionType', 'application')
+                }
+            else:
+                logger.info(f"No evaluation data found for question ID: {question_id}")
+                return None
+        else:
+            logger.warning(f"Question not found in database: {question_id}")
+            return None
+
+    except Exception as e:
+        logger.error(f"Error retrieving evaluation data for question {question_id}: {str(e)}")
+        return None
 
 def detect_language(text: str) -> str:
     if not text:
@@ -43,8 +91,59 @@ def normalize_vietnamese_text(text: str) -> str:
     
     return text.strip()
 
-def create_evaluation_prompt(scenario, primary_question, user_response, atom_content, 
-                           context, expected_answer, key_concepts, language, difficulty_level):
+def create_evaluation_criteria_section(evaluation_data, language):
+    """
+    Create a section with specific evaluation criteria from the question generation process
+    """
+    if not evaluation_data:
+        return "Không có tiêu chí đánh giá cụ thể từ quá trình tạo câu hỏi." if language == "vietnamese" else "No specific evaluation criteria available from question generation."
+
+    if language == "vietnamese":
+        criteria_text = "**PHƯƠNG PHÁP TIẾP CẬN MONG ĐỢI:**\n"
+        if evaluation_data.get('expected_approach'):
+            criteria_text += f"{evaluation_data['expected_approach']}\n\n"
+
+        if evaluation_data.get('evaluation_points'):
+            criteria_text += "**CÁC ĐIỂM ĐÁNH GIÁ CỤ THỂ:**\n"
+            for i, point in enumerate(evaluation_data['evaluation_points'], 1):
+                criteria_text += f"{i}. {point}\n"
+            criteria_text += "\n"
+
+        if evaluation_data.get('key_challenges'):
+            criteria_text += "**CÁC THÁCH THỨC CHÍNH CẦN GIẢI QUYẾT:**\n"
+            for i, challenge in enumerate(evaluation_data['key_challenges'], 1):
+                criteria_text += f"{i}. {challenge}\n"
+            criteria_text += "\n"
+
+        if evaluation_data.get('real_world_relevance'):
+            criteria_text += f"**Ý NGHĨA THỰC TẾ:** {evaluation_data['real_world_relevance']}\n"
+
+        return criteria_text
+    else:
+        criteria_text = "**EXPECTED APPROACH:**\n"
+        if evaluation_data.get('expected_approach'):
+            criteria_text += f"{evaluation_data['expected_approach']}\n\n"
+
+        if evaluation_data.get('evaluation_points'):
+            criteria_text += "**SPECIFIC EVALUATION POINTS:**\n"
+            for i, point in enumerate(evaluation_data['evaluation_points'], 1):
+                criteria_text += f"{i}. {point}\n"
+            criteria_text += "\n"
+
+        if evaluation_data.get('key_challenges'):
+            criteria_text += "**KEY CHALLENGES TO ADDRESS:**\n"
+            for i, challenge in enumerate(evaluation_data['key_challenges'], 1):
+                criteria_text += f"{i}. {challenge}\n"
+            criteria_text += "\n"
+
+        if evaluation_data.get('real_world_relevance'):
+            criteria_text += f"**REAL-WORLD RELEVANCE:** {evaluation_data['real_world_relevance']}\n"
+
+        return criteria_text
+
+def create_evaluation_prompt(scenario, primary_question, user_response, atom_content,
+                           context, expected_answer, key_concepts, language, difficulty_level,
+                           evaluation_data=None):
     
     if language == "vietnamese":
         prompt = f"""
@@ -58,6 +157,9 @@ Bạn là một chuyên gia đánh giá giáo dục cao cấp với 15+ năm kin
 **Bối cảnh bổ sung:** {context}
 **Các khái niệm chính cần có:** {', '.join(key_concepts) if key_concepts else 'Không có'}
 **Câu trả lời mẫu (tham khảo):** {expected_answer}
+
+## TIÊU CHÍ ĐÁNH GIÁ CỤ THỂ (từ quá trình tạo câu hỏi):
+{create_evaluation_criteria_section(evaluation_data, language)}
 
 ## CÂU TRẢ LỜI CỦA HỌC VIÊN:
 {user_response}
@@ -152,6 +254,9 @@ You are a senior educational expert with 15+ years of experience, specializing i
 **Key Concepts Required:** {', '.join(key_concepts) if key_concepts else 'None specified'}
 **Sample Answer (Reference):** {expected_answer}
 
+## SPECIFIC EVALUATION CRITERIA (from question generation process):
+{create_evaluation_criteria_section(evaluation_data, language)}
+
 ## STUDENT'S RESPONSE:
 {user_response}
 
@@ -236,12 +341,13 @@ Return pure JSON format:
     return prompt
 
 def evaluate_with_openai(scenario, primary_question, hints, difficulty_level,
-                        user_response, atom_content, context, expected_answer, 
-                        key_concepts, language="english"):
+                        user_response, atom_content, context, expected_answer,
+                        key_concepts, language="english", evaluation_data=None):
     try:
         prompt = create_evaluation_prompt(
             scenario, primary_question, user_response, atom_content,
-            context, expected_answer, key_concepts, language, difficulty_level
+            context, expected_answer, key_concepts, language, difficulty_level,
+            evaluation_data
         )
         
         logger.info("Calling OpenAI for high-quality evaluation...")
@@ -467,12 +573,20 @@ def lambda_handler(event, context):
         difficulty_level = question_data.get('difficultyLevel', 'intermediate')
         expected_answer = question_data.get('expectedAnswer', '')
         key_concepts = question_data.get('keyConcepts', [])
+        question_id = question_data.get('questionId', request_data.get('questionId', ''))
 
         logger.info(f"Evaluating response for quality feedback: {len(user_response)} chars, difficulty: {difficulty_level}, language: {language}")
 
+        # Retrieve evaluation data from question generation process
+        evaluation_data = retrieve_evaluation_data(question_id)
+        if evaluation_data:
+            logger.info(f"Retrieved evaluation data for question {question_id}: {len(evaluation_data.get('evaluation_points', []))} evaluation points")
+        else:
+            logger.info(f"No evaluation data found for question {question_id}, using standard evaluation")
+
         # Check if OpenAI API key is available
         if os.environ.get("OPENAI_API_KEY"):
-            # Use OpenAI for high-quality evaluation
+            # Use OpenAI for high-quality evaluation with retrieved evaluation data
             evaluation_result = evaluate_with_openai(
                 scenario=scenario,
                 primary_question=primary_question,
@@ -483,7 +597,8 @@ def lambda_handler(event, context):
                 context=context,
                 expected_answer=expected_answer,
                 key_concepts=key_concepts,
-                language=language
+                language=language,
+                evaluation_data=evaluation_data
             )
         else:
             logger.warning("OpenAI API key not found, using enhanced fallback evaluation")

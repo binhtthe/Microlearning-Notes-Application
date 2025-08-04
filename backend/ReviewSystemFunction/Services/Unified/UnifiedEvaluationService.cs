@@ -961,8 +961,10 @@ namespace ReviewSystemFunction.Services.Unified
                     userResponse = userResponse,
                     atomContent = question.AtomContent ?? "",
                     context = question.AtomContent ?? question.Scenario ?? "",
+                    questionId = question.QuestionId, // Pass question ID for evaluation data retrieval
                     questionData = new
                     {
+                        questionId = question.QuestionId, // Also include in questionData for backward compatibility
                         scenario = question.Scenario ?? "",
                         primaryQuestion = question.Question ?? "",
                         task = question.Question ?? "",

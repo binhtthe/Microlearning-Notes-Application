@@ -181,7 +181,7 @@ async def generate_question_with_openai_async(content, content_source, difficult
                         return {
                             "content_source": content_source,
                             "language": language,
-                            "rag_context_quality": 0.88,
+                            "content_analysis_quality": 0.88,
                             "can_generate_alternatives": True,
                             "generation_attempt": attempt + 1,
                             "variation_seed": variation_seed,
@@ -424,7 +424,7 @@ def create_fallback_level3_question(content, language, difficulty_level, questio
         "metadata": {
             "content_source": "fallback",
             "language": language,
-            "rag_context_quality": 0.5,
+            "content_analysis_quality": 0.5,
             "can_generate_alternatives": False,
             "is_fallback": True,
             "variation_seed": variation_seed,
@@ -671,139 +671,111 @@ Remember: Every aspect must be SPECIFIC and MEASURABLE. Avoid generic language a
 def create_level3_prompt_ultra_quality(content, content_source, difficulty_level, question_type,
                                       industry_focus, include_real_world, multi_step, language,
                                       previous_question=None, variation_seed=None, domain=None,
-                                      key_concepts=None, rag_context=None):
-    """Create ultra-high-quality Level 3 prompt with interdisciplinary focus and expert-level challenge"""
+                                      key_concepts=None):
+    """Create ultra-high-quality Level 3 prompt using advanced prompt engineering techniques"""
 
-    logger.info(f"Creating ultra-quality Level 3 prompt for domain: {domain}, concepts: {key_concepts}")
+    logger.info(f"Creating Level 3 prompt with advanced prompt engineering - Difficulty: {difficulty_level}, Language: {language}")
 
-    # Enhanced interdisciplinary approaches based on domain
-    interdisciplinary_approaches = {
-        'technology': [
-            "Think like a systems architect designing solutions that bridge technology, business, and human needs",
-            "Approach this as a data scientist who must consider ethical, social, and economic implications",
-            "Consider this from the perspective of a tech entrepreneur solving real-world problems"
-        ],
-        'business': [
-            "Think like a strategic consultant who must integrate technology, psychology, and market dynamics",
-            "Approach this as a social entrepreneur balancing profit, purpose, and societal impact",
-            "Consider this from the perspective of a change management expert navigating complex systems"
-        ],
-        'science': [
-            "Think like a research director who must translate scientific insights into practical applications",
-            "Approach this as an innovation strategist connecting scientific principles to market opportunities",
-            "Consider this from the perspective of a policy advisor bridging science and public decision-making"
-        ],
-        'interdisciplinary': [
-            "Think like a Renaissance scholar connecting insights across multiple domains",
-            "Approach this as a complexity theorist understanding interconnected systems",
-            "Consider this from the perspective of a futurist anticipating cross-domain implications"
-        ]
-    }
+    # Determine difficulty-based complexity and time requirements
+    if difficulty_level == "easy":
+        complexity_level = "foundational application"
+        time_estimate = "15-20 minutes"
+        depth_requirement = "basic practical application"
+    elif difficulty_level == "hard":
+        complexity_level = "advanced synthesis and evaluation"
+        time_estimate = "25-35 minutes"
+        depth_requirement = "complex problem-solving with multiple considerations"
+    else:  # intermediate
+        complexity_level = "moderate analysis and application"
+        time_estimate = "20-25 minutes"
+        depth_requirement = "thoughtful application with some analysis"
 
-    # Select approach based on domain and variation seed
-    approaches = interdisciplinary_approaches.get(domain, interdisciplinary_approaches['interdisciplinary'])
-    seed_int = int(variation_seed) if variation_seed and variation_seed.isdigit() else hash(variation_seed or "default")
-    selected_approach = approaches[seed_int % len(approaches)]
-
-    # Enhanced complexity instructions with interdisciplinary focus
-    if language == "vietnamese":
-        if difficulty_level == "easy":
-            complexity_instruction = "Tạo tình huống ứng dụng liên ngành đơn giản, kết nối 2-3 lĩnh vực khác nhau với hướng dẫn rõ ràng. Tập trung vào ứng dụng thực tế với tư duy đa chiều."
-            time_estimate = "15-20 phút"
-        elif difficulty_level == "hard":
-            complexity_instruction = "Tạo thách thức phức tạp đa ngành, yêu cầu tư duy chuyên gia kết nối nhiều lĩnh vực, phân tích hệ thống và đưa ra giải pháp sáng tạo cho các vấn đề thực tế phức tạp."
-            time_estimate = "25-35 phút"
-        else:
-            complexity_instruction = "Tạo tình huống liên ngành vừa phải, yêu cầu kết nối kiến thức từ nhiều lĩnh vực để giải quyết vấn đề thực tế với tư duy phản biện."
-            time_estimate = "20-25 phút"
-    else:
-        if difficulty_level == "easy":
-            complexity_instruction = "Create a straightforward interdisciplinary scenario connecting 2-3 different fields with clear guidance. Focus on practical application with multi-dimensional thinking."
-            time_estimate = "15-20 minutes"
-        elif difficulty_level == "hard":
-            complexity_instruction = "Create a complex multi-domain challenge requiring expert-level thinking that connects multiple fields, systems analysis, and creative solutions to complex real-world problems."
-            time_estimate = "25-35 minutes"
-        else:
-            complexity_instruction = "Create a moderate interdisciplinary scenario requiring knowledge integration from multiple fields to solve real-world problems with critical thinking."
-            time_estimate = "20-25 minutes"
-
-    # Enhanced uniqueness instruction
+    # Handle uniqueness requirements
     uniqueness_instruction = ""
     if previous_question:
         prev_preview = previous_question[:100] + "..." if len(previous_question) > 100 else previous_question
-        if language == "vietnamese":
-            uniqueness_instruction = f"\n\nQUAN TRỌNG - TRÁNH LẶP LẠI: Câu hỏi trước: '{prev_preview}'\nTạo câu hỏi HOÀN TOÀN KHÁC với góc độ liên ngành mới, kết nối các lĩnh vực khác biệt. {selected_approach}."
-        else:
-            uniqueness_instruction = f"\n\nIMPORTANT - AVOID REPETITION: Previous question: '{prev_preview}'\nCreate a COMPLETELY DIFFERENT question with new interdisciplinary angle, connecting different fields. {selected_approach}."
+        uniqueness_instruction = f"\n\nIMPORTANT - AVOID REPETITION: Previous question was: '{prev_preview}'\nCreate a COMPLETELY DIFFERENT question with a new angle and approach."
 
-    # Create ultra-quality prompt with enhanced interdisciplinary focus
+
+
+    # Create high-quality prompt using advanced prompt engineering
     if language == "vietnamese":
-        prompt = f"""Tạo câu hỏi ứng dụng Level 3 chất lượng cao với tư duy liên ngành. {selected_approach}.
+        prompt = f"""Bạn là chuyên gia thiết kế câu hỏi giáo dục Level 3 (Ứng dụng). Nhiệm vụ của bạn là tạo ra câu hỏi thách thức tư duy ứng dụng thực tế từ nội dung được cung cấp.
 
-Nội dung gốc: {content}
+NGUYÊN TẮC THIẾT KẾ CÂUHỎI LEVEL 3:
+- Level 3 = Ứng dụng kiến thức vào tình huống thực tế
+- Yêu cầu người học phân tích, tổng hợp và đánh giá
+- Kết nối kiến thức với bối cảnh thực tế
+- Thách thức tư duy sáng tạo và giải quyết vấn đề
 
-{f"Bối cảnh mở rộng: {rag_context[:300]}..." if rag_context else ""}
+NỘI DUNG CẦN PHÂN TÍCH:
+{content}
 
-Lĩnh vực chính: {domain.upper()}
-Khái niệm chính: {', '.join(key_concepts) if key_concepts else 'Tổng hợp'}
-Độ khó: {difficulty_level.upper()} - {complexity_instruction}
-Thời gian: {time_estimate}{uniqueness_instruction}
+HƯỚNG DẪN PHÂN TÍCH:
+- Nếu có cả nội dung atom và bối cảnh note, hãy tập trung vào nội dung atom nhưng sử dụng bối cảnh note để tạo câu hỏi phù hợp với phạm vi kiến thức người học đang nghiên cứu
+- Đảm bảo câu hỏi không đi quá xa khỏi chủ đề chính của note gốc
+- Sử dụng bối cảnh note để tạo tình huống thực tế có liên quan
 
-Yêu cầu tạo câu hỏi:
-- Kết nối ít nhất 2-3 lĩnh vực khác nhau (công nghệ, kinh doanh, xã hội, khoa học, v.v.)
-- Thách thức người học suy nghĩ như chuyên gia đa ngành
-- Tạo tình huống thực tế phức tạp cần giải pháp sáng tạo
-- Khuyến khích tư duy phản biện và phân tích hệ thống
-- Mở ra cơ hội ứng dụng kiến thức một cách linh hoạt
+YÊU CẦU CHẤT LƯỢNG:
+- Độ khó: {difficulty_level.upper()} ({depth_requirement})
+- Thời gian dự kiến: {time_estimate}
+- Tập trung vào ứng dụng thực tế, không chỉ lý thuyết{uniqueness_instruction}
 
-Trả lời JSON (escape quotes properly):
+HƯỚNG DẪN TẠO CÂU HỎI:
+1. Phân tích nội dung để tìm cơ hội ứng dụng thực tế
+2. Tạo tình huống hoặc bối cảnh cụ thể
+3. Đặt câu hỏi yêu cầu áp dụng kiến thức để giải quyết vấn đề
+4. Đảm bảo câu hỏi có nhiều cách tiếp cận hợp lý
+5. Bao gồm các yếu tố thách thức tư duy phản biện
+
+Trả lời bằng JSON với cấu trúc sau:
 {{
-  "thought_process": "Phân tích liên ngành và thách thức",
-  "question_approach": "Lý do chọn góc độ liên ngành này",
-  "scenario": "Tình huống thực tế phức tạp đa lĩnh vực",
-  "main_question": "Câu hỏi chính thách thức tư duy liên ngành",
-  "follow_up_questions": ["Câu hỏi sâu hơn về các khía cạnh khác nhau"],
-  "cross_domain_connections": ["Kết nối giữa các lĩnh vực"],
-  "real_world_applications": ["Ứng dụng thực tế cụ thể"],
-  "what_good_answer_shows": "Tiêu chí câu trả lời chất lượng cao",
-  "evaluation_criteria": ["Tiêu chí đánh giá đa chiều"],
-  "hints": ["Gợi ý hướng tư duy liên ngành"],
-  "time_needed": "{time_estimate}",
-  "why_this_is_valuable": "Giá trị giáo dục và ứng dụng"
+  "question": "Câu hỏi chính - tình huống ứng dụng thực tế cụ thể",
+  "context": "Bối cảnh hoặc tình huống để câu hỏi có ý nghĩa",
+  "key_challenges": ["Những thách thức chính mà người học cần giải quyết"],
+  "expected_approach": "Cách tiếp cận mong đợi từ người học",
+  "evaluation_points": ["Điểm đánh giá chất lượng câu trả lời"],
+  "hints": ["Gợi ý để hướng dẫn tư duy nếu cần"],
+  "real_world_relevance": "Tại sao câu hỏi này có ý nghĩa trong thực tế"
 }}"""
     else:
-        prompt = f"""Create high-quality Level 3 application question with interdisciplinary thinking. {selected_approach}.
+        prompt = f"""You are an expert educational question designer specializing in Level 3 (Application) questions. Your task is to create challenging real-world application questions from the provided content.
 
-Original Content: {content}
+LEVEL 3 QUESTION DESIGN PRINCIPLES:
+- Level 3 = Apply knowledge to real-world situations
+- Requires learners to analyze, synthesize, and evaluate
+- Connects knowledge with practical contexts
+- Challenges creative thinking and problem-solving
 
-{f"Enhanced Context: {rag_context[:300]}..." if rag_context else ""}
+CONTENT TO ANALYZE:
+{content}
 
-Primary Domain: {domain.upper()}
-Key Concepts: {', '.join(key_concepts) if key_concepts else 'Comprehensive'}
-Difficulty: {difficulty_level.upper()} - {complexity_instruction}
-Time: {time_estimate}{uniqueness_instruction}
+ANALYSIS GUIDELINES:
+- If both atom content and note context are provided, focus on the atom content but use the note context to create questions that align with the knowledge scope the user is studying
+- Ensure questions don't diverge too far from the original note's subject matter
+- Use note context to create relevant real-world scenarios
 
-Question Requirements:
-- Connect at least 2-3 different fields (technology, business, social, science, etc.)
-- Challenge learners to think like interdisciplinary experts
-- Create complex real-world scenarios requiring creative solutions
-- Encourage critical thinking and systems analysis
-- Open opportunities for flexible knowledge application
+QUALITY REQUIREMENTS:
+- Difficulty: {difficulty_level.upper()} ({depth_requirement})
+- Estimated time: {time_estimate}
+- Focus on practical application, not just theory{uniqueness_instruction}
 
-Respond in JSON (escape quotes properly):
+QUESTION CREATION GUIDELINES:
+1. Analyze content to find real-world application opportunities
+2. Create specific situations or contexts
+3. Ask questions that require applying knowledge to solve problems
+4. Ensure questions have multiple reasonable approaches
+5. Include elements that challenge critical thinking
+
+Respond in JSON format:
 {{
-  "thought_process": "Interdisciplinary analysis and challenge",
-  "question_approach": "Why this interdisciplinary angle was chosen",
-  "scenario": "Complex real-world multi-domain situation",
-  "main_question": "Main question challenging interdisciplinary thinking",
-  "follow_up_questions": ["Deeper questions about different aspects"],
-  "cross_domain_connections": ["Connections between fields"],
-  "real_world_applications": ["Specific practical applications"],
-  "what_good_answer_shows": "High-quality answer criteria",
-  "evaluation_criteria": ["Multi-dimensional evaluation criteria"],
-  "hints": ["Interdisciplinary thinking guidance"],
-  "time_needed": "{time_estimate}",
-  "why_this_is_valuable": "Educational value and application"
+  "question": "Main question - specific real-world application scenario",
+  "context": "Background or situation that gives the question meaning",
+  "key_challenges": ["Main challenges learners need to address"],
+  "expected_approach": "Expected approach from learners",
+  "evaluation_points": ["Quality indicators for good answers"],
+  "hints": ["Guidance to direct thinking if needed"],
+  "real_world_relevance": "Why this question matters in practice"
 }}"""
 
     return prompt
@@ -1118,7 +1090,7 @@ async def generate_question_with_openai_async_with_client(content, content_sourc
                     return {
                         "content_source": content_source,
                         "language": language,
-                        "rag_context_quality": 0.88,
+                        "content_analysis_quality": 0.88,
                         "can_generate_alternatives": True,
                         "generation_attempt": attempt + 1,
                         "variation_seed": variation_seed,
@@ -1194,97 +1166,116 @@ def create_level3_prompt(content, content_source, difficulty_level, question_typ
     return create_level3_prompt_optimized(content, content_source, difficulty_level, question_type,
                                          industry_focus, include_real_world, multi_step, language)
 
-async def simulate_enhanced_rag_context(atom_content: str, note_id: str) -> str:
+
+
+
+def analyze_content_intelligence(content: str) -> Dict[str, any]:
     """
-    Simulate enhanced RAG context retrieval for better question generation.
-    In production, this would connect to a vector database or knowledge graph.
+    Enhanced content analysis to understand atom content deeply for better question generation.
+    This replaces RAG logic with sophisticated content understanding.
     """
     try:
-        # Extract key concepts from atom content
-        key_concepts = extract_key_concepts_for_rag(atom_content)
+        # Basic content metrics
+        word_count = len(content.split())
+        sentence_count = len([s for s in content.split('.') if s.strip()])
 
-        # Generate contextual information based on content analysis
-        domain = detect_domain_from_content(atom_content)
+        # Content complexity analysis
+        complexity_score = min(1.0, word_count / 100.0)  # Normalize to 0-1
 
-        # Create enhanced context with cross-domain connections
-        enhanced_context = f"""
-Related Concepts and Applications:
+        # Domain detection through keyword analysis
+        domain_keywords = {
+            'technology': ['algorithm', 'software', 'programming', 'data', 'ai', 'machine learning', 'system', 'code', 'digital', 'computer'],
+            'business': ['strategy', 'management', 'organization', 'market', 'customer', 'revenue', 'profit', 'company', 'business', 'sales'],
+            'science': ['research', 'experiment', 'hypothesis', 'analysis', 'methodology', 'study', 'theory', 'evidence', 'scientific', 'observation'],
+            'design': ['user', 'interface', 'experience', 'visual', 'creative', 'aesthetic', 'design', 'layout', 'color', 'typography'],
+            'education': ['learning', 'teaching', 'student', 'curriculum', 'assessment', 'pedagogy', 'knowledge', 'skill', 'education', 'training'],
+            'health': ['medical', 'health', 'patient', 'treatment', 'diagnosis', 'therapy', 'medicine', 'clinical', 'healthcare', 'wellness'],
+            'finance': ['financial', 'investment', 'money', 'budget', 'cost', 'economic', 'finance', 'accounting', 'banking', 'capital']
+        }
 
-Domain Context: {domain}
-Key Concepts: {', '.join(key_concepts)}
+        content_lower = content.lower()
+        domain_scores = {}
+        for domain, keywords in domain_keywords.items():
+            score = sum(1 for keyword in keywords if keyword in content_lower)
+            domain_scores[domain] = score
 
-Cross-Domain Applications:
-- Technology Integration: How this concept applies in digital transformation and automation
-- Business Strategy: Strategic implications for organizational decision-making
-- Social Impact: Broader societal implications and ethical considerations
-- Innovation Opportunities: Potential for creative problem-solving and new solutions
+        primary_domain = max(domain_scores, key=domain_scores.get) if max(domain_scores.values()) > 0 else 'general'
 
-Real-World Scenarios:
-- Industry Applications: Practical implementations across different sectors
-- Case Studies: Historical examples and success stories
-- Current Trends: How this concept relates to emerging technologies and methodologies
-- Future Implications: Long-term impact and evolution potential
+        # Extract key concepts using improved analysis
+        key_concepts = extract_enhanced_key_concepts(content)
 
-Critical Thinking Dimensions:
-- Systems Thinking: How this concept interacts with larger systems
-- Stakeholder Analysis: Different perspectives and interests involved
-- Risk Assessment: Potential challenges and mitigation strategies
-- Scalability Considerations: Implementation at different scales and contexts
-"""
+        # Determine question complexity level
+        if word_count < 20:
+            suggested_complexity = 'basic'
+        elif word_count < 50:
+            suggested_complexity = 'intermediate'
+        else:
+            suggested_complexity = 'advanced'
 
-        return enhanced_context.strip()
+        # Content type analysis
+        content_type = 'conceptual'
+        if any(word in content_lower for word in ['how to', 'step', 'process', 'method']):
+            content_type = 'procedural'
+        elif any(word in content_lower for word in ['example', 'case', 'instance', 'scenario']):
+            content_type = 'example-based'
+        elif any(word in content_lower for word in ['principle', 'theory', 'concept', 'definition']):
+            content_type = 'theoretical'
+
+        return {
+            'word_count': word_count,
+            'sentence_count': sentence_count,
+            'complexity_score': complexity_score,
+            'primary_domain': primary_domain,
+            'domain_scores': domain_scores,
+            'key_concepts': key_concepts,
+            'suggested_complexity': suggested_complexity,
+            'content_type': content_type,
+            'analysis_quality': 0.9  # High quality analysis
+        }
 
     except Exception as e:
-        logger.warning(f"Enhanced RAG context simulation failed: {e}")
-        return f"Enhanced context for: {atom_content[:200]}..."
+        logger.warning(f"Content intelligence analysis failed: {e}")
+        return {
+            'word_count': len(content.split()),
+            'complexity_score': 0.5,
+            'primary_domain': 'general',
+            'key_concepts': [],
+            'suggested_complexity': 'intermediate',
+            'content_type': 'conceptual',
+            'analysis_quality': 0.3
+        }
 
-def extract_key_concepts_for_rag(content: str) -> List[str]:
-    """Extract key concepts from content for RAG context enhancement"""
-    # Simple keyword extraction (in production, would use NLP)
+def extract_enhanced_key_concepts(content: str) -> List[str]:
+    """Extract key concepts using enhanced analysis without RAG dependencies"""
     words = content.lower().split()
 
-    # Technical and conceptual terms
+    # Enhanced concept indicators
     concept_indicators = [
         'algorithm', 'method', 'approach', 'strategy', 'framework', 'model',
         'system', 'process', 'principle', 'theory', 'concept', 'technique',
-        'solution', 'implementation', 'design', 'analysis', 'optimization'
+        'solution', 'implementation', 'design', 'analysis', 'optimization',
+        'pattern', 'structure', 'function', 'behavior', 'relationship',
+        'component', 'element', 'factor', 'aspect', 'dimension', 'characteristic'
     ]
 
-    found_concepts = [word for word in words if word in concept_indicators]
+    found_concepts = []
 
-    # Add domain-specific terms
-    if any(term in content.lower() for term in ['machine', 'learning', 'ai', 'data']):
-        found_concepts.extend(['artificial intelligence', 'data science', 'machine learning'])
+    # Find direct concept matches
+    for word in words:
+        if word in concept_indicators:
+            found_concepts.append(word)
 
-    if any(term in content.lower() for term in ['business', 'management', 'strategy']):
-        found_concepts.extend(['business strategy', 'organizational management'])
+    # Extract noun phrases (simplified)
+    important_nouns = []
+    for i, word in enumerate(words):
+        if len(word) > 4 and word.isalpha():  # Longer words are often more meaningful
+            # Check if it's likely a noun (simplified heuristic)
+            if i == 0 or words[i-1] in ['the', 'a', 'an', 'this', 'that', 'these', 'those']:
+                important_nouns.append(word)
 
-    return list(set(found_concepts))[:5]  # Return top 5 unique concepts
-
-def detect_domain_from_content(content: str) -> str:
-    """Detect the primary domain of the content"""
-    content_lower = content.lower()
-
-    domain_keywords = {
-        'technology': ['algorithm', 'software', 'programming', 'data', 'ai', 'machine learning', 'system'],
-        'business': ['strategy', 'management', 'organization', 'market', 'customer', 'revenue'],
-        'science': ['research', 'experiment', 'hypothesis', 'analysis', 'methodology', 'study'],
-        'design': ['user', 'interface', 'experience', 'visual', 'creative', 'aesthetic'],
-        'education': ['learning', 'teaching', 'student', 'curriculum', 'assessment', 'pedagogy']
-    }
-
-    domain_scores = {}
-    for domain, keywords in domain_keywords.items():
-        score = sum(1 for keyword in keywords if keyword in content_lower)
-        domain_scores[domain] = score
-
-    # Return domain with highest score, or 'interdisciplinary' if tie
-    max_score = max(domain_scores.values())
-    if max_score == 0:
-        return 'general'
-
-    top_domains = [domain for domain, score in domain_scores.items() if score == max_score]
-    return top_domains[0] if len(top_domains) == 1 else 'interdisciplinary'
+    # Combine and deduplicate
+    all_concepts = found_concepts + important_nouns[:3]  # Limit to top 3 nouns
+    return list(set(all_concepts))[:5]  # Return top 5 unique concepts
 
 def log_performance_metrics(metrics: Dict, operation_type: str):
     """
@@ -1465,31 +1456,24 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
     )
 
     async def process_single_request_optimized(req, index, client):
-        """Process single request with parallelized sub-tasks and enhanced RAG context handling"""
+        """Process single request with parallelized sub-tasks and enhanced content analysis"""
         async with semaphore:
             request_start = time.time()
 
             try:
-                # Parallel Task 1: Enhanced content preparation with RAG context simulation
-                async def prepare_content_with_rag():
+                # Parallel Task 1: Enhanced content preparation with note context
+                async def prepare_content():
                     atom_content = req.get('content', '')
-                    rag_context = req.get('context', '')
-                    content_source = req.get('content_source', 'user_provided')
-                    note_id = req.get('note_id', 'unknown')
+                    note_content = req.get('noteContent', '')
+                    content_source = req.get('contentSource', 'atom_content_only')
 
-                    # Simulate RAG context retrieval if not provided
-                    if not rag_context and note_id != 'unknown':
-                        # Simulate enhanced RAG context based on atom content
-                        rag_context = await simulate_enhanced_rag_context(atom_content, note_id)
-                        content_source = 'enhanced_rag_context'
-
-                    # Combine content for question generation
-                    if rag_context and content_source in ['rag_context', 'enhanced_rag_context']:
-                        combined_content = f"Atom Content:\n{atom_content}\n\nEnhanced Context:\n{rag_context}"
+                    # Combine atom content with note content for better context
+                    if note_content and len(note_content.strip()) > 0:
+                        combined_content = f"ATOM CONTENT:\n{atom_content}\n\nNOTE CONTEXT:\n{note_content}"
                     else:
                         combined_content = atom_content
 
-                    return combined_content, content_source, rag_context
+                    return combined_content, content_source
 
                 # Parallel Task 2: Enhanced parameter preparation
                 async def prepare_parameters():
@@ -1505,7 +1489,7 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
                         'expert_level_challenge': req.get('difficulty_level', 'medium') == 'hard'
                     }
 
-                # Parallel Task 3: Enhanced metadata preparation
+                # Parallel Task 3: Simplified metadata preparation
                 async def prepare_metadata():
                     return {
                         'atom_id': req.get('atom_id', 'unknown'),
@@ -1513,15 +1497,15 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
                         'batch_size': len(requests),
                         'request_start_time': request_start,
                         'parallel_processing_enabled': True,
-                        'enhanced_rag_used': True
+                        'content_analysis_enhanced': True
                     }
 
                 # Execute preparation tasks in parallel
-                content_task = prepare_content_with_rag()
+                content_task = prepare_content()
                 params_task = prepare_parameters()
                 metadata_task = prepare_metadata()
 
-                (combined_content, content_source, rag_context), params, metadata = await asyncio.gather(
+                (combined_content, content_source), params, metadata = await asyncio.gather(
                     content_task, params_task, metadata_task
                 )
 
@@ -1608,7 +1592,7 @@ async def generate_multiple_questions_async(requests: List[Dict]) -> List[Dict]:
 
 async def generate_question_with_openai_async_ultra_optimized(
     content, content_source, difficulty_level, question_type, industry_focus,
-    include_real_world, multi_step, previous_question, variation_seed, client, rag_context=None):
+    include_real_world, multi_step, previous_question, variation_seed, client):
     """
     Ultra-optimized version with enhanced quality prompting and performance optimizations.
     """
@@ -1618,12 +1602,13 @@ async def generate_question_with_openai_async_ultra_optimized(
     if variation_seed is None:
         variation_seed = str(int(time.time() * 1000))[-6:]
 
-    # Parallel preprocessing with enhanced content analysis
+    # Simplified preprocessing focused on prompt engineering
     async def preprocess_content_enhanced():
         normalized_content = normalize_vietnamese_text(content)
         language = detect_language(normalized_content)
-        domain = detect_domain_from_content(normalized_content)
-        key_concepts = extract_key_concepts_for_rag(normalized_content)
+        # No complex analysis needed - let the prompt handle everything
+        domain = None
+        key_concepts = None
         return normalized_content, language, domain, key_concepts
 
     async def prepare_openai_params_enhanced():
@@ -1654,7 +1639,7 @@ async def generate_question_with_openai_async_ultra_optimized(
     prompt = create_level3_prompt_ultra_quality(
         normalized_content, content_source, difficulty_level, question_type,
         industry_focus, include_real_world, multi_step, language,
-        previous_question, variation_seed, domain, key_concepts, rag_context
+        previous_question, variation_seed, domain, key_concepts
     )
 
     # Prepare optimized OpenAI request
@@ -1715,7 +1700,7 @@ async def generate_question_with_openai_async_ultra_optimized(
                         "language": language,
                         "domain": domain,
                         "key_concepts": key_concepts,
-                        "rag_context_quality": 0.92,  # Enhanced with RAG context
+                        "content_analysis_quality": 0.92,  # Enhanced with content analysis
                         "can_generate_alternatives": True,
                         "generation_attempt": attempt + 1,
                         "variation_seed": variation_seed,
@@ -1740,7 +1725,7 @@ async def generate_question_with_openai_async_ultra_optimized(
 
                 logger.info(f"🚀 Ultra-quality question generated (attempt {attempt + 1}, {metadata['processing_time_ms']}ms, domain: {domain})")
 
-                # Return enhanced question data with interdisciplinary focus
+                # Return enhanced question data with interdisciplinary focus and evaluation criteria
                 return {
                     "questionType": question_type,
                     "primaryQuestion": question_data.get("main_question", question_data.get("question", "How would you apply this concept across multiple domains?")),
@@ -1756,6 +1741,19 @@ async def generate_question_with_openai_async_ultra_optimized(
                     "educationalValue": question_data.get("why_this_is_valuable", ""),
                     "interdisciplinaryConnections": question_data.get("cross_domain_connections", []),
                     "realWorldApplications": question_data.get("real_world_applications", []),
+
+                    # Enhanced evaluation data for Level 3 evaluation function
+                    "evaluationData": {
+                        "expected_approach": question_data.get("expected_approach", ""),
+                        "evaluation_points": question_data.get("evaluation_points", []),
+                        "key_challenges": question_data.get("key_challenges", []),
+                        "real_world_relevance": question_data.get("real_world_relevance", ""),
+                        "context": question_data.get("context", ""),
+                        "difficulty_level": difficulty_level,
+                        "question_type": question_type,
+                        "generation_timestamp": metadata.get("generation_timestamp", int(time.time() * 1000))
+                    },
+
                     "metadata": metadata
                 }
 
@@ -1790,10 +1788,33 @@ def lambda_handler(event, context):
 
         # Check if this is a batch request (multiple questions)
         if 'requests' in body and isinstance(body['requests'], list):
-            return asyncio.run(handle_batch_request_async(body['requests'], context))
+            # Try to get existing event loop, create new one if needed
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    # Create a new event loop in a thread
+                    import concurrent.futures
+                    with concurrent.futures.ThreadPoolExecutor() as executor:
+                        future = executor.submit(asyncio.run, handle_batch_request_async(body['requests'], context))
+                        return future.result()
+                else:
+                    return asyncio.run(handle_batch_request_async(body['requests'], context))
+            except RuntimeError:
+                return asyncio.run(handle_batch_request_async(body['requests'], context))
 
-        # Single request - run async for better performance
-        return asyncio.run(handle_single_request_async(body, context))
+        # Single request - handle async properly
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # Create a new event loop in a thread
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(asyncio.run, handle_single_request_async(body, context))
+                    return future.result()
+            else:
+                return asyncio.run(handle_single_request_async(body, context))
+        except RuntimeError:
+            return asyncio.run(handle_single_request_async(body, context))
 
     except Exception as e:
         logger.error(f"Error in lambda_handler: {str(e)}")
@@ -1803,32 +1824,30 @@ async def handle_single_request_async(body, context):
     """Handle single request asynchronously"""
     try:
 
-        # Extract parameters - separate atom content and RAG context
+        # Extract parameters - now includes note content for better context
         atom_content = body.get('content', '')  # The atom content itself
-        rag_context = body.get('context', '')   # RAG-retrieved context from the note
-        content_source = body.get('contentSource', 'user_provided')
+        note_content = body.get('noteContent', '')  # Full note content for context
+        content_source = body.get('contentSource', 'atom_content_only')
         difficulty_level = body.get('difficultyLevel', 'medium')
         question_type = body.get('questionType', 'application')
         industry_focus = body.get('industryFocus', 'auto')
         include_real_world = body.get('includeRealWorld', True)
         multi_step = body.get('multiStep', False)
 
-        # NEW: Support for uniqueness parameters
+        # Support for uniqueness parameters
         previous_question = body.get('previousQuestion', '')  # Previous question to avoid duplication
         force_unique = body.get('forceUnique', False)  # Force generation of unique question
         variation_seed = body.get('variationSeed')  # Custom variation seed
 
-        # Combine content for question generation
-        if rag_context and content_source == 'rag_context':
-            # Use both atom content and RAG context
-            combined_content = f"Atom Content:\n{atom_content}\n\nNote Context:\n{rag_context}"
-            logger.info(f"Using both atom content ({len(atom_content)} chars) and RAG context ({len(rag_context)} chars)")
+        # Combine atom content with note content for better context
+        if note_content and len(note_content.strip()) > 0:
+            combined_content = f"ATOM CONTENT:\n{atom_content}\n\nNOTE CONTEXT:\n{note_content}"
+            logger.info(f"Using atom content with note context: atom ({len(atom_content)} chars) + note ({len(note_content)} chars)")
         else:
-            # Use only atom content
             combined_content = atom_content
             logger.info(f"Using atom content only ({len(atom_content)} chars)")
 
-        logger.info(f"Received parameters: atom content length={len(atom_content)}, RAG context length={len(rag_context)}, contentSource={content_source}")
+        logger.info(f"Received parameters: atom content length={len(atom_content)}, note content length={len(note_content)}, contentSource={content_source}")
         logger.info(f"Question type: {question_type}, Difficulty: {difficulty_level}, Industry focus: {industry_focus}")
         logger.info(f"Include real world: {include_real_world}, Multi-step: {multi_step}")
         logger.info(f"Uniqueness: previous_question={len(previous_question)} chars, force_unique={force_unique}, variation_seed={variation_seed}")
@@ -1849,10 +1868,10 @@ async def handle_single_request_async(body, context):
                 "message": "OpenAI API key not configured. Level 3 question generation requires OpenAI."
             })
 
-        logger.info(f"Using combined content for OpenAI question generation: {len(combined_content)} characters")
+        logger.info(f"Using atom content for OpenAI question generation: {len(combined_content)} characters")
         logger.info(f"Content source: {content_source}, Question type: {question_type}, Difficulty: {difficulty_level}")
 
-        # Use ENHANCED concurrent processing with improved prompts and quality optimization
+        # Use enhanced concurrent processing with improved content analysis
         result = await generate_question_with_enhanced_concurrency(
             combined_content, content_source, difficulty_level, question_type,
             industry_focus, include_real_world, multi_step, previous_question, variation_seed
@@ -1869,7 +1888,7 @@ async def handle_single_request_async(body, context):
                 'requests_per_second': 1.0 / (result['metadata'].get('processing_time_ms', 1000) / 1000.0),
                 'ultra_optimized': result['metadata'].get('ultra_optimized', False),
                 'interdisciplinary_focus': result['metadata'].get('interdisciplinary_focus', False),
-                'quality_score': result['metadata'].get('rag_context_quality', 0.0)
+                'quality_score': result['metadata'].get('content_analysis_quality', 0.0)
             }
             log_performance_metrics(single_request_metrics, "single_request")
 

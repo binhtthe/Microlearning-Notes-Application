@@ -57,7 +57,7 @@ export function SimplifiedLevel3Display({
   maxQuestionSwaps = 3
 }: SimplifiedLevel3DisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
-
+  const [showHints, setShowHints] = useState(false);
 
   // Update validation when answer changes
   useEffect(() => {
@@ -149,25 +149,36 @@ export function SimplifiedLevel3Display({
         </div>
       )}
 
-      {/* Hints (if provided) */}
+      {/* Hints (if provided) - Hidden behind Show Hints button */}
       {question.hints && question.hints.length > 0 && (
         <div className="bg-white border border-amber-200 rounded-lg shadow-sm">
           <div className="px-4 py-2 border-b border-amber-200 bg-amber-50 rounded-t-lg">
-            <div className="flex items-center space-x-2">
-              <HelpCircle className="w-3 h-3 text-amber-600" />
-              <h3 className="font-bold text-amber-800 text-xs">Helpful Tips</h3>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <HelpCircle className="w-3 h-3 text-amber-600" />
+                <h3 className="font-bold text-amber-800 text-xs">Need Guidance?</h3>
+              </div>
+              <button
+                onClick={() => setShowHints(!showHints)}
+                className="px-3 py-1 text-xs font-medium bg-amber-100 text-amber-700 rounded hover:bg-amber-200 transition-colors duration-200 flex items-center space-x-1"
+              >
+                <HelpCircle className="w-3 h-3" />
+                <span>{showHints ? 'Hide Hints' : 'Show Hints'}</span>
+              </button>
             </div>
           </div>
-          <div className="p-4 bg-amber-50/30">
-            <ul className="space-y-2">
-              {question.hints.map((hint, index) => (
-                <li key={index} className="flex items-start space-x-2">
-                  <span className="w-1 h-1 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
-                  <span className="text-xs text-amber-900 leading-relaxed">{hint}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {showHints && (
+            <div className="p-4 bg-amber-50/30">
+              <ul className="space-y-2">
+                {question.hints.map((hint, index) => (
+                  <li key={index} className="flex items-start space-x-2">
+                    <span className="w-1 h-1 bg-amber-500 rounded-full mt-2 flex-shrink-0"></span>
+                    <span className="text-xs text-amber-900 leading-relaxed">{hint}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
