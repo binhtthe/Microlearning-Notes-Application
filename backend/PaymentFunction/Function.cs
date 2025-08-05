@@ -1,8 +1,12 @@
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
+using Amazon.DynamoDBv2;
 using PaymentFunction.Handlers;
+using PaymentFunction.Services;
+using Common.Repositories;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class.
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
@@ -11,11 +15,74 @@ namespace PaymentFunction
 {
     public class Function
     {
-        private readonly PaymentHandler _paymentHandler;
+        // Payment Creation Handlers
+        private readonly CreatePaymentHandler _createPaymentHandler;
+        private readonly ConfirmPaymentHandler _confirmPaymentHandler;
+
+        // Payment Status Handlers
+        private readonly GetPaymentStatusHandler _getPaymentStatusHandler;
+        private readonly VerifyPaymentHandler _verifyPaymentHandler;
+        private readonly CancelPaymentHandler _cancelPaymentHandler;
+
+        // Payment History Handlers
+        private readonly GetPaymentHistoryHandler _getPaymentHistoryHandler;
+        private readonly GetPaymentStatsHandler _getPaymentStatsHandler;
+
+        // Subscription Handlers
+        private readonly GetUserSubscriptionsHandler _getUserSubscriptionsHandler;
+        private readonly GetActiveSubscriptionsHandler _getActiveSubscriptionsHandler;
+
+        // Subscription Plans Handlers
+        private readonly GetUserActivePlansHandler _getUserActivePlansHandler;
+        private readonly GetUserExpiredPlansHandler _getUserExpiredPlansHandler;
+
+        // Transaction Management Handlers
+        private readonly DeleteTransactionHandler _deleteTransactionHandler;
+
+        // User Management Handlers
+        private readonly GetUserProfileHandler _getUserProfileHandler;
+        private readonly DowngradeUserHandler _downgradeUserHandler;
 
         public Function()
         {
-            _paymentHandler = new PaymentHandler();
+            // Initialize dependencies
+            var dynamoDbClient = new AmazonDynamoDBClient();
+            var paymentRepository = new PaymentRepository(dynamoDbClient);
+            var userRepository = new UserRepository(dynamoDbClient);
+            var userService = new UserService(userRepository);
+
+            // Stripe configuration
+            var secretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY") ?? "sk_test_51Rkht6EEYxmGNZD1b1isKZRtRgowyDG3vSXkyyYk7VyCcYYz92MzgUwaQ7xHyOOEcDspjxCpOUfXLKQliTEXpvme00RGxyalKV";
+            var webhookSecret = Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET") ?? "whsec_test_secret";
+            var stripeService = new StripeService(secretKey, webhookSecret);
+
+            // Initialize Payment Creation Handlers
+            _createPaymentHandler = new CreatePaymentHandler(paymentRepository, stripeService);
+            _confirmPaymentHandler = new ConfirmPaymentHandler(paymentRepository, stripeService, userService);
+
+            // Initialize Payment Status Handlers
+            _getPaymentStatusHandler = new GetPaymentStatusHandler(paymentRepository);
+            _verifyPaymentHandler = new VerifyPaymentHandler(paymentRepository, stripeService);
+            _cancelPaymentHandler = new CancelPaymentHandler(paymentRepository);
+
+            // Initialize Payment History Handlers
+            _getPaymentHistoryHandler = new GetPaymentHistoryHandler(paymentRepository);
+            _getPaymentStatsHandler = new GetPaymentStatsHandler(paymentRepository);
+
+            // Initialize Subscription Handlers
+            _getUserSubscriptionsHandler = new GetUserSubscriptionsHandler(paymentRepository);
+            _getActiveSubscriptionsHandler = new GetActiveSubscriptionsHandler(paymentRepository);
+
+            // Initialize Subscription Plans Handlers
+            _getUserActivePlansHandler = new GetUserActivePlansHandler(paymentRepository);
+            _getUserExpiredPlansHandler = new GetUserExpiredPlansHandler(paymentRepository);
+
+            // Initialize Transaction Management Handlers
+            _deleteTransactionHandler = new DeleteTransactionHandler(paymentRepository);
+
+            // Initialize User Management Handlers
+            _getUserProfileHandler = new GetUserProfileHandler(userService);
+            _downgradeUserHandler = new DowngradeUserHandler(userService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -35,38 +102,51 @@ namespace PaymentFunction
 
             APIGatewayHttpApiV2ProxyResponse response;
 
-            // Payment routing - Updated for Stripe and Premium-only
+            // Payment Creation routes
             if (path == "/payment/create" && method == "POST")
-                response = await _paymentHandler.CreatePaymentAsync(request, context);
+                response = await _createPaymentHandler.CreatePaymentAsync(request, context);
             else if (path == "/payment/confirm" && method == "POST")
-                response = await _paymentHandler.ConfirmPaymentAsync(request, context);
+                response = await _confirmPaymentHandler.ConfirmPaymentAsync(request, context);
+
+            // Payment Status routes
             else if (path.StartsWith("/payment/status/") && method == "GET")
-                response = await _paymentHandler.GetPaymentStatusAsync(request, context);
+                response = await _getPaymentStatusHandler.GetPaymentStatusAsync(request, context);
             else if (path.StartsWith("/payment/verify/") && method == "POST")
-                response = await _paymentHandler.VerifyPaymentAsync(request, context);
+                response = await _verifyPaymentHandler.VerifyPaymentAsync(request, context);
             else if (path.StartsWith("/payment/cancel/") && method == "POST")
-                response = await _paymentHandler.CancelPaymentAsync(request, context);
-            else if (path.StartsWith("/payment/subscriptions/") && method == "GET")
-                response = await _paymentHandler.GetUserSubscriptionsAsync(request, context);
+                response = await _cancelPaymentHandler.CancelPaymentAsync(request, context);
+
+            // Payment History routes
             else if (path.StartsWith("/payment/history/") && method == "GET")
-                response = await _paymentHandler.GetPaymentHistoryAsync(request, context);
-            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active-plans") && method == "GET")
-                response = await _paymentHandler.GetUserActivePlansAsync(request, context);
-            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active") && method == "GET")
-                response = await _paymentHandler.GetActiveSubscriptionsWithDetailsAsync(request, context);
+                response = await _getPaymentHistoryHandler.GetPaymentHistoryAsync(request, context);
             else if (path.StartsWith("/payment/stats/") && method == "GET")
-                response = await _paymentHandler.GetPaymentStatsAsync(request, context);
-            else if (path.StartsWith("/payment/user/") && path.EndsWith("/profile") && method == "GET")
-                response = await _paymentHandler.GetUserProfileAsync(request, context);
-            else if (path.StartsWith("/payment/user/") && path.EndsWith("/downgrade") && method == "POST")
-                response = await _paymentHandler.DowngradeUserAsync(request, context);
-            else if (path.StartsWith("/payment/transaction/") && method == "DELETE")
-                response = await _paymentHandler.DeleteTransactionAsync(request, context);
+                response = await _getPaymentStatsHandler.GetPaymentStatsAsync(request, context);
+
+            // Subscription routes
+            else if (path.StartsWith("/payment/subscriptions/") && method == "GET")
+                response = await _getUserSubscriptionsHandler.GetUserSubscriptionsAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active") && method == "GET")
+                response = await _getActiveSubscriptionsHandler.GetActiveSubscriptionsWithDetailsAsync(request, context);
+
+            // Subscription Plans routes
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/active-plans") && method == "GET")
+                response = await _getUserActivePlansHandler.GetUserActivePlansAsync(request, context);
             else if (path.StartsWith("/payment/user/") && path.EndsWith("/expired-plans") && method == "GET")
-                response = await _paymentHandler.GetUserExpiredPlansAsync(request, context);
+                response = await _getUserExpiredPlansHandler.GetUserExpiredPlansAsync(request, context);
+
+            // Transaction Management routes
+            else if (path.StartsWith("/payment/transaction/") && method == "DELETE")
+                response = await _deleteTransactionHandler.DeleteTransactionAsync(request, context);
+
+            // User Management routes
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/profile") && method == "GET")
+                response = await _getUserProfileHandler.GetUserProfileAsync(request, context);
+            else if (path.StartsWith("/payment/user/") && path.EndsWith("/downgrade") && method == "POST")
+                response = await _downgradeUserHandler.DowngradeUserAsync(request, context);
+
+            // CORS preflight
             else if (method == "OPTIONS")
             {
-                // Handle CORS preflight
                 response = new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,

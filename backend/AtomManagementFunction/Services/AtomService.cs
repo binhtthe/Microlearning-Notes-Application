@@ -341,10 +341,13 @@ namespace AtomManagementFunction.Services
             Console.WriteLine($"AtomService.CreateAtomAsync: Atom created in repository - AtomId: {createdAtom.AtomId}, NoteId: {createdAtom.NoteId}");
 
             // Index vào Lucene
-            try {
+            try
+            {
                 await _luceneSearchService.IndexAtomAsync(createdAtom);
                 Console.WriteLine($"[DEBUG] Indexed atom {createdAtom.AtomId} vào Lucene");
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 Console.WriteLine($"[ERROR] IndexAtomAsync failed: {ex.Message}");
             }
 
@@ -478,10 +481,13 @@ namespace AtomManagementFunction.Services
             }
 
             // Index vào Lucene
-            try {
+            try
+            {
                 await _luceneSearchService.IndexAtomAsync(updatedAtom);
                 Console.WriteLine($"[DEBUG] Indexed atom {updatedAtom.AtomId} vào Lucene (update)");
-            } catch (Exception ex) {
+            }
+            catch (Exception ex)
+            {
                 Console.WriteLine($"[ERROR] IndexAtomAsync (update) failed: {ex.Message}");
             }
 
@@ -692,7 +698,7 @@ namespace AtomManagementFunction.Services
             //Log Test
             Console.WriteLine($"[DEBUG] BatchArchiveAtomsAsync called with {atomIds.Count} atomIds: {string.Join(", ", atomIds)}");
             Console.WriteLine($"[DEBUG] Archive operation: {(archive ? "ARCHIVE" : "UNARCHIVE")}");
-            
+
             foreach (var atomId in atomIds)
             {
                 try
@@ -700,7 +706,7 @@ namespace AtomManagementFunction.Services
                     //Log Test
                     Console.WriteLine($"[DEBUG] Processing atom {atomIds.IndexOf(atomId) + 1}/{atomIds.Count}: {atomId}");
                     Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: '{atomId}' (length: {atomId?.Length})");
-                    
+
                     var atom = await _atomRepository.GetByIdAsync(atomId);
                     if (atom == null)
                     {
@@ -712,7 +718,7 @@ namespace AtomManagementFunction.Services
                     }
 
                     Console.WriteLine($"[DEBUG] Found atom: ID='{atom.AtomId}', Current IsArchived={atom.IsArchived}, Target IsArchived={archive}");
-                    
+
                     // Only update if the archive status is actually changing
                     if (atom.IsArchived != archive)
                     {
@@ -727,7 +733,7 @@ namespace AtomManagementFunction.Services
 
                     var updatedAtom = await _atomRepository.UpdateAsync(atom);
                     Console.WriteLine($"[DEBUG] Repository update completed for atom {atomId}, new IsArchived={updatedAtom.IsArchived}");
-                    
+
                     results.Add(new AtomResponse
                     {
                         AtomId = updatedAtom.AtomId,
@@ -766,16 +772,16 @@ namespace AtomManagementFunction.Services
         {
             var results = new List<AtomResponse>();
             var errors = new List<string>();
-            
+
             Console.WriteLine($"[DEBUG] BatchDeleteAtomsAsync called with {atomIds.Count} atomIds: {string.Join(", ", atomIds)}");
-            
+
             foreach (var atomId in atomIds)
             {
                 try
                 {
                     Console.WriteLine($"[DEBUG] Processing atom {atomIds.IndexOf(atomId) + 1}/{atomIds.Count}: {atomId}");
                     Console.WriteLine($"[DEBUG] Attempting to fetch Atom with ID: '{atomId}' (length: {atomId?.Length})");
-                    
+
                     var atom = await _atomRepository.GetByIdAsync(atomId);
                     if (atom == null)
                     {
@@ -810,7 +816,7 @@ namespace AtomManagementFunction.Services
 
                     // Delete the atom
                     var deleteResult = await _atomRepository.DeleteAsync(atomId);
-                    
+
                     if (deleteResult)
                     {
                         Console.WriteLine($"[SUCCESS] Successfully deleted Atom ID: {atomId}");
@@ -1294,7 +1300,7 @@ namespace AtomManagementFunction.Services
         public async Task<bool> BatchSoftDeleteAtomsAsync(List<string> atomIds, string userId)
         {
             var errors = new List<string>();
-            
+
             foreach (var atomId in atomIds)
             {
                 try
