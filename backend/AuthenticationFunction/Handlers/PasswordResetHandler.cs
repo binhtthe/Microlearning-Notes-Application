@@ -24,8 +24,9 @@ namespace AuthenticationFunction.Handlers
             {
                 body = JsonHelper.Deserialize<ResetPasswordRequest>(request.Body);
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"Deserialization error: {ex.Message}");
                 return BuildResponse(400, corsHeaders, "Invalid request format");
             }
 
@@ -34,32 +35,46 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(400, corsHeaders, "Email is required.");
             }
 
-            var users = await _dbContext.ScanAsync<User>(new[]
+            try
             {
-                new ScanCondition(nameof(User.Email), ScanOperator.Equal, body.Email)
-            }).GetRemainingAsync();
+                // 🔥 FIX: Normalize email trước khi tìm kiếm
+                var normalizedEmail = EmailHelper.NormalizeEmail(body.Email);
 
-            var user = users.FirstOrDefault();
-            if (user == null)
-            {
-                return BuildResponse(404, corsHeaders, "User not found.");
+                var users = await _dbContext.ScanAsync<User>(new[]
+                {
+                    new ScanCondition(nameof(User.Email), ScanOperator.Equal, normalizedEmail)
+                }).GetRemainingAsync();
+
+                var user = users.FirstOrDefault();
+                if (user == null)
+                {
+                    return BuildResponse(404, corsHeaders, "User not found.");
+                }
+
+                var newPassword = GenerateRandomPassword();
+                user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+                user.ResetCode = null;
+                user.ResetCodeExpiry = null;
+
+                await _dbContext.SaveAsync(user);
+
+                await EmailHelper.SendResetPasswordEmailAsync(user.Email, newPassword);
+
+                Console.WriteLine($"🔑 Password reset successful for: {user.Email}");
+
+                return new
+                {
+                    statusCode = 200,
+                    headers = corsHeaders,
+                    body = JsonSerializer.Serialize(new { message = "New password sent to email." })
+                };
             }
-
-            var newPassword = GenerateRandomPassword();
-            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-            user.ResetCode = null;
-            user.ResetCodeExpiry = null;
-
-            await _dbContext.SaveAsync(user);
-
-            await EmailHelper.SendResetPasswordEmailAsync(user.Email, newPassword);
-
-            return new
+            catch (Exception ex)
             {
-                statusCode = 200,
-                headers = corsHeaders,
-                body = JsonSerializer.Serialize(new { message = "New password sent to email." })
-            };
+                Console.WriteLine($"Error in PasswordResetHandler: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return BuildResponse(500, corsHeaders, "Internal server error occurred");
+            }
         }
 
         private static string GenerateRandomPassword(int length = 10)

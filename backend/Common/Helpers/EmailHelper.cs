@@ -9,6 +9,14 @@ namespace Common.Helpers
         private static readonly string FromEmail = "binhlop789@gmail.com"; // Thay b?ng Gmail c?a b?n
         private static readonly string AppPassword = "fmdv vxbo xbjt nvqn"; // App Password 16 ký t?
 
+
+        public static string NormalizeEmail(string email)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+                return email;
+
+            return email.Trim().ToLower();
+        }
         public static async Task SendVerificationEmailAsync(string toEmail, string verificationCode)
         {
             var subject = "Your Verification Code";

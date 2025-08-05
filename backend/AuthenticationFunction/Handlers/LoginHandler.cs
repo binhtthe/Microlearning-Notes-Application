@@ -77,10 +77,12 @@ namespace AuthenticationFunction.Handlers
 
             try
             {
+                var normalizedEmail = EmailHelper.NormalizeEmail(loginRequest.Email);
+
                 var users = await _dbContext.ScanAsync<User>(new[]
                 {
-                    new ScanCondition(nameof(User.Email), ScanOperator.Equal, loginRequest.Email.ToLower().Trim())
-                }).GetRemainingAsync();
+            new ScanCondition(nameof(User.Email), ScanOperator.Equal, normalizedEmail)
+        }).GetRemainingAsync();
 
                 var user = users.FirstOrDefault();
 

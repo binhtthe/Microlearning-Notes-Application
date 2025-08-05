@@ -42,8 +42,10 @@ namespace AuthenticationFunction.Handlers
                     return BuildResponse(400, corsHeaders, false, "Please enter a valid email address");
                 }
 
+
+
                 // Normalize email (trim and lowercase)
-                var normalizedEmail = requestBody.Email.Trim().ToLower();
+                var normalizedEmail = EmailHelper.NormalizeEmail(requestBody.Email);
 
                 Console.WriteLine($"Checking normalized email: {normalizedEmail}");
 
