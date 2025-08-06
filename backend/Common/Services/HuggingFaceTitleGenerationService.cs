@@ -1,39 +1,42 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Python.Runtime;
-using System.IO;
 
 namespace Common.Services
 {
     /// <summary>
-    /// Hugging Face-powered local AI title generation service
+    /// Response model for Python Lambda title generation
+    /// </summary>
+    public class TitleGenerationResponse
+    {
+        public string Title { get; set; }
+        public string ContentType { get; set; }
+        public string Language { get; set; }
+        public int ProcessingTimeMs { get; set; }
+        public string Error { get; set; }
+        public string FallbackTitle { get; set; }
+    }
+    /// <summary>
+    /// Hugging Face-powered title generation service via Python Lambda microservice
     /// </summary>
     public class HuggingFaceTitleGenerationService : IDisposable
     {
         private readonly IConfiguration _configuration;
         private readonly ILogger<HuggingFaceTitleGenerationService> _logger;
         private readonly EnhancedTitleGenerationService _fallbackService;
-        private readonly SemaphoreSlim _modelSemaphore;
-        
+        private readonly HttpClient _httpClient;
+
         private readonly bool _isEnabled;
-        private readonly string _englishModel;
-        private readonly string _vietnameseModel;
-        private readonly int _maxTokens;
-        private readonly int _minTokens;
-        private readonly bool _useGpu;
-        
-        // Python objects for models
-        private dynamic _englishPipeline;
-        private dynamic _vietnamesePipeline;
-        private dynamic _languageDetector;
-        private bool _modelsInitialized = false;
-        private readonly object _initLock = new object();
+        private readonly string _pythonLambdaUrl;
+        private readonly int _timeoutMs;
+        private readonly bool _useFallbackOnError;
 
         public HuggingFaceTitleGenerationService(
             IConfiguration configuration,
@@ -44,36 +47,34 @@ namespace Common.Services
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _fallbackService = fallbackService ?? throw new ArgumentNullException(nameof(fallbackService));
 
+            // Initialize HTTP client
+            _httpClient = new HttpClient();
+
             // Load configuration
             _isEnabled = _configuration.GetValue<bool>("HuggingFace:EnableTitleGeneration", false);
-            _englishModel = _configuration["HuggingFace:EnglishModel"] ?? "sshleifer/distilbart-cnn-12-6";
-            _vietnameseModel = _configuration["HuggingFace:VietnameseModel"] ?? "vinai/bartpho-word";
-            _maxTokens = _configuration.GetValue<int>("HuggingFace:MaxTokens", 15);
-            _minTokens = _configuration.GetValue<int>("HuggingFace:MinTokens", 3);
-            _useGpu = _configuration.GetValue<bool>("HuggingFace:UseGPU", false);
+            _pythonLambdaUrl = _configuration["HuggingFace:PythonLambdaUrl"];
+            _timeoutMs = _configuration.GetValue<int>("HuggingFace:TimeoutMs", 30000); // 30 seconds for Lambda calls
+            _useFallbackOnError = _configuration.GetValue<bool>("HuggingFace:UseFallbackOnError", true);
 
-            // Initialize semaphore for model access control
-            _modelSemaphore = new SemaphoreSlim(1, 1);
+            // Configure HTTP client
+            _httpClient.Timeout = TimeSpan.FromMilliseconds(_timeoutMs);
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", "MicrolearningApp-DotNet/1.0");
 
-            // Initialize Python runtime if enabled
-            if (_isEnabled)
-            {
-                InitializePythonRuntime();
-            }
+            _logger.LogInformation($"HuggingFace service initialized. Enabled: {_isEnabled}, Lambda URL: {!string.IsNullOrEmpty(_pythonLambdaUrl)}");
         }
 
         /// <summary>
-        /// Generate title using Hugging Face models with intelligent fallback
+        /// Generate title using Python Lambda microservice with intelligent fallback
         /// </summary>
         public async Task<string> GenerateTitleAsync(string content, string contentType = "general", CancellationToken cancellationToken = default)
         {
             // Always have a fallback ready
             var fallbackTitle = _fallbackService.GenerateTitleFromContent(content, contentType);
 
-            // Check if Hugging Face is enabled
-            if (!_isEnabled)
+            // Check if Hugging Face is enabled and configured
+            if (!_isEnabled || string.IsNullOrEmpty(_pythonLambdaUrl))
             {
-                _logger.LogDebug("Hugging Face title generation disabled, using fallback");
+                _logger.LogDebug("Hugging Face title generation disabled or not configured, using fallback");
                 return fallbackTitle;
             }
 
@@ -86,390 +87,128 @@ namespace Common.Services
 
             try
             {
-                // Ensure models are initialized
-                await EnsureModelsInitialized();
+                // Call Python Lambda microservice
+                var aiTitle = await CallPythonLambda(content, contentType, cancellationToken);
 
-                // Generate title using appropriate model
-                var aiTitle = await GenerateHuggingFaceTitle(content, contentType, cancellationToken);
-                
                 // Validate AI-generated title
                 if (IsValidAITitle(aiTitle, content))
                 {
-                    _logger.LogInformation("Successfully generated Hugging Face title: '{Title}'", aiTitle);
+                    _logger.LogInformation("Successfully generated Hugging Face title via Python Lambda: '{Title}'", aiTitle);
                     return aiTitle;
                 }
                 else
                 {
-                    _logger.LogWarning("Hugging Face title failed validation, using fallback");
-                    return fallbackTitle;
+                    _logger.LogWarning("Python Lambda title failed validation, using fallback");
+                    return _useFallbackOnError ? fallbackTitle : aiTitle ?? fallbackTitle;
                 }
             }
             catch (OperationCanceledException)
             {
-                _logger.LogInformation("Hugging Face request cancelled, using fallback");
-                return fallbackTitle;
+                _logger.LogInformation("Python Lambda request cancelled, using fallback");
+                return _useFallbackOnError ? fallbackTitle : "Untitled";
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error generating Hugging Face title, using fallback");
-                return fallbackTitle;
+                _logger.LogError(ex, "Error calling Python Lambda for title generation, using fallback");
+                return _useFallbackOnError ? fallbackTitle : "Untitled";
             }
         }
 
         /// <summary>
-        /// Initialize Python runtime and import required libraries
+        /// Call Python Lambda microservice for title generation
         /// </summary>
-        private void InitializePythonRuntime()
+        private async Task<string> CallPythonLambda(string content, string contentType, CancellationToken cancellationToken)
         {
-            try
+            var requestPayload = new
             {
-                if (!PythonEngine.IsInitialized)
-                {
-                    PythonEngine.Initialize();
-                    PythonEngine.BeginAllowThreads();
-                }
-                _logger.LogInformation("Python runtime initialized for Hugging Face models");
-            }
-            catch (Exception ex)
+                content = content,
+                contentType = contentType,
+                language = "auto"
+            };
+
+            var jsonContent = JsonSerializer.Serialize(requestPayload);
+            var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+            _logger.LogDebug("Calling Python Lambda for title generation. Content length: {Length}, Type: {Type}",
+                content.Length, contentType);
+
+            var response = await _httpClient.PostAsync(_pythonLambdaUrl, httpContent, cancellationToken);
+
+            if (response.IsSuccessStatusCode)
             {
-                _logger.LogError(ex, "Failed to initialize Python runtime");
-                throw;
-            }
-        }
+                var responseContent = await response.Content.ReadAsStringAsync();
+                var result = JsonSerializer.Deserialize<TitleGenerationResponse>(responseContent);
 
-        /// <summary>
-        /// Ensure models are loaded and ready
-        /// </summary>
-        private async Task EnsureModelsInitialized()
-        {
-            if (_modelsInitialized)
-                return;
+                _logger.LogDebug("Python Lambda response: Title='{Title}', ProcessingTime={Time}ms",
+                    result?.Title, result?.ProcessingTimeMs);
 
-            await _modelSemaphore.WaitAsync();
-            try
-            {
-                if (_modelsInitialized)
-                    return;
-
-                await Task.Run(() =>
-                {
-                    lock (_initLock)
-                    {
-                        if (_modelsInitialized)
-                            return;
-
-                        using (Py.GIL())
-                        {
-                            _logger.LogInformation("Loading Hugging Face models...");
-
-                            // Import required libraries
-                            dynamic transformers = Py.Import("transformers");
-                            dynamic torch = Py.Import("torch");
-                            dynamic langdetect = Py.Import("langdetect");
-
-                            // Set device
-                            string device = _useGpu && torch.cuda.is_available() ? "cuda" : "cpu";
-                            _logger.LogInformation("Using device: {Device}", device);
-
-                            // Initialize English model
-                            _logger.LogInformation("Loading English model: {Model}", _englishModel);
-                            _englishPipeline = transformers.pipeline(
-                                "summarization",
-                                model: _englishModel,
-                                device: device == "cuda" ? 0 : -1,
-                                torch_dtype: _useGpu ? torch.float16 : torch.float32
-                            );
-
-                            // Initialize Vietnamese model
-                            _logger.LogInformation("Loading Vietnamese model: {Model}", _vietnameseModel);
-                            _vietnamesePipeline = transformers.pipeline(
-                                "summarization",
-                                model: _vietnameseModel,
-                                device: device == "cuda" ? 0 : -1,
-                                torch_dtype: _useGpu ? torch.float16 : torch.float32
-                            );
-
-                            // Initialize language detector
-                            _languageDetector = langdetect;
-
-                            _modelsInitialized = true;
-                            _logger.LogInformation("Hugging Face models loaded successfully");
-                        }
-                    }
-                });
-            }
-            finally
-            {
-                _modelSemaphore.Release();
-            }
-        }
-
-        /// <summary>
-        /// Generate title using Hugging Face models
-        /// </summary>
-        private async Task<string> GenerateHuggingFaceTitle(string content, string contentType, CancellationToken cancellationToken)
-        {
-            return await Task.Run(() =>
-            {
-                using (Py.GIL())
-                {
-                    try
-                    {
-                        // Detect language
-                        var language = DetectLanguage(content);
-                        _logger.LogDebug("Detected language: {Language}", language);
-
-                        // Choose appropriate model
-                        dynamic pipeline = language == "vi" ? _vietnamesePipeline : _englishPipeline;
-
-                        // Prepare content for summarization
-                        var processedContent = PrepareContentForSummarization(content, language);
-
-                        // Generate summary/title
-                        var result = pipeline(
-                            processedContent,
-                            max_length: _maxTokens,
-                            min_length: _minTokens,
-                            do_sample: false,
-                            early_stopping: true,
-                            num_beams: 4,
-                            length_penalty: 2.0,
-                            no_repeat_ngram_size: 3
-                        );
-
-                        // Extract generated text
-                        var generatedTitle = result[0]["summary_text"].ToString();
-                        return CleanAITitle(generatedTitle, language);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error in Hugging Face model inference");
-                        throw;
-                    }
-                }
-            }, cancellationToken);
-        }
-
-        /// <summary>
-        /// Detect content language
-        /// </summary>
-        private string DetectLanguage(string content)
-        {
-            try
-            {
-                using (Py.GIL())
-                {
-                    var cleanContent = StripHtmlAndClean(content);
-                    if (cleanContent.Length < 10)
-                        return "en"; // Default to English for short content
-
-                    var detectedLang = _languageDetector.detect(cleanContent).ToString();
-                    
-                    // Map detected languages to supported models
-                    return detectedLang switch
-                    {
-                        "vi" => "vi",
-                        _ => "en"
-                    };
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Language detection failed, defaulting to English");
-                return "en";
-            }
-        }
-
-        /// <summary>
-        /// Prepare content for summarization
-        /// </summary>
-        private string PrepareContentForSummarization(string content, string language)
-        {
-            var cleanContent = StripHtmlAndClean(content);
-            
-            // Truncate if too long (models have token limits)
-            var maxLength = language == "vi" ? 800 : 1000; // Vietnamese tokens are typically longer
-            if (cleanContent.Length > maxLength)
-            {
-                cleanContent = cleanContent.Substring(0, maxLength);
-                // Try to end at sentence boundary
-                var lastSentenceEnd = Math.Max(
-                    cleanContent.LastIndexOf('.'),
-                    Math.Max(cleanContent.LastIndexOf('!'), cleanContent.LastIndexOf('?'))
-                );
-                if (lastSentenceEnd > maxLength * 0.7)
-                {
-                    cleanContent = cleanContent.Substring(0, lastSentenceEnd + 1);
-                }
-            }
-
-            // Add context for better title generation
-            var prompt = language == "vi" 
-                ? $"Tạo tiêu đề ngắn gọn cho nội dung sau: {cleanContent}"
-                : $"Generate a concise title for the following content: {cleanContent}";
-
-            return prompt;
-        }
-
-        /// <summary>
-        /// Clean and validate AI-generated title
-        /// </summary>
-        private string CleanAITitle(string title, string language)
-        {
-            if (string.IsNullOrWhiteSpace(title))
-                return title;
-
-            // Remove common prefixes
-            var prefixes = language == "vi" 
-                ? new[] { "tiêu đề:", "tạo tiêu đề", "nội dung:", "chủ đề:" }
-                : new[] { "title:", "generate", "content:", "topic:", "summary:" };
-
-            var lowerTitle = title.ToLowerInvariant();
-            foreach (var prefix in prefixes)
-            {
-                if (lowerTitle.StartsWith(prefix))
-                {
-                    title = title.Substring(prefix.Length).Trim();
-                    break;
-                }
-            }
-
-            // Remove quotes using string replacement (avoids character literal issues)
-            title = title.Trim('"', '\'');
-            title = title.Replace(""", "").Replace(""", ""); // Smart double quotes
-            title = title.Replace("'", "").Replace("'", ""); // Smart single quotes
-            title = title.Trim();
-            // Ensure proper length
-            if (title.Length > 50)
-            {
-                var truncated = title.Substring(0, 47);
-                var lastSpace = truncated.LastIndexOf(' ');
-                if (lastSpace > 25)
-                    title = truncated.Substring(0, lastSpace) + "...";
-                else
-                    title = truncated + "...";
-            }
-
-            // Capitalize appropriately
-            return CapitalizeTitle(title, language);
-        }
-
-        /// <summary>
-        /// Capitalize title based on language
-        /// </summary>
-        private string CapitalizeTitle(string title, string language)
-        {
-            if (string.IsNullOrEmpty(title))
-                return title;
-
-            if (language == "vi")
-            {
-                // Vietnamese: capitalize first letter only
-                return char.ToUpper(title[0]) + title.Substring(1).ToLower();
+                return result?.Title;
             }
             else
             {
-                // English: title case
-                var words = title.Split(' ');
-                var capitalizedWords = words.Select((word, index) =>
-                {
-                    if (string.IsNullOrEmpty(word)) return word;
-                    
-                    // Always capitalize first and last word
-                    if (index == 0 || index == words.Length - 1)
-                        return char.ToUpper(word[0]) + word.Substring(1).ToLower();
-                    
-                    // Don't capitalize small words
-                    var lowerWord = word.ToLower();
-                    if (new[] { "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by" }.Contains(lowerWord))
-                        return lowerWord;
-                    
-                    return char.ToUpper(word[0]) + word.Substring(1).ToLower();
-                });
-
-                return string.Join(" ", capitalizedWords);
+                var errorContent = await response.Content.ReadAsStringAsync();
+                _logger.LogWarning("Python Lambda returned error {StatusCode}: {Error}",
+                    response.StatusCode, errorContent);
+                return null;
             }
         }
 
         /// <summary>
-        /// Strip HTML and clean content
-        /// </summary>
-        private string StripHtmlAndClean(string content)
-        {
-            if (string.IsNullOrWhiteSpace(content))
-                return content;
-
-            // Remove HTML tags
-            var htmlTagPattern = @"<[^>]*>";
-            var strippedContent = Regex.Replace(content, htmlTagPattern, "");
-            
-            // Clean up whitespace
-            strippedContent = Regex.Replace(strippedContent, @"\s+", " ");
-            
-            return strippedContent.Trim();
-        }
-
-        /// <summary>
-        /// Determine if content should use AI processing
+        /// Check if content is suitable for AI processing
         /// </summary>
         private bool ShouldUseAI(string content)
         {
             if (string.IsNullOrWhiteSpace(content))
                 return false;
 
+            // Content should be substantial enough for AI processing
             var cleanContent = content.Trim();
 
-            // Use AI for content that would benefit from summarization
-            return cleanContent.Length > 50 && // Minimum length for meaningful analysis
-                   cleanContent.Length < 2000 && // Maximum length to avoid memory issues
-                   (ContainsMultipleSentences(cleanContent) || 
-                    ContainsTechnicalTerms(cleanContent));
-        }
-
-        /// <summary>
-        /// Check if content contains multiple sentences
-        /// </summary>
-        private bool ContainsMultipleSentences(string content)
-        {
-            var sentences = content.Split(new[] { '.', '!', '?' }, StringSplitOptions.RemoveEmptyEntries);
-            return sentences.Length >= 2;
-        }
-
-        /// <summary>
-        /// Check if content contains technical terms
-        /// </summary>
-        private bool ContainsTechnicalTerms(string content)
-        {
-            var technicalTerms = new[] 
-            { 
-                "algorithm", "implementation", "methodology", "framework", "architecture",
-                "analysis", "optimization", "integration", "configuration", "deployment",
-                "thuật toán", "phương pháp", "kiến trúc", "phân tích", "tối ưu" // Vietnamese terms
-            };
-            var lowerContent = content.ToLowerInvariant();
-            return technicalTerms.Any(term => lowerContent.Contains(term));
-        }
-
-        /// <summary>
-        /// Validate AI-generated title quality
-        /// </summary>
-        private bool IsValidAITitle(string aiTitle, string content)
-        {
-            if (string.IsNullOrWhiteSpace(aiTitle))
+            // Minimum length check
+            if (cleanContent.Length < 20)
                 return false;
 
-            // Check minimum length
-            if (aiTitle.Length < 3)
+            // Should contain meaningful words (not just numbers/symbols)
+            var wordCount = cleanContent.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            if (wordCount < 3)
                 return false;
 
-            // Check for generic/placeholder titles
-            var genericTitles = new[] { "title", "untitled", "content", "text", "document", "note", "atom", "tiêu đề", "nội dung" };
-            if (genericTitles.Contains(aiTitle.ToLowerInvariant().Trim()))
+            // Avoid processing content that's already a title-like format
+            if (cleanContent.Length < 100 && !cleanContent.Contains('.') && !cleanContent.Contains('\n'))
                 return false;
 
             return true;
         }
 
+        /// <summary>
+        /// Validate AI-generated title quality
+        /// </summary>
+        private bool IsValidAITitle(string aiTitle, string originalContent)
+        {
+            if (string.IsNullOrWhiteSpace(aiTitle))
+                return false;
+
+            var title = aiTitle.Trim();
+
+            // Length checks
+            if (title.Length < 3 || title.Length > 200)
+                return false;
+
+            // Should not be identical to original content (truncated)
+            if (originalContent.StartsWith(title, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // Should contain meaningful words
+            var words = title.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+                return false;
+
+            // Avoid titles that are just numbers or symbols
+            if (title.All(c => char.IsDigit(c) || char.IsPunctuation(c) || char.IsWhiteSpace(c)))
+                return false;
+
+            return true;
+        }
         /// <summary>
         /// Dispose resources
         /// </summary>
@@ -477,21 +216,12 @@ namespace Common.Services
         {
             try
             {
-                _modelSemaphore?.Dispose();
-                
-                if (PythonEngine.IsInitialized)
-                {
-                    using (Py.GIL())
-                    {
-                        _englishPipeline?.Dispose();
-                        _vietnamesePipeline?.Dispose();
-                        _languageDetector?.Dispose();
-                    }
-                }
+                _httpClient?.Dispose();
+                _logger.LogDebug("HuggingFace service disposed");
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Error disposing Hugging Face service");
+                _logger.LogWarning(ex, "Error disposing HuggingFace service");
             }
         }
     }

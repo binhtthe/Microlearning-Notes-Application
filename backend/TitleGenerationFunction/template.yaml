@@ -1,0 +1,74 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'Python Lambda function for AI-powered title generation using Hugging Face models'
+
+Globals:
+  Function:
+    Timeout: 300  # 5 minutes for model loading
+    MemorySize: 3008  # Maximum memory for ML models
+    Runtime: python3.9
+
+Resources:
+  TitleGenerationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.9
+      Timeout: 300
+      MemorySize: 3008
+      Environment:
+        Variables:
+          # Model configuration
+          EN_GENERAL_MODEL: "facebook/bart-large-cnn"
+          EN_TECHNICAL_MODEL: "facebook/bart-large-cnn"
+          EN_EDUCATIONAL_MODEL: "facebook/bart-large-cnn"
+          VI_GENERAL_MODEL: "vinai/bartpho-word"
+          VI_TECHNICAL_MODEL: "vinai/bartpho-word"
+          VI_EDUCATIONAL_MODEL: "vinai/bartpho-word"
+          
+          # Generation parameters
+          MAX_TITLE_LENGTH: "15"
+          MIN_TITLE_LENGTH: "3"
+          MAX_CONTENT_LENGTH: "1000"
+          
+          # Performance settings
+          TRANSFORMERS_CACHE: "/tmp/transformers_cache"
+          HF_HOME: "/tmp/huggingface_cache"
+          
+      Events:
+        TitleGenerationApi:
+          Type: Api
+          Properties:
+            Path: /generate-title
+            Method: post
+            
+        # Allow direct Lambda invocation from other services
+        DirectInvoke:
+          Type: Api
+          Properties:
+            Path: /invoke
+            Method: post
+
+  # API Gateway for external access
+  TitleGenerationApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Cors:
+        AllowMethods: "'POST, OPTIONS'"
+        AllowHeaders: "'Content-Type, Authorization'"
+        AllowOrigin: "'*'"
+
+Outputs:
+  TitleGenerationApi:
+    Description: "API Gateway endpoint URL for Title Generation function"
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-title"
+    
+  TitleGenerationFunction:
+    Description: "Title Generation Lambda Function ARN"
+    Value: !GetAtt TitleGenerationFunction.Arn
+    
+  TitleGenerationFunctionName:
+    Description: "Title Generation Lambda Function Name"
+    Value: !Ref TitleGenerationFunction

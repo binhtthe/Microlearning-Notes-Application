@@ -1,0 +1,14 @@
+# Core ML dependencies for Hugging Face title generation
+transformers==4.35.2
+torch==2.1.1
+tokenizers==0.15.0
+
+# AWS Lambda runtime compatibility
+boto3==1.34.0
+botocore==1.34.0
+
+# Optional: for better language detection (if needed)
+# langdetect==1.0.9
+
+# Keep the package size minimal for Lambda deployment
+# Total size should be under 250MB when packaged
