@@ -16,22 +16,21 @@ namespace NoteManagementFunction.Handlers
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
         private readonly HybridTitleGenerationService _titleGenerationService;
-        private readonly ILambdaLogger _logger;
+        private ILambdaLogger _logger;
 
         public CreateNoteHandler(
             NoteService noteService,
             TextExtractionService textExtractionService,
-            HybridTitleGenerationService titleGenerationService,
-            ILambdaContext context)
+            HybridTitleGenerationService titleGenerationService)
         {
             _noteService = noteService;
             _textExtractionService = textExtractionService;
             _titleGenerationService = titleGenerationService ?? throw new ArgumentNullException(nameof(titleGenerationService));
-            _logger = context.Logger;
         }
 
-        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
+        public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
+            _logger = context.Logger;
             try
             {
                 _logger.LogInformation("Creating new note");
