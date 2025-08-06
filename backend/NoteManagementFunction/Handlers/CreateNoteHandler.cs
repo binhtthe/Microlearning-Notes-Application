@@ -14,12 +14,14 @@ namespace NoteManagementFunction.Handlers
     {
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
+        private readonly TitleGenerationService _titleGenerationService;
         private readonly ILambdaLogger _logger;
 
         public CreateNoteHandler(NoteService noteService, TextExtractionService textExtractionService, ILambdaContext context)
         {
             _noteService = noteService;
             _textExtractionService = textExtractionService;
+            _titleGenerationService = new TitleGenerationService();
             _logger = context.Logger;
         }
 
@@ -86,10 +88,10 @@ namespace NoteManagementFunction.Handlers
                     };
                 }
 
-                // Sau đó mới kiểm tra Content
-                if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
+                // Check if content is provided (content is required, title can be auto-generated)
+                if (string.IsNullOrWhiteSpace(createRequest.Content))
                 {
-                    _logger.LogError($"Missing required fields - Title: {!string.IsNullOrWhiteSpace(createRequest.Title)}, Content: {!string.IsNullOrWhiteSpace(createRequest.Content)}");
+                    _logger.LogError("Missing required content field");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
@@ -97,11 +99,19 @@ namespace NoteManagementFunction.Handlers
                         {
                             Success = false,
                             Data = null,
-                            Message = "Title and Content are required",
-                            Error = "Missing required fields"
+                            Message = "Content is required",
+                            Error = "Missing required content field"
                         }),
                         Headers = GetCorsHeaders()
                     };
+                }
+
+                // Auto-generate title if not provided or not meaningful
+                if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
+                {
+                    var generatedTitle = _titleGenerationService.GenerateTitleFromContent(createRequest.Content);
+                    _logger.LogInformation($"Auto-generated title: '{generatedTitle}' from content");
+                    createRequest.Title = generatedTitle;
                 }
 
                 // Authentication disabled - proceeding with note creation

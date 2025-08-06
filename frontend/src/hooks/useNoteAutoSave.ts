@@ -12,7 +12,7 @@ interface UseNoteAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   savedNoteId?: string;
-  onContentSaved: (noteId?: string) => void;
+  onContentSaved: (noteId?: string, serverTitle?: string) => void;
   showNotification?: (title: string, message: string, type?: "success" | "error" | "info") => void;
 }
 
@@ -57,8 +57,8 @@ export function useNoteAutoSave({
 
     try {
       if (savedNoteId) {
-        // Update existing note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
+        // Update existing note - allow empty title (server will auto-generate if needed)
+        const noteTitle = title.trim();
         const noteContent = content.trim() || '.';
         const updateData = {
           id: savedNoteId,
@@ -72,7 +72,7 @@ export function useNoteAutoSave({
 
         if (response && isMountedRef.current) {
           setSaveStatus('saved');
-          onContentSaved(savedNoteId);
+          onContentSaved(savedNoteId, response.title);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
@@ -84,8 +84,8 @@ export function useNoteAutoSave({
           throw new Error('Failed to update note');
         }
       } else {
-        // Create new note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
+        // Create new note - allow empty title (server will auto-generate)
+        const noteTitle = title.trim();
         const noteContent = content.trim() || '.';
         const noteData = {
           title: noteTitle,
@@ -103,7 +103,7 @@ export function useNoteAutoSave({
             setInternalSavedNoteId(response.id);
           }
           setSaveStatus('saved');
-          onContentSaved(response.id);
+          onContentSaved(response.id, response.title);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
@@ -157,6 +157,7 @@ export function useNoteAutoSave({
     }
 
     // Set status to unsaved when content changes (using functional update)
+    // Now we prioritize content over title - auto-save if there's meaningful content
     const hasAnyContent = hasContent || title.trim().length > 0;
 
     if (hasAnyContent && contentChanged && isMountedRef.current) {
@@ -169,7 +170,7 @@ export function useNoteAutoSave({
       });
     }
 
-    // Auto-save if we have content OR title, and content has changed
+    // Auto-save if we have content (title is optional now), and content has changed
     if (hasAnyContent && contentChanged) {
       saveTimeoutRef.current = window.setTimeout(() => {
         // Check current conditions before calling handleAutoSave

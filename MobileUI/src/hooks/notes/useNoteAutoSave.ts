@@ -8,7 +8,7 @@ interface UseNoteAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   existingNoteId?: string; // For edit mode - pass existing note ID
-  onContentSaved: () => void;
+  onContentSaved: (serverTitle?: string) => void;
 }
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
@@ -61,8 +61,8 @@ export function useNoteAutoSave({
 
     try {
       if (savedNoteId) {
-        // Update existing note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
+        // Update existing note - allow empty title (server will auto-generate)
+        const noteTitle = title.trim();
         const noteContent = content.trim() || '.';
         const updateData: UpdateNoteRequest = {
           noteId: savedNoteId,
@@ -77,7 +77,8 @@ export function useNoteAutoSave({
         if (response.data?.success && response.data.data) {
           if (isMountedRef.current) {
             setSaveStatus('saved');
-            onContentSaved();
+            // Pass the server title if available (may be auto-generated)
+            onContentSaved(response.data.data.title);
 
             // Show "Auto-saved" status for 3 seconds, then hide
             statusTimeoutRef.current = setTimeout(() => {
@@ -90,8 +91,8 @@ export function useNoteAutoSave({
           throw new Error(response.data?.message || 'Failed to update note');
         }
       } else {
-        // Create new note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
+        // Create new note - allow empty title (server will auto-generate)
+        const noteTitle = title.trim();
         const noteContent = content.trim() || '.';
         const noteData: CreateNoteRequest = {
           title: noteTitle,
@@ -108,7 +109,8 @@ export function useNoteAutoSave({
           if (isMountedRef.current) {
             setSavedNoteId(response.data.data.noteId);
             setSaveStatus('saved');
-            onContentSaved();
+            // Pass the server-generated title if available
+            onContentSaved(response.data.data.title);
 
             // Show "Auto-saved" status for 3 seconds, then hide
             statusTimeoutRef.current = setTimeout(() => {

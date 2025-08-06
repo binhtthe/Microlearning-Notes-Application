@@ -10,12 +10,13 @@ namespace AtomManagementFunction.Handlers
 {
     public class CreateAtomHandler
     {
-        //test
         private readonly AtomService _atomService;
+        private readonly TitleGenerationService _titleGenerationService;
 
         public CreateAtomHandler(AtomService atomService)
         {
             _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
+            _titleGenerationService = new TitleGenerationService();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -55,14 +56,24 @@ namespace AtomManagementFunction.Handlers
                     };
                 }
 
+                // Check if content is provided (content is required, title can be auto-generated)
                 if (string.IsNullOrEmpty(createRequest.UserId) || string.IsNullOrEmpty(createRequest.Content))
                 {
+                    context.Logger.LogError("Missing required fields - UserId or Content");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
                         Body = JsonHelper.Serialize(new { Message = "UserId and Content are required" }),
                         Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
                     };
+                }
+
+                // Auto-generate title if not provided or not meaningful
+                if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
+                {
+                    var generatedTitle = _titleGenerationService.GenerateTitleFromContent(createRequest.Content);
+                    context.Logger.LogInformation($"Auto-generated atom title: '{generatedTitle}' from content");
+                    createRequest.Title = generatedTitle;
                 }
 
                 var response = await _atomService.CreateAtomAsync(createRequest);

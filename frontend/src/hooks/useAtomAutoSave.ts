@@ -15,7 +15,7 @@ interface UseAtomAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   savedAtomId?: string;
-  onContentSaved: (atomId?: string) => void;
+  onContentSaved: (atomId?: string, serverTitle?: string) => void;
   showNotification?: (title: string, message: string, type?: "success" | "error" | "info") => void;
 }
 
@@ -63,8 +63,8 @@ export function useAtomAutoSave({
 
     try {
       if (savedAtomId) {
-        // Update existing atom
-        const atomTitle = title.trim() || 'Untitled Atom';
+        // Update existing atom - allow empty title (server will auto-generate)
+        const atomTitle = title.trim();
         const atomContent = content.trim() || 'New atom content'; // Provide default content
 
         const updateData = {
@@ -77,11 +77,13 @@ export function useAtomAutoSave({
           noteId: sourceNoteId
         };
 
-        const success = await atomService.updateAtom(savedAtomId, updateData);
+        const response = await atomService.updateAtom(savedAtomId, updateData);
 
-        if (success && isMountedRef.current) {
+        if (response && isMountedRef.current) {
           setSaveStatus('saved');
-          onContentSaved(savedAtomId);
+          // Pass the server title if available (may be auto-generated)
+          const serverTitle = typeof response === 'object' && response.title ? response.title : atomTitle;
+          onContentSaved(savedAtomId, serverTitle);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
@@ -93,8 +95,8 @@ export function useAtomAutoSave({
           throw new Error('Failed to update atom');
         }
       } else {
-        // Create new atom
-        const atomTitle = title.trim() || 'Untitled Atom';
+        // Create new atom - allow empty title (server will auto-generate)
+        const atomTitle = title.trim();
         const atomContent = content.trim() || 'New atom content'; // Provide default content
 
         const atomData = {
@@ -118,7 +120,8 @@ export function useAtomAutoSave({
             setInternalSavedAtomId(response.id);
           }
           setSaveStatus('saved');
-          onContentSaved(response.id);
+          // Pass the server-generated title if available
+          onContentSaved(response.id, response.title);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
