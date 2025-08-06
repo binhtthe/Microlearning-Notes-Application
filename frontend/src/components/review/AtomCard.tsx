@@ -145,9 +145,9 @@ export default function AtomCard({ atom }: AtomCardProps) {
       console.log('✅ [REVIEW] Atom archived successfully:', result)
 
       // Refresh the parent component to update the list
-      if (onRefresh) {
-        onRefresh()
-      }
+      // if (onRefresh) {
+      //   onRefresh()
+      // }
 
     } catch (error) {
       console.error('❌ [REVIEW] Error archiving atom:', error)
@@ -183,9 +183,9 @@ export default function AtomCard({ atom }: AtomCardProps) {
       console.log('✅ [REVIEW] Atom deleted successfully')
 
       // Refresh the parent component to update the list
-      if (onRefresh) {
-        onRefresh()
-      }
+      // if (onRefresh) {
+      //   onRefresh()
+      // }
 
     } catch (error) {
       console.error('❌ [REVIEW] Error deleting atom:', error)

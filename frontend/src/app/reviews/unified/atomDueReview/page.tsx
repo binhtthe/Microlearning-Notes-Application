@@ -161,11 +161,11 @@ function TodaysAtomReviewPageContent() {
           return;
         }
 
-        console.log('🔍 Checking for existing session (backend-based)...');
+        console.log('🔍 Checking for existing DAILY session (backend-based)...');
         console.log('🔍 User ID:', userId);
 
-        // This is a READ-ONLY check that queries the backend directly
-        const sessionCheck = await reviewService.checkForExistingSession(userId);
+        // This is a READ-ONLY check that queries the backend directly for DAILY sessions
+        const sessionCheck = await reviewService.checkForExistingDailySessionBackend(userId);
 
         console.log('🔍 Raw session check response:', sessionCheck);
 
