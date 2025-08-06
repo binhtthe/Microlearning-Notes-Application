@@ -11,6 +11,8 @@ using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
 using Common.Requests;
 using Amazon.S3;
+using Common.Services;
+
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
@@ -29,6 +31,8 @@ namespace NoteManagementFunction
         private readonly TextExtractionService _textExtractionService;
         private readonly BatchSoftDeleteHandler _batchSoftDeleteHandler;
         private readonly NoteStatisticsService _noteStatisticsService;
+        private readonly AuthorizationService _authorizationService;
+        private readonly string _jwtSecret;
 
         public Function()
         {
@@ -38,6 +42,8 @@ namespace NoteManagementFunction
             _userRepository = new UserRepository(dynamoDb);
             _commentRepository = new NoteCommentRepository(dynamoDb);
             _luceneSearchService = new LuceneSearchService("/tmp/lucene-index", "micronotes-lucene-index", "lucene-index");
+            _authorizationService = new AuthorizationService(_userRepository, _noteRepository);
+            _jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET") ?? "your-default-secret-key";
 
             // Initialize NoteService without AtomService dependency
             _noteService = new NoteService(
@@ -244,8 +250,12 @@ namespace NoteManagementFunction
                     // Batch soft delete
                     "POST" when path.EndsWith("/notes/batch-soft-delete") => await _batchSoftDeleteHandler.HandleAsync(request),
 
+                    // Authorization endpoints
+                    "POST" when path.EndsWith("/notes/authorization/check-create") => await new AuthorizationHandler(_authorizationService, _userRepository, _noteRepository, context, _jwtSecret).CheckCreatePermissionAsync(request),
+                    "POST" when path.EndsWith("/notes/authorization/limits") => await new AuthorizationHandler(_authorizationService, _userRepository, _noteRepository, context, _jwtSecret).GetUserLimitsAsync(request),
+
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, context).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, _authorizationService, context, _jwtSecret).HandleAsync(request),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request),

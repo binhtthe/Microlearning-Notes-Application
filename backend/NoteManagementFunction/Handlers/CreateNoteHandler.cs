@@ -6,6 +6,7 @@ using Amazon.Lambda.Core;
 using Common.Helpers;
 using Common.Requests;
 using Common.Responses;
+using Common.Services;
 using NoteManagementFunction.Services;
 
 namespace NoteManagementFunction.Handlers
@@ -14,37 +15,35 @@ namespace NoteManagementFunction.Handlers
     {
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
+        private readonly AuthorizationService _authorizationService;
         private readonly ILambdaLogger _logger;
+        private readonly string _jwtSecret;
 
-        public CreateNoteHandler(NoteService noteService, TextExtractionService textExtractionService, ILambdaContext context)
+        public CreateNoteHandler(
+            NoteService noteService,
+            TextExtractionService textExtractionService,
+            AuthorizationService authorizationService,
+            ILambdaContext context,
+            string jwtSecret)
         {
             _noteService = noteService;
             _textExtractionService = textExtractionService;
+            _authorizationService = authorizationService;
             _logger = context.Logger;
+            _jwtSecret = jwtSecret;
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request)
         {
             try
             {
-                _logger.LogInformation("Creating new note");
+                _logger.LogInformation("Creating new note with authorization");
                 _logger.LogInformation($"Request body: {request.Body}");
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
                     _logger.LogError("Request body is empty");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Request body is required",
-                            Error = "Empty request body"
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
+                    return BuildErrorResponse(400, "Request body is required", "Empty request body");
                 }
 
                 CreateNoteRequest createRequest;
@@ -55,80 +54,59 @@ namespace NoteManagementFunction.Handlers
                 catch (Exception ex)
                 {
                     _logger.LogError($"Invalid JSON in request body: {ex.Message}");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Invalid JSON format",
-                            Error = ex.Message
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
+                    return BuildErrorResponse(400, "Invalid JSON format", ex.Message);
                 }
 
                 if (createRequest == null)
                 {
                     _logger.LogError("Deserialized request is null");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Invalid request data",
-                            Error = "Request data is null"
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
+                    return BuildErrorResponse(400, "Invalid request data", "Request data is null");
                 }
 
-                // Sau đó mới kiểm tra Content
+                // Validate required fields
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
                 {
                     _logger.LogError($"Missing required fields - Title: {!string.IsNullOrWhiteSpace(createRequest.Title)}, Content: {!string.IsNullOrWhiteSpace(createRequest.Content)}");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 400,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Title and Content are required",
-                            Error = "Missing required fields"
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
+                    return BuildErrorResponse(400, "Title and Content are required", "Missing required fields");
                 }
 
-                // Authentication disabled - proceeding with note creation
-                _logger.LogInformation("Creating note in open access mode");
-                _logger.LogInformation($"UserId from request: {createRequest.UserId ?? "null (will use 'anonymous')"}");
+                // ========== AUTHORIZATION LOGIC ==========
 
-                _logger.LogInformation($"Creating note with title: {createRequest.Title}, content length: {createRequest.Content.Length}");
-                var note = await _noteService.CreateNoteAsync(createRequest);
+                // 1. Extract userId from JWT token
+                string userId = ExtractUserIdFromToken(request.Headers);
+
+                if (string.IsNullOrEmpty(userId))
+                {
+                    _logger.LogError("No valid user ID found in request");
+                    return BuildErrorResponse(401, "Unauthorized - Please log in to create notes", "Missing or invalid authentication");
+                }
+
+                _logger.LogInformation($"User {userId} attempting to create note");
+
+                // 2. Check if user can create note (role-based authorization)
+                var (canCreate, message) = await _authorizationService.CanCreateNoteAsync(userId);
+
+                if (!canCreate)
+                {
+                    _logger.LogWarning($"User {userId} denied note creation: {message}");
+                    return BuildErrorResponse(403, message, "Note creation limit exceeded");
+                }
+
+                _logger.LogInformation($"User {userId} authorized to create note");
+
+                // ========== CREATE NOTE ==========
+
+                // Create note with the authenticated userId
+                var note = await _noteService.CreateNoteAsync(createRequest, userId);
 
                 if (note == null)
                 {
                     _logger.LogError("Note service returned null");
-                    return new APIGatewayHttpApiV2ProxyResponse
-                    {
-                        StatusCode = 500,
-                        Body = JsonHelper.Serialize(new ApiResponse<object>
-                        {
-                            Success = false,
-                            Data = null,
-                            Message = "Failed to create note",
-                            Error = "Note service returned null"
-                        }),
-                        Headers = GetCorsHeaders()
-                    };
+                    return BuildErrorResponse(500, "Failed to create note", "Note service returned null");
                 }
 
-                _logger.LogInformation($"Note created successfully with ID: {note.NoteId}");
+                _logger.LogInformation($"Note created successfully with ID: {note.NoteId} for user: {userId}");
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 201,
@@ -145,19 +123,55 @@ namespace NoteManagementFunction.Handlers
             {
                 _logger.LogError($"Unexpected error in CreateNoteHandler: {ex.Message}");
                 _logger.LogError($"Stack trace: {ex.StackTrace}");
-                return new APIGatewayHttpApiV2ProxyResponse
-                {
-                    StatusCode = 500,
-                    Body = JsonHelper.Serialize(new ApiResponse<object>
-                    {
-                        Success = false,
-                        Data = null,
-                        Message = "Internal server error",
-                        Error = ex.Message
-                    }),
-                    Headers = GetCorsHeaders()
-                };
+                return BuildErrorResponse(500, "Internal server error", ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Trích xuất userId từ JWT token trong Authorization header
+        /// </summary>
+        private string ExtractUserIdFromToken(IDictionary<string, string> headers)
+        {
+            try
+            {
+                _logger.LogInformation($"JWT_SECRET exists: {!string.IsNullOrEmpty(_jwtSecret)}");
+
+                // Lấy user info từ JWT token
+                var userInfo = JwtHelper.GetUserInfoFromRequest(headers, _jwtSecret);
+
+                if (userInfo.HasValue)
+                {
+                    _logger.LogInformation($"Extracted user info: UserId={userInfo.Value.UserId}, Role={userInfo.Value.Role}");
+                    return userInfo.Value.UserId;
+                }
+
+                _logger.LogWarning("Failed to extract user info from JWT token");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error extracting user ID from token: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Helper method để tạo error response
+        /// </summary>
+        private APIGatewayHttpApiV2ProxyResponse BuildErrorResponse(int statusCode, string message, string error)
+        {
+            return new APIGatewayHttpApiV2ProxyResponse
+            {
+                StatusCode = statusCode,
+                Body = JsonHelper.Serialize(new ApiResponse<object>
+                {
+                    Success = false,
+                    Data = null,
+                    Message = message,
+                    Error = error
+                }),
+                Headers = GetCorsHeaders()
+            };
         }
 
         private static Dictionary<string, string> GetCorsHeaders()
@@ -165,7 +179,7 @@ namespace NoteManagementFunction.Handlers
             return new Dictionary<string, string>
             {
                 { "Content-Type", "application/json" },
-                { "Access-Control-Allow-Origin", "*" }, // In production, replace * with your frontend domain
+                { "Access-Control-Allow-Origin", "*" },
                 { "Access-Control-Allow-Headers", "Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token" },
                 { "Access-Control-Allow-Methods", "GET,HEAD,OPTIONS,POST,PUT,DELETE" },
                 { "Access-Control-Max-Age", "86400" }

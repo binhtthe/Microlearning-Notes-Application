@@ -23,6 +23,7 @@ import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
+import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
 
 // Hooks
 import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
@@ -438,6 +439,13 @@ function EditNotePage() {
               hasExistingMindmap={hasExistingMindmap}
               autoSaveStatus={saveStatus}
             />
+
+            {/* Note Limit Indicator */}
+            <div className="px-6 py-2 bg-gray-50 border-b border-gray-200">
+              <NoteLimitIndicator 
+                showUpgradeButton={true}
+              />
+            </div>
 
             {/* Slide-out Menu */}
             <SlideOutMenu

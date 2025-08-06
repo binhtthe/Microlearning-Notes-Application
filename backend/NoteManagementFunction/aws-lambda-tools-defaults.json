@@ -23,6 +23,6 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"TABLE_NAME\"=\"NoteComments\";\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\";\"BUCKET_NAME\"=\"micronotes-comment-attachments\";\"UNIFIED_ATTEMPTS_TABLE_NAME\"=\"UnifiedAttempts\";\"UNIFIED_REVIEW_SESSIONS_TABLE_NAME\"=\"UnifiedReviewSessions\";\"UNIFIED_SESSION_QUESTIONS_TABLE_NAME\"=\"UnifiedSessionQuestions\";\"NOTES_TABLE_NAME\"=\"Notes\"",
+    "environment-variables"    : "\"UNIFIED_SESSION_QUESTIONS_TABLE_NAME\"=\"UnifiedSessionQuestions\";\"TABLE_NAME\"=\"NoteComments\";\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"UNIFIED_REVIEW_SESSIONS_TABLE_NAME\"=\"UnifiedReviewSessions\";\"NOTES_TABLE_NAME\"=\"Notes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\";\"UNIFIED_ATTEMPTS_TABLE_NAME\"=\"UnifiedAttempts\";\"BUCKET_NAME\"=\"micronotes-comment-attachments\"",
     "image-tag"                : ""
 }

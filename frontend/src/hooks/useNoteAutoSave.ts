@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from 'react';
-import { noteService } from '@/services/noteService';
+import { useEffect, useState, useRef, useCallback } from "react";
+import { noteService } from "@/services/noteService";
 
-export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'unsaved';
+export type AutoSaveStatus =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "error"
+  | "unsaved"
+  | "blocked";
 
 interface UseNoteAutoSaveProps {
   title: string;
@@ -12,8 +18,14 @@ interface UseNoteAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   savedNoteId?: string;
+  canCreateNote: boolean; // NEW: Authorization state
+  onUpgradeRequired?: () => void; // NEW: Callback when upgrade is needed
   onContentSaved: (noteId?: string) => void;
-  showNotification?: (title: string, message: string, type?: "success" | "error" | "info") => void;
+  showNotification?: (
+    title: string,
+    message: string,
+    type?: "success" | "error" | "info"
+  ) => void;
 }
 
 export function useNoteAutoSave({
@@ -23,14 +35,18 @@ export function useNoteAutoSave({
   hasContent,
   contentChanged,
   savedNoteId: externalSavedNoteId,
+  canCreateNote, // NEW
+  onUpgradeRequired,
   onContentSaved,
   showNotification,
 }: UseNoteAutoSaveProps) {
-  const [internalSavedNoteId, setInternalSavedNoteId] = useState<string | undefined>(undefined);
+  const [internalSavedNoteId, setInternalSavedNoteId] = useState<
+    string | undefined
+  >(undefined);
 
   // Use external savedNoteId if provided, otherwise use internal state
   const savedNoteId = externalSavedNoteId || internalSavedNoteId;
-  const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>('idle');
+  const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>("idle");
   const [lastSaveError, setLastSaveError] = useState<string | null>(null);
   const saveTimeoutRef = useRef<number | null>(null);
   const statusTimeoutRef = useRef<number | null>(null);
@@ -38,13 +54,31 @@ export function useNoteAutoSave({
 
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
+     console.log('🚀 AUTO-SAVE TRIGGERED');
+  console.log('🔍 canCreateNote:', canCreateNote);
+  console.log('🔍 savedNoteId:', savedNoteId);
+  console.log('🔍 hasContent:', hasContent);
+    if (!canCreateNote && !savedNoteId) {
+      console.log('🚫 BLOCKED - Should show popup now!');
+      // Block new note creation when user can't create notes
+      setSaveStatus("blocked");
 
+      // Trigger upgrade popup
+      if (onUpgradeRequired) {
+        console.log('✅ Calling onUpgradeRequired');
+        onUpgradeRequired();
+      }else {
+      console.log('❌ onUpgradeRequired is null/undefined');
+    }
+
+      return;
+    }
     // Use functional updates to avoid stale closure issues
-    setSaveStatus(currentStatus => {
-      if (currentStatus === 'saving') {
+    setSaveStatus((currentStatus) => {
+      if (currentStatus === "saving") {
         return currentStatus; // Already saving, don't start another save
       }
-      return 'saving';
+      return "saving";
     });
 
     setLastSaveError(null);
@@ -58,41 +92,41 @@ export function useNoteAutoSave({
     try {
       if (savedNoteId) {
         // Update existing note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '.';
+        const noteTitle = title.trim() || "Untitled document";
+        const noteContent = content.trim() || ".";
         const updateData = {
           id: savedNoteId,
           title: noteTitle,
           content: noteContent,
-          format: 'html' as const,
-          tags: tags
+          format: "html" as const,
+          tags: tags,
         };
 
         const response = await noteService.updateNote(updateData);
 
         if (response && isMountedRef.current) {
-          setSaveStatus('saved');
+          setSaveStatus("saved");
           onContentSaved(savedNoteId);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
             if (isMountedRef.current) {
-              setSaveStatus('idle');
+              setSaveStatus("idle");
             }
           }, 3000);
         } else {
-          throw new Error('Failed to update note');
+          throw new Error("Failed to update note");
         }
       } else {
         // Create new note - use default values for empty fields
-        const noteTitle = title.trim() || 'Untitled document';
-        const noteContent = content.trim() || '.';
+        const noteTitle = title.trim() || "Untitled document";
+        const noteContent = content.trim() || ".";
         const noteData = {
           title: noteTitle,
           content: noteContent,
-          format: 'html' as const,
+          format: "html" as const,
           tags: tags,
-          sourceType: 'manual' as const
+          sourceType: "manual" as const,
         };
 
         const response = await noteService.createNote(noteData);
@@ -102,32 +136,33 @@ export function useNoteAutoSave({
           if (!externalSavedNoteId) {
             setInternalSavedNoteId(response.id);
           }
-          setSaveStatus('saved');
+          setSaveStatus("saved");
           onContentSaved(response.id);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {
             if (isMountedRef.current) {
-              setSaveStatus('idle');
+              setSaveStatus("idle");
             }
           }, 3000);
         } else {
-          throw new Error('Failed to create note');
+          throw new Error("Failed to create note");
         }
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error occurred";
       if (isMountedRef.current) {
-        setSaveStatus('error');
+        setSaveStatus("error");
         setLastSaveError(errorMessage);
-        console.error('Error auto-saving note:', errorMessage);
+        console.error("Error auto-saving note:", errorMessage);
 
         // Optionally show error notification
         if (showNotification) {
           showNotification(
-            'Auto-save Failed',
-            'Failed to automatically save your note. Please try again.',
-            'error'
+            "Auto-save Failed",
+            "Failed to automatically save your note. Please try again.",
+            "error"
           );
         }
 
@@ -137,16 +172,27 @@ export function useNoteAutoSave({
             setSaveStatus(() => {
               const hasAnyContent = hasContent || title.trim().length > 0;
               if (hasAnyContent) {
-                return 'unsaved';
+                return "unsaved";
               } else {
-                return 'idle';
+                return "idle";
               }
             });
           }
         }, 5000);
       }
     }
-  }, [savedNoteId, externalSavedNoteId, title, content, hasContent, onContentSaved, showNotification, tags]);
+  }, [
+    savedNoteId,
+    externalSavedNoteId,
+    title,
+    content,
+    hasContent,
+    onContentSaved,
+    showNotification,
+    tags,
+    canCreateNote, // THÊM
+    onUpgradeRequired,
+  ]);
 
   // Auto-save functionality with improved logic and stable references
   useEffect(() => {
@@ -160,17 +206,19 @@ export function useNoteAutoSave({
     const hasAnyContent = hasContent || title.trim().length > 0;
 
     if (hasAnyContent && contentChanged && isMountedRef.current) {
-      setSaveStatus(currentStatus => {
+      setSaveStatus((currentStatus) => {
         // Only update if not already in a saving state
-        if (currentStatus === 'saving') {
+        if (currentStatus === "saving") {
           return currentStatus;
         }
-        return 'unsaved';
+        return "unsaved";
       });
     }
 
     // Auto-save if we have content OR title, and content has changed
     if (hasAnyContent && contentChanged) {
+
+      
       saveTimeoutRef.current = window.setTimeout(() => {
         // Check current conditions before calling handleAutoSave
         const currentHasAnyContent = hasContent || title.trim().length > 0;
@@ -187,7 +235,14 @@ export function useNoteAutoSave({
         saveTimeoutRef.current = null;
       }
     };
-  }, [content, title, hasContent, contentChanged, handleAutoSave]);
+  }, [
+    content,
+    title,
+    hasContent,
+    contentChanged,
+    canCreateNote,
+    handleAutoSave,
+  ]);
 
   // Cleanup timeouts on unmount and set mounted flag
   useEffect(() => {
