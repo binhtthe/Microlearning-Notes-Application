@@ -210,28 +210,34 @@ namespace NoteManagementFunction.Services
                 var level2Scores = validAttempts.Where(a => a.Level == 2).Select(a => a.Score).ToList();
                 var level3Scores = validAttempts.Where(a => a.Level == 3).Select(a => a.Score).ToList();
 
-                var totalAttempts = validAttempts.Count;
+                // Calculate statistics (use all attempts for total count, but exclude skipped ones from success count)
+                var totalAttempts = attempts.Count;
                 var successfulAttempts = validAttempts.Count(a => a.IsCorrect);
-                var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
-                // Determine review status based on unified review data
-                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions, atom.AtomId);
-                var currentLevel = DetermineCurrentLevelFromUnifiedData(validAttempts, sessions);
-                var nextReviewLevel = DetermineNextReviewLevel(validAttempts, reviewStatus);
+                // Determine review status based on unified review data (include ALL attempts for status calculation)
+                var reviewStatus = DetermineReviewStatusFromUnifiedData(attempts, sessions, atom.AtomId);
+                var currentLevel = DetermineCurrentLevelFromUnifiedData(attempts, sessions);
+                var nextReviewLevel = DetermineNextReviewLevel(attempts, reviewStatus);
 
                 Console.WriteLine($"[DEBUG] GetAtomStatisticsAsync: Atom {atom.AtomId} - Status: {reviewStatus}, Level: {currentLevel}");
 
-                // Get failure details if applicable
+                // Get failure details if applicable (use all attempts including skipped ones for failure analysis)
                 AtomFailureDetailsResponse failureDetails = null;
                 if (reviewStatus == "failed")
                 {
-                    var lastFailedAttempt = validAttempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                    var lastFailedAttempt = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
                     if (lastFailedAttempt != null)
                     {
+                        // Determine failure reason based on attempt type
+                        string failureReason = IsSkippedAttempt(lastFailedAttempt)
+                            ? "Atom was skipped by user"
+                            : "Failed to meet minimum score requirements";
+
                         failureDetails = new AtomFailureDetailsResponse
                         {
                             Level = lastFailedAttempt.Level,
-                            Reason = "Failed to meet minimum score requirements",
+                            Reason = failureReason,
                             Timestamp = lastFailedAttempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ")
                         };
                     }
@@ -240,7 +246,7 @@ namespace NoteManagementFunction.Services
                 // Process session data for enhanced statistics
                 var recentSessions = ProcessSessionsForStatistics(sessions);
                 var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, validAttempts);
-                var performanceMetrics = CalculatePerformanceMetrics(validAttempts);
+                var performanceMetrics = CalculatePerformanceMetrics(attempts);
                 var questionHistory = await GetQuestionHistoryForAtomAsync(atom.AtomId, sessionQuestions, validAttempts);
 
                 return new AtomStatisticsResponse
