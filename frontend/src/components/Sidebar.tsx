@@ -341,7 +341,7 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/reviews/unified/review-intro" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
+                } ${pathname === "/reviews/unified/atomDueReview" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
                 title={sidebarCollapsed ? t('nav.recallStudio') : ""}
               >
                 <Target className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />

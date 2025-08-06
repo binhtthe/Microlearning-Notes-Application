@@ -73,9 +73,9 @@ export default function NoteCard({
   const [showMindmapModal, setShowMindmapModal] = useState(false);
 
   return (
-    <div className="bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 flex flex-col h-full group cursor-pointer relative">
+    <div className={`bg-[var(--card)] rounded-xl hover:shadow-lg transition-all duration-200 flex flex-col h-full group cursor-pointer relative ${onlyRecycleBin ? 'p-5' : 'p-6'}`}>
       {/* Header - Note metadata */}
-      <div className="flex items-start justify-between mb-4">
+              <div className={`flex items-start justify-between ${onlyRecycleBin ? 'mb-4' : 'mb-4'}`}>
         <div className="flex items-center space-x-2">
           {/* Removed green atom badge here */}
         </div>
@@ -84,15 +84,15 @@ export default function NoteCard({
       {/* Clickable area with Link */}
       <Link href={`/notes/${note.id}`} className="block">
         <div className="cursor-pointer">
-          <h3 className="text-lg font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors">
+          <h3 className={`font-bold text-[var(--foreground)] mb-2 line-clamp-2 leading-tight group-hover:text-[var(--primary)] transition-colors ${onlyRecycleBin ? 'text-base' : 'text-lg'}`}>
             {note.title || "Untitled document"}
           </h3>
 
-          <p className="text-sm text-[var(--foreground-secondary)] line-clamp-3 mb-3">
+          <p className={`text-[var(--foreground-secondary)] line-clamp-3 mb-3 ${onlyRecycleBin ? 'text-sm' : 'text-sm'}`}>
             {note.preview || "No content available."}
           </p>
 
-          <div className="flex items-center space-x-1 text-xs text-[var(--muted)] mb-4">
+          <div className={`flex items-center space-x-1 text-xs text-[var(--muted)] ${onlyRecycleBin ? 'mb-4' : 'mb-4'}`}>
             <span>Created: {formatRelativeTime(note.createdAt)}</span>
           </div>
         </div>
