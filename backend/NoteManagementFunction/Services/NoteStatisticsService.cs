@@ -1287,13 +1287,36 @@ namespace NoteManagementFunction.Services
                 .ToList();
         }
 
+        /// <summary>
+        /// Helper method to determine if an attempt represents a skipped question
+        /// </summary>
+        private bool IsSkippedAttempt(UnifiedAttempt attempt)
+        {
+            if (string.IsNullOrEmpty(attempt.UserAnswer))
+                return false;
+
+            // Check for known skip patterns
+            var skipPatterns = new[]
+            {
+                "SKIP_WRONG_ANSWER",
+                "This atom was skipped by the user."
+            };
+
+            return skipPatterns.Any(pattern =>
+                string.Equals(attempt.UserAnswer, pattern, StringComparison.OrdinalIgnoreCase));
+        }
+
         private async Task<List<AttemptDetail>> GetDetailedAttemptsForAtomAsync(string atomId, List<UnifiedAttempt> attempts)
         {
             try
             {
                 var detailedAttempts = new List<AttemptDetail>();
 
-                foreach (var attempt in attempts.Take(20)) // Get recent 20 attempts
+                // Filter out skipped attempts before processing
+                var validAttempts = attempts.Where(a => !IsSkippedAttempt(a)).ToList();
+                Console.WriteLine($"[DEBUG] GetDetailedAttemptsForAtomAsync: Filtered {attempts.Count - validAttempts.Count} skipped attempts out of {attempts.Count} total attempts");
+
+                foreach (var attempt in validAttempts.Take(20)) // Get recent 20 non-skipped attempts
                 {
                     // Get question details from UnifiedSessionQuestions table
                     var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level, attempt.QuestionId);
@@ -1764,14 +1787,31 @@ namespace NoteManagementFunction.Services
                 var questionHistory = new List<SessionQuestionHistoryItem>();
 
                 // Create a lookup dictionary for attempts by QuestionId for faster matching
+                // Filter out skipped attempts from the lookup
                 var attemptsByQuestionId = attempts
-                    .Where(a => !string.IsNullOrEmpty(a.QuestionId))
+                    .Where(a => !string.IsNullOrEmpty(a.QuestionId) && !IsSkippedAttempt(a))
                     .GroupBy(a => a.QuestionId)
-                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest attempt for each question
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest non-skipped attempt for each question
+
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Filtered out skipped attempts, {attemptsByQuestionId.Count} valid attempts remain");
 
                 // Process all questions for this atom
                 foreach (var question in sessionQuestions.OrderByDescending(q => q.GeneratedAt))
                 {
+                    // Check if this question has any valid (non-skipped) attempts
+                    var hasValidAttempt = attemptsByQuestionId.ContainsKey(question.QuestionId);
+
+                    // Check if this question was only answered with skip patterns
+                    var allAttemptsForQuestion = attempts.Where(a => a.QuestionId == question.QuestionId).ToList();
+                    var hasOnlySkippedAttempts = allAttemptsForQuestion.Any() && allAttemptsForQuestion.All(IsSkippedAttempt);
+
+                    // Skip questions that were only answered with skip patterns
+                    if (hasOnlySkippedAttempts)
+                    {
+                        Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Skipping question {question.QuestionId} as it only has skipped attempts");
+                        continue;
+                    }
+
                     var historyItem = new SessionQuestionHistoryItem
                     {
                         QuestionId = question.QuestionId,
@@ -1786,8 +1826,8 @@ namespace NoteManagementFunction.Services
                         QuestionSequence = question.QuestionSequence
                     };
 
-                    // Check if this question was answered
-                    if (attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
+                    // Check if this question was answered with a valid (non-skipped) attempt
+                    if (hasValidAttempt && attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
                     {
                         historyItem.IsAnswered = true;
                         historyItem.AttemptId = attempt.AttemptId;
