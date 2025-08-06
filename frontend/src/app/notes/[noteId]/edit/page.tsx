@@ -1,20 +1,26 @@
-'use client'
-import { useState, useEffect, Suspense } from 'react'
-import { useRouter, useParams } from 'next/navigation'
-import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import LinkExtension from '@tiptap/extension-link'
-import UnderlineExtension from '@tiptap/extension-underline'
-import Placeholder from '@tiptap/extension-placeholder'
-import Image from '@tiptap/extension-image'
-import Table from '@tiptap/extension-table'
-import TableRow from '@tiptap/extension-table-row'
-import TableCell from '@tiptap/extension-table-cell'
-import TableHeader from '@tiptap/extension-table-header'
+"use client";
+import { useState, useEffect, Suspense, useCallback} from "react";
+import { useRouter, useParams } from "next/navigation";
+import { useEditor, EditorContent } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import LinkExtension from "@tiptap/extension-link";
+import UnderlineExtension from "@tiptap/extension-underline";
+import Placeholder from "@tiptap/extension-placeholder";
+import Image from "@tiptap/extension-image";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableCell from "@tiptap/extension-table-cell";
+import TableHeader from "@tiptap/extension-table-header";
 import MarkdownIt from "markdown-it";
+// Thêm vào phần import:
+import { useAuthorization } from "@/hooks/useAuthorization";
+import { UpgradePopup } from "@/components/notes/UpgradePopup";
 
 // Components
-import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
+import {
+  NotificationSystem,
+  useNotifications,
+} from "@/components/notes/NotificationSystem";
 import { CreateNoteHeader } from "@/components/notes/CreateNoteHeader";
 import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 
@@ -31,30 +37,27 @@ import { useAudioRecording } from "@/hooks/useAudioRecording";
 import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 
 // Utils and Services
-import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
+import {
+  handlePasteAsync,
+  isMarkdown,
+  handleFormatting,
+} from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
 import { atomService } from "@/services/atomService";
-
 
 const md = new MarkdownIt();
 
 function EditNotePage() {
-  const router = useRouter()
-  const params = useParams()
-  const noteId = params.noteId as string
+  const router = useRouter();
+  const params = useParams();
+  const noteId = params.noteId as string;
 
   // Notification system
-  const {
-    notifications,
-    showNotification,
-    removeNotification,
-  } = useNotifications();
+  const { notifications, showNotification, removeNotification } =
+    useNotifications();
 
   // Audio recording hook
-  const {
-    isRecording,
-    toggleRecording,
-  } = useAudioRecording();
+  const { isRecording, toggleRecording } = useAudioRecording();
 
   // Atom extraction hook
   const {
@@ -70,10 +73,19 @@ function EditNotePage() {
     saveAllAtoms,
     resetExtractionState,
   } = useAtomExtraction();
+  const { canCreateNote, authState, refreshAuthorization } = useAuthorization();
+  const [showUpgradePopup, setShowUpgradePopup] = useState(false);
 
+  const handleUpgradeRequired = useCallback(() => {
+    setShowUpgradePopup(true);
+  }, []);
+
+  const handleCloseUpgradePopup = useCallback(() => {
+    setShowUpgradePopup(false);
+  }, []);
   // State management
-  const [title, setTitle] = useState('');
-  const [editorContent, setEditorContent] = useState('');
+  const [title, setTitle] = useState("");
+  const [editorContent, setEditorContent] = useState("");
   const [contentChanged, setContentChanged] = useState(false);
   const [savedNoteId, setSavedNoteId] = useState<string | undefined>(noteId);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -82,14 +94,15 @@ function EditNotePage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showMindmapViewer, setShowMindmapViewer] = useState(false);
   const [hasExistingMindmap, setHasExistingMindmap] = useState(false);
+  // Thêm sau các hooks hiện có:
 
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
 
   // Note configuration state
   const [tags, setTags] = useState<string[]>([]);
-  const [sourceType, setSourceType] = useState<string>('manual');
-  const [sourceUrl, setSourceUrl] = useState<string>('');
+  const [sourceType, setSourceType] = useState<string>("manual");
+  const [sourceUrl, setSourceUrl] = useState<string>("");
 
   // Loading state
   const [isLoading, setIsLoading] = useState(true);
@@ -102,7 +115,7 @@ function EditNotePage() {
   useEffect(() => {
     const loadNoteData = async () => {
       if (!noteId) {
-        setLoadError('No note ID provided');
+        setLoadError("No note ID provided");
         setIsLoading(false);
         return;
       }
@@ -114,27 +127,27 @@ function EditNotePage() {
         const noteData = await noteService.getNoteById(noteId);
 
         if (!noteData) {
-          setLoadError('Note not found');
+          setLoadError("Note not found");
           setIsLoading(false);
           return;
         }
 
         // Pre-populate form fields with note data
-        const noteTitle = noteData.title || '';
-        const noteContent = noteData.content || '';
-        const noteFormat = noteData.format || 'plain';
+        const noteTitle = noteData.title || "";
+        const noteContent = noteData.content || "";
+        const noteFormat = noteData.format || "plain";
         const noteTags = noteData.tags || [];
-        const noteSourceType = noteData.sourceType || 'manual';
-        const noteSourceUrl = noteData.sourceUrl || '';
+        const noteSourceType = noteData.sourceType || "manual";
+        const noteSourceUrl = noteData.sourceUrl || "";
 
-        console.log('📝 Setting state with note data:', {
+        console.log("📝 Setting state with note data:", {
           title: noteTitle,
           content: noteContent,
           format: noteFormat,
           tags: noteTags,
           sourceType: noteSourceType,
           sourceUrl: noteSourceUrl,
-          noteId: noteData.id
+          noteId: noteData.id,
         });
 
         // Set all state values at once to ensure consistency
@@ -148,19 +161,26 @@ function EditNotePage() {
         // Check if mindmap exists for this note
         try {
           const mindmapResponse = await atomService.getAllAtomsByUser();
-          const noteAtoms = mindmapResponse.filter(atom => atom.noteId === noteData.id);
+          const noteAtoms = mindmapResponse.filter(
+            (atom) => atom.noteId === noteData.id
+          );
           setHasExistingMindmap(noteAtoms.length > 0);
         } catch {
-          console.log('No existing mindmap found for this note');
+          console.log("No existing mindmap found for this note");
           setHasExistingMindmap(false);
         }
 
         setIsLoading(false);
-        console.log('✅ Note data loaded and state updated successfully');
-        console.log('📄 Note format:', noteFormat, 'Content preview:', noteContent.substring(0, 100));
+        console.log("✅ Note data loaded and state updated successfully");
+        console.log(
+          "📄 Note format:",
+          noteFormat,
+          "Content preview:",
+          noteContent.substring(0, 100)
+        );
       } catch {
-        console.error('Error loading note data');
-        setLoadError('Failed to load note data');
+        console.error("Error loading note data");
+        setLoadError("Failed to load note data");
         setIsLoading(false);
       }
     };
@@ -170,16 +190,24 @@ function EditNotePage() {
 
   // Debug effect to track state changes
   useEffect(() => {
-    console.log('🔍 Component state updated:', {
+    console.log("🔍 Component state updated:", {
       title,
-      editorContent: editorContent?.substring(0, 100) + '...',
+      editorContent: editorContent?.substring(0, 100) + "...",
       tags,
       sourceType,
       sourceUrl,
       isLoading,
-      savedNoteId
+      savedNoteId,
     });
-  }, [title, editorContent, tags, sourceType, sourceUrl, isLoading, savedNoteId]);
+  }, [
+    title,
+    editorContent,
+    tags,
+    sourceType,
+    sourceUrl,
+    isLoading,
+    savedNoteId,
+  ]);
 
   // Auto-save hook for notes (editing mode)
   const { saveStatus } = useNoteAutoSave({
@@ -194,6 +222,8 @@ function EditNotePage() {
       setContentChanged(false);
     },
     showNotification,
+    canCreateNote,
+    onUpgradeRequired: handleUpgradeRequired,
   });
 
   // Initialize Tiptap editor
@@ -217,13 +247,13 @@ function EditNotePage() {
       Image,
       Table.configure({
         resizable: true,
-        HTMLAttributes: { class: 'tiptap-table' },
+        HTMLAttributes: { class: "tiptap-table" },
       }),
       TableRow,
       TableCell,
       TableHeader,
     ],
-    content: '', // Start with empty content, will be updated via useEffect
+    content: "", // Start with empty content, will be updated via useEffect
     editorProps: {
       attributes: {
         class:
@@ -240,7 +270,12 @@ function EditNotePage() {
       const text = editor.getText();
       const html = editor.getHTML();
       setEditorContent(html);
-      setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
+      setWordCount(
+        text
+          .trim()
+          .split(/\s+/)
+          .filter((w) => w.length > 0).length
+      );
       setContentChanged(true);
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {
@@ -253,20 +288,20 @@ function EditNotePage() {
   useEffect(() => {
     if (editor && !isLoading && savedNoteId && editorContent !== undefined) {
       // Set content when data is loaded
-      const contentToSet = editorContent || '';
-      console.log('📝 Setting editor content:', contentToSet);
-      console.log('📝 Editor current content before set:', editor.getHTML());
-      
+      const contentToSet = editorContent || "";
+      console.log("📝 Setting editor content:", contentToSet);
+      console.log("📝 Editor current content before set:", editor.getHTML());
+
       // Use setTimeout to ensure the editor is ready
       setTimeout(() => {
         editor.commands.setContent(contentToSet, false);
-        
+
         // Update word count after content is set
         const text = editor.getText();
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
         setWordCount(words);
-        console.log('📊 Word count updated:', words);
-        console.log('📝 Editor content after set:', editor.getHTML());
+        console.log("📊 Word count updated:", words);
+        console.log("📝 Editor content after set:", editor.getHTML());
       }, 100);
     }
   }, [editor, isLoading, savedNoteId, editorContent]);
@@ -277,7 +312,9 @@ function EditNotePage() {
       <div className="flex items-center justify-center h-screen bg-[var(--background)]">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
-          <p className="text-[var(--foreground-secondary)]">Loading note data...</p>
+          <p className="text-[var(--foreground-secondary)]">
+            Loading note data...
+          </p>
           <p className="text-sm text-[var(--foreground-secondary)] mt-2">
             Fetching title, content, and settings...
           </p>
@@ -293,7 +330,7 @@ function EditNotePage() {
         <div className="text-center">
           <p className="text-red-500 mb-4">{loadError}</p>
           <button
-            onClick={() => router.push('/notes/by-user')}
+            onClick={() => router.push("/notes/by-user")}
             className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-4 py-2 rounded-lg"
           >
             Back to All Notes
@@ -310,7 +347,9 @@ function EditNotePage() {
     setIsEditingTitle(true);
   };
 
-  const handleTitleChangeWithUpdate = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTitleChangeWithUpdate = (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     setTitle(e.target.value);
     setContentChanged(true);
   };
@@ -321,7 +360,7 @@ function EditNotePage() {
   };
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       setIsEditingTitle(false);
       setContentChanged(true);
     }
@@ -337,7 +376,7 @@ function EditNotePage() {
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     // Image upload logic would go here
-    console.log('Image upload:', e.target.files);
+    console.log("Image upload:", e.target.files);
   };
   // Atom extraction handlers
   const handleExtractAtoms = async () => {
@@ -409,6 +448,7 @@ function EditNotePage() {
   };
 
   return (
+    
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
       <NotificationSystem
@@ -441,11 +481,11 @@ function EditNotePage() {
             />
 
             {/* Note Limit Indicator */}
-            <div className="px-6 py-2 bg-gray-50 border-b border-gray-200">
+            {/* <div className="px-6 py-2 bg-gray-50 border-b border-gray-200">
               <NoteLimitIndicator 
                 showUpgradeButton={true}
               />
-            </div>
+            </div> */}
 
             {/* Slide-out Menu */}
             <SlideOutMenu
@@ -453,8 +493,16 @@ function EditNotePage() {
               onClose={() => setIsMenuOpen(false)}
               onImportClick={() => setShowImportModal(true)}
               onExportClick={() => {}} // No export for edit mode
-              onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
-              onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
+              onUndoClick={() =>
+                editor &&
+                editor.can().undo() &&
+                editor.chain().focus().undo().run()
+              }
+              onRedoClick={() =>
+                editor &&
+                editor.can().redo() &&
+                editor.chain().focus().redo().run()
+              }
               canUndo={!!editor?.can().undo()}
               canRedo={!!editor?.can().redo()}
             />
@@ -467,7 +515,10 @@ function EditNotePage() {
                   {/* Note Content Area */}
                   <div className="relative">
                     {editor ? (
-                      <EditorContent editor={editor} className="tiptap-editor" />
+                      <EditorContent
+                        editor={editor}
+                        className="tiptap-editor"
+                      />
                     ) : (
                       <div className="w-full h-[calc(100vh-200px)] px-16 py-12 text-[var(--foreground)] bg-transparent border-none outline-none overflow-auto text-base leading-relaxed prose prose-lg max-w-none focus:outline-none">
                         <div className="animate-pulse">
@@ -491,7 +542,7 @@ function EditNotePage() {
                     />
                   )}
                 </div>
-                
+
                 {/* Mindmap Viewer - Show when mindmap is generated */}
                 {showMindmapViewer && savedNoteId && (
                   <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -511,8 +562,19 @@ function EditNotePage() {
                             className="p-2 hover:bg-gray-200 rounded-full transition-colors"
                             title="Close mindmap viewer"
                           >
-                            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            <svg
+                              width="20"
+                              height="20"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M6 18L18 6M6 6l12 12"
+                              />
                             </svg>
                           </button>
                         </div>
@@ -523,7 +585,7 @@ function EditNotePage() {
                     </div>
                   </div>
                 )}
-                
+
                 {showMindmapModal && savedNoteId && (
                   <MindmapModal
                     noteId={savedNoteId}
@@ -556,17 +618,25 @@ function EditNotePage() {
             noteId={savedNoteId}
             // Remove tags and onTagsChange props if present
           />
-          
+
           {showImportModal && (
-            <ImportModal 
-              open={showImportModal} 
-              onClose={() => setShowImportModal(false)} 
-              onImportSuccess={handleImportSuccess} 
+            <ImportModal
+              open={showImportModal}
+              onClose={() => setShowImportModal(false)}
+              onImportSuccess={handleImportSuccess}
             />
           )}
         </>
       )}
+        <UpgradePopup
+        isOpen={showUpgradePopup}
+        onClose={handleCloseUpgradePopup}
+        currentNoteCount={authState?.limits?.currentNoteCount}
+        maxNotes={authState?.limits?.maxNotes}
+        userRole={authState?.limits?.userRole}
+      />
     </div>
+    
   );
 }
 

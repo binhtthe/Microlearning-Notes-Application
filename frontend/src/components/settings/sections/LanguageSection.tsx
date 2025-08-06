@@ -107,9 +107,6 @@ const LanguageSection = () => {
     }
     
     // Navigate back if possible
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-    }
   };
 
   // Check if there are any changes
@@ -152,15 +149,7 @@ const LanguageSection = () => {
           )}
 
           {/* Action Buttons */}
-          <div className="flex justify-end space-x-3 pt-4 border-t border-[var(--border)]">
-            <button 
-              type="button"
-              className="px-6 py-2 text-sm font-medium text-[var(--foreground)] bg-[var(--accent)] rounded-lg hover:bg-[var(--accent)]/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              onClick={handleCancel}
-              disabled={isSaving}
-            >
-              Cancel
-            </button>
+          <div className="flex justify-end space-x-3 pt-4 border-t border-[var(--border)]">          
             <button 
               type="button"
               className={`px-6 py-2 text-sm font-medium text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
