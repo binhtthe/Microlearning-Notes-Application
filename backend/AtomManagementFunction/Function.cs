@@ -5,6 +5,9 @@ using System.Text.Json;
 using AtomManagementFunction.Services;
 using AtomManagementFunction.Handlers;
 using Common.Repositories;
+using Common.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using ReviewSystemFunction.Services.Unified;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
@@ -65,13 +68,25 @@ public class Function
         // Initialize Knowledge Extraction Service
         var knowledgeExtractionService = new Services.KnowledgeExtractionService();
 
+        // Initialize Title Generation Services
+        var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .Build();
+
+        var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+        var enhancedTitleService = new EnhancedTitleGenerationService();
+        var huggingFaceLogger = loggerFactory.CreateLogger<HuggingFaceTitleGenerationService>();
+        var huggingFaceService = new HuggingFaceTitleGenerationService(configuration, huggingFaceLogger, enhancedTitleService);
+        var hybridLogger = loggerFactory.CreateLogger<HybridTitleGenerationService>();
+        var hybridTitleService = new HybridTitleGenerationService(enhancedTitleService, huggingFaceService, configuration, hybridLogger);
+
         // Initialize the Handlers with their dependencies
         _getAllAtomsHandler = new GetAllAtomsHandler(_atomService);
         _getAtomsByUserHandler = new GetAtomsByUserHandler(_atomService);
         _getAtomByIdHandler = new GetAtomByIdHandler(_atomService);
         _getAtomsByNoteHandler = new GetAtomsByNoteHandler(_atomService);
         _getAtomTagsHandler = new GetAtomTagsHandler(_atomService);
-        _createAtomHandler = new CreateAtomHandler(_atomService);
+        _createAtomHandler = new CreateAtomHandler(_atomService, hybridTitleService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
         _updateParentAtomHandler = new UpdateParentAtomHandler(_atomService);
         _deleteAtomHandler = new DeleteAtomHandler(_atomService);

@@ -6,6 +6,7 @@ using Amazon.Lambda.Core;
 using Common.Helpers;
 using Common.Requests;
 using Common.Responses;
+using Common.Services;
 using NoteManagementFunction.Services;
 
 namespace NoteManagementFunction.Handlers
@@ -14,14 +15,18 @@ namespace NoteManagementFunction.Handlers
     {
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
-        private readonly TitleGenerationService _titleGenerationService;
+        private readonly HybridTitleGenerationService _titleGenerationService;
         private readonly ILambdaLogger _logger;
 
-        public CreateNoteHandler(NoteService noteService, TextExtractionService textExtractionService, ILambdaContext context)
+        public CreateNoteHandler(
+            NoteService noteService,
+            TextExtractionService textExtractionService,
+            HybridTitleGenerationService titleGenerationService,
+            ILambdaContext context)
         {
             _noteService = noteService;
             _textExtractionService = textExtractionService;
-            _titleGenerationService = new TitleGenerationService();
+            _titleGenerationService = titleGenerationService ?? throw new ArgumentNullException(nameof(titleGenerationService));
             _logger = context.Logger;
         }
 
@@ -109,8 +114,15 @@ namespace NoteManagementFunction.Handlers
                 // Auto-generate title if not provided or not meaningful
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
                 {
-                    var generatedTitle = _titleGenerationService.GenerateTitleFromContent(createRequest.Content);
-                    _logger.LogInformation($"Auto-generated title: '{generatedTitle}' from content");
+                    var options = new TitleGenerationOptions
+                    {
+                        ContentType = "note",
+                        AllowAI = true,
+                        UseHybridApproach = true
+                    };
+
+                    var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content, options);
+                    _logger.LogInformation($"Auto-generated note title: '{generatedTitle}' from content");
                     createRequest.Title = generatedTitle;
                 }
 

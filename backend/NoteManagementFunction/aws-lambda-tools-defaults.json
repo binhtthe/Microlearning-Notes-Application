@@ -11,8 +11,8 @@
     "region"      : "ap-southeast-1",
     "configuration" : "Release",
     "function-runtime" : "dotnet8",
-    "function-memory-size" : 512,
-    "function-timeout"     : 300,
+    "function-memory-size" : 3008,
+    "function-timeout"     : 900,
     "function-handler"     : "NoteManagementFunction::NoteManagementFunction.Function::FunctionHandler",
     "framework"            : "net8.0",
     "function-name"        : "NoteManagementFunction",
@@ -23,6 +23,6 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"TABLE_NAME\"=\"NoteComments\";\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\";\"BUCKET_NAME\"=\"micronotes-comment-attachments\";\"UNIFIED_ATTEMPTS_TABLE_NAME\"=\"UnifiedAttempts\";\"UNIFIED_REVIEW_SESSIONS_TABLE_NAME\"=\"UnifiedReviewSessions\";\"UNIFIED_SESSION_QUESTIONS_TABLE_NAME\"=\"UnifiedSessionQuestions\";\"NOTES_TABLE_NAME\"=\"Notes\"",
+    "environment-variables"    : "\"TABLE_NAME\"=\"NoteComments\";\"JWT_SECRET\"=\"mySuperSecretJwtKey1234567890!@#\";\"AUDIO_BUCKET_NAME\"=\"voice-notes-micronotes\";\"AI_ATOM_EXTRACTION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/atoms/extract\";\"AI_MINDMAP_GENERATION_URL\"=\"https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/mindmaps/generate\";\"BUCKET_NAME\"=\"micronotes-comment-attachments\";\"UNIFIED_ATTEMPTS_TABLE_NAME\"=\"UnifiedAttempts\";\"UNIFIED_REVIEW_SESSIONS_TABLE_NAME\"=\"UnifiedReviewSessions\";\"UNIFIED_SESSION_QUESTIONS_TABLE_NAME\"=\"UnifiedSessionQuestions\";\"NOTES_TABLE_NAME\"=\"Notes\";\"TitleGeneration__EnableHuggingFace\"=\"true\";\"TitleGeneration__EnableAnalytics\"=\"true\";\"TitleGeneration__AITimeoutMs\"=\"10000\";\"TitleGeneration__UseHybridByDefault\"=\"true\";\"HuggingFace__EnableTitleGeneration\"=\"true\";\"HuggingFace__EnglishModel\"=\"sshleifer/distilbart-cnn-12-6\";\"HuggingFace__VietnameseModel\"=\"vinai/bartpho-word\";\"HuggingFace__UseGPU\"=\"false\";\"HuggingFace__MaxTokens\"=\"15\";\"HuggingFace__MinTokens\"=\"3\"",
     "image-tag"                : ""
 }

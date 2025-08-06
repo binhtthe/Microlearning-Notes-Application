@@ -1,6 +1,7 @@
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using AtomManagementFunction.Services;
+using Common.Services;
 using System.Text.Json;
 using Common.Helpers;
 using static Common.Requests.AtomRequests;
@@ -11,12 +12,12 @@ namespace AtomManagementFunction.Handlers
     public class CreateAtomHandler
     {
         private readonly AtomService _atomService;
-        private readonly TitleGenerationService _titleGenerationService;
+        private readonly HybridTitleGenerationService _titleGenerationService;
 
-        public CreateAtomHandler(AtomService atomService)
+        public CreateAtomHandler(AtomService atomService, HybridTitleGenerationService titleGenerationService)
         {
             _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
-            _titleGenerationService = new TitleGenerationService();
+            _titleGenerationService = titleGenerationService ?? throw new ArgumentNullException(nameof(titleGenerationService));
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -71,7 +72,14 @@ namespace AtomManagementFunction.Handlers
                 // Auto-generate title if not provided or not meaningful
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
                 {
-                    var generatedTitle = _titleGenerationService.GenerateTitleFromContent(createRequest.Content);
+                    var options = new TitleGenerationOptions
+                    {
+                        ContentType = "atom",
+                        AllowAI = true,
+                        UseHybridApproach = true
+                    };
+
+                    var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content, options);
                     context.Logger.LogInformation($"Auto-generated atom title: '{generatedTitle}' from content");
                     createRequest.Title = generatedTitle;
                 }
