@@ -174,8 +174,13 @@ def load_model(model_name: str):
 
     try:
         # Import here to avoid cold start delays if not needed
-        from transformers import pipeline, AutoTokenizer, AutoModelForSeq2SeqLM
-        import torch
+        try:
+            from transformers import pipeline, AutoTokenizer, AutoModelForSeq2SeqLM
+            import torch
+        except ImportError as import_error:
+            logger.warning(f"Hugging Face transformers not available: {import_error}")
+            logger.info("Falling back to rule-based title generation")
+            return None
 
         logger.info(f"Loading model: {model_name}")
         start_time = time.time()
@@ -206,6 +211,7 @@ def load_model(model_name: str):
     except Exception as e:
         logger.error(f"Failed to load model {model_name}: {str(e)}")
         logger.error(f"Error details: {type(e).__name__}")
+        logger.info("Will use fallback title generation")
         return None
 
 def generate_with_model(model, content: str, content_type: str) -> Optional[str]:

@@ -1,18 +1,14 @@
-# Hugging Face transformers for title generation (Lambda optimized)
-transformers==4.35.2
-torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu
-tokenizers==0.15.0
-
-# AWS Lambda runtime compatibility
+# Core dependencies that work in all environments
 boto3>=1.34.0
-
-# Language detection for better title generation
 langdetect==1.0.9
-
-# Text processing utilities
 nltk==3.8.1
+requests>=2.31.0
 
-# HTTP requests (if needed for external APIs)
-requests==2.31.0
+# Optional Hugging Face dependencies (will fallback gracefully if not available)
+# Uncomment these lines for full AI model support:
+# transformers==4.35.2
+# torch>=2.5.0 --index-url https://download.pytorch.org/whl/cpu
+# tokenizers>=0.15.0
 
-# Optimized for Lambda deployment - smaller package size
+# Note: The Lambda function includes intelligent fallback mechanisms
+# If Hugging Face models fail to load, it will use NLTK-based title generation
