@@ -170,8 +170,20 @@ jobs:
                   --force-reinstall
               elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
                 echo "Installing dependencies for TitleGenerationFunction with ML packages"
-                # Install dependencies with optimizations for ML packages
-                pip install -r requirements.txt -t . \
+
+                # First install PyTorch CPU-only version
+                echo "Installing PyTorch CPU-only version..."
+                pip install torch>=2.5.0 -t . \
+                  --index-url https://download.pytorch.org/whl/cpu \
+                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
+                  --implementation cp \
+                  --python-version ${PYTHON_VERSION} \
+                  --only-binary=:all: --upgrade \
+                  --no-cache-dir
+
+                # Then install other dependencies
+                echo "Installing other ML dependencies..."
+                pip install transformers>=4.30.0 tokenizers>=0.13.0 langdetect>=1.0.9 nltk>=3.8.1 boto3>=1.34.0 requests>=2.31.0 -t . \
                   --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
                   --implementation cp \
                   --python-version ${PYTHON_VERSION} \

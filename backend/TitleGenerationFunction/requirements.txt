@@ -6,7 +6,7 @@ requests>=2.31.0
 
 # Hugging Face transformers with CPU-only torch
 transformers>=4.30.0
-torch>=2.0.0,<2.1.0 --index-url https://download.pytorch.org/whl/cpu
+torch>=2.5.0
 tokenizers>=0.13.0
 
 # Language detection
