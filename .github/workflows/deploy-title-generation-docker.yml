@@ -223,12 +223,12 @@ jobs:
           echo "Testing deployed function..."
           
           # Create test payload
-          echo '{"body":"{\"content\":\"Artificial intelligence (AI) is intelligence demonstrated by machines, in contrast to the natural intelligence displayed by humans and animals.\",\"contentType\":\"note\",\"language\":\"auto\"}"}' > test_payload.json
-          
-          # Invoke function
+          echo '{"content":"Artificial intelligence (AI) is intelligence demonstrated by machines, in contrast to the natural intelligence displayed by humans and animals.","contentType":"note","language":"auto"}' > test_payload.json
+
+          # Invoke function with proper payload format
           aws lambda invoke \
             --function-name ${{ env.FUNCTION_NAME }} \
-            --payload file://test_payload.json \
+            --payload fileb://test_payload.json \
             --region ${{ env.AWS_REGION }} \
             response.json
           
