@@ -5,9 +5,11 @@ tokenizers>=0.15.1,<1.0.0
 
 # Core dependencies
 boto3>=1.34.0
-langdetect>=1.0.9
-nltk>=3.8.0
 requests>=2.31.0
 
+# Optional dependencies (will be handled gracefully if missing)
+# langdetect>=1.0.9  # Language detection - will use heuristics if not available
+# nltk>=3.8.0        # Natural language processing - will use simple methods if not available
+
 # Note: This configuration forces the use of Hugging Face models
-# No fallback to simple rule-based generation
+# Language detection and NLTK are optional and will fallback gracefully
