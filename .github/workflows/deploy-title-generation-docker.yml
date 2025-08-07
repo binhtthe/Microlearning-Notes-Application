@@ -150,6 +150,18 @@ jobs:
 
               # Create new function with Docker image
               echo "Creating new function with Docker image..."
+
+              # Create environment variables JSON file
+              cat > env_vars.json << 'EOF'
+              {
+                "Variables": {
+                  "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
+                  "HF_HOME": "/tmp/huggingface_cache",
+                  "PYTHONUNBUFFERED": "1"
+                }
+              }
+              EOF
+
               aws lambda create-function \
                 --function-name ${{ env.FUNCTION_NAME }} \
                 --role ${{ env.IAM_ROLE }} \
@@ -159,7 +171,7 @@ jobs:
                 --memory-size 1024 \
                 --region ${{ env.AWS_REGION }} \
                 --description "Hugging Face title generation using Docker container" \
-                --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
+                --environment file://env_vars.json
 
               # Wait for function to be active
               aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
@@ -177,12 +189,23 @@ jobs:
               aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
 
               # Update function configuration
+              # Create environment variables JSON file
+              cat > env_vars.json << 'EOF'
+              {
+                "Variables": {
+                  "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
+                  "HF_HOME": "/tmp/huggingface_cache",
+                  "PYTHONUNBUFFERED": "1"
+                }
+              }
+              EOF
+
               aws lambda update-function-configuration \
                 --function-name ${{ env.FUNCTION_NAME }} \
                 --timeout 300 \
                 --memory-size 1024 \
                 --region ${{ env.AWS_REGION }} \
-                --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
+                --environment file://env_vars.json
 
               # Wait for configuration update to complete
               aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
@@ -192,6 +215,17 @@ jobs:
             echo "Function does not exist. Creating new function with Docker image..."
 
             # Create new function with Docker image
+            # Create environment variables JSON file
+            cat > env_vars.json << 'EOF'
+            {
+              "Variables": {
+                "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
+                "HF_HOME": "/tmp/huggingface_cache",
+                "PYTHONUNBUFFERED": "1"
+              }
+            }
+            EOF
+
             aws lambda create-function \
               --function-name ${{ env.FUNCTION_NAME }} \
               --role ${{ env.IAM_ROLE }} \
@@ -201,7 +235,7 @@ jobs:
               --memory-size 1024 \
               --region ${{ env.AWS_REGION }} \
               --description "Hugging Face title generation using Docker container" \
-              --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
+              --environment file://env_vars.json
 
             # Wait for function to be active
             aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
