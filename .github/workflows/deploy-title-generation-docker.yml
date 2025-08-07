@@ -63,7 +63,7 @@ jobs:
 
       - name: Debug workflow trigger
         run: |
-          echo "🚀 TitleGenerationFunction Docker deployment workflow triggered!"
+          echo "TitleGenerationFunction Docker deployment workflow triggered!"
           echo "Branch: ${{ github.ref_name }}"
           echo "Event: ${{ github.event_name }}"
           echo "Repository: ${{ github.repository }}"
@@ -75,7 +75,7 @@ jobs:
         run: |
           echo "Checking ECR permissions..."
           if ! aws ecr get-authorization-token --region ${{ env.AWS_REGION }} >/dev/null 2>&1; then
-            echo "❌ ECR permissions not available for this user."
+            echo "ERROR: ECR permissions not available for this user."
             echo "Please use the ZIP-based deployment workflow instead:"
             echo "  .github/workflows/deploy-title-generation-zip.yml"
             echo ""
@@ -92,7 +92,7 @@ jobs:
             echo "  - ecr:PutImage"
             exit 1
           fi
-          echo "✅ ECR permissions verified"
+          echo "SUCCESS: ECR permissions verified"
 
       - name: Login to Amazon ECR
         if: steps.changes.outputs.changed == 'true'
@@ -152,15 +152,7 @@ jobs:
               echo "Creating new function with Docker image..."
 
               # Create environment variables JSON file
-              cat > env_vars.json << 'EOF'
-              {
-                "Variables": {
-                  "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
-                  "HF_HOME": "/tmp/huggingface_cache",
-                  "PYTHONUNBUFFERED": "1"
-                }
-              }
-              EOF
+              echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
 
               aws lambda create-function \
                 --function-name ${{ env.FUNCTION_NAME }} \
@@ -190,15 +182,7 @@ jobs:
 
               # Update function configuration
               # Create environment variables JSON file
-              cat > env_vars.json << 'EOF'
-              {
-                "Variables": {
-                  "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
-                  "HF_HOME": "/tmp/huggingface_cache",
-                  "PYTHONUNBUFFERED": "1"
-                }
-              }
-              EOF
+              echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
 
               aws lambda update-function-configuration \
                 --function-name ${{ env.FUNCTION_NAME }} \
@@ -216,15 +200,7 @@ jobs:
 
             # Create new function with Docker image
             # Create environment variables JSON file
-            cat > env_vars.json << 'EOF'
-            {
-              "Variables": {
-                "TRANSFORMERS_CACHE": "/tmp/transformers_cache",
-                "HF_HOME": "/tmp/huggingface_cache",
-                "PYTHONUNBUFFERED": "1"
-              }
-            }
-            EOF
+            echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
 
             aws lambda create-function \
               --function-name ${{ env.FUNCTION_NAME }} \
@@ -247,11 +223,7 @@ jobs:
           echo "Testing deployed function..."
           
           # Create test payload
-          cat > test_payload.json << EOF
-          {
-            "body": "{\"content\":\"Artificial intelligence (AI) is intelligence demonstrated by machines, in contrast to the natural intelligence displayed by humans and animals.\",\"contentType\":\"note\",\"language\":\"auto\"}"
-          }
-          EOF
+          echo '{"body":"{\"content\":\"Artificial intelligence (AI) is intelligence demonstrated by machines, in contrast to the natural intelligence displayed by humans and animals.\",\"contentType\":\"note\",\"language\":\"auto\"}"}' > test_payload.json
           
           # Invoke function
           aws lambda invoke \
@@ -266,9 +238,9 @@ jobs:
           
           # Verify successful response
           if grep -q '"statusCode": 200' response.json; then
-            echo "✅ Function test successful!"
+            echo "SUCCESS: Function test successful!"
           else
-            echo "❌ Function test failed!"
+            echo "ERROR: Function test failed!"
             exit 1
           fi
 
@@ -284,7 +256,7 @@ jobs:
       - name: Deployment summary
         if: steps.changes.outputs.changed == 'true'
         run: |
-          echo "🎉 TitleGenerationFunction Docker deployment completed successfully!"
+          echo "SUCCESS: TitleGenerationFunction Docker deployment completed successfully!"
           echo "Function Name: ${{ env.FUNCTION_NAME }}"
           echo "Region: ${{ env.AWS_REGION }}"
           echo "Image URI: ${{ env.IMAGE_URI }}"
