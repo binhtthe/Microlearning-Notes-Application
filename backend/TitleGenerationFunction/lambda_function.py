@@ -30,7 +30,7 @@ def generate_title(content: str, content_type: str = "general", language: str = 
     """Generate title using Hugging Face model"""
     if not content or not content.strip():
         return "Untitled"
-# 1
+# 2
     # Auto-detect language if needed
     if language == "auto":
         language = detect_language(content)
