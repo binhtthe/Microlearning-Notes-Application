@@ -1,8 +1,11 @@
-# Core dependencies that work in all environments
+# Minimal dependencies for maximum CI/CD compatibility
 boto3>=1.34.0
-langdetect==1.0.9
-nltk==3.8.1
-requests>=2.31.0
+
+# Optional dependencies (will fallback gracefully if not available)
+# Uncomment these lines for enhanced functionality:
+# langdetect==1.0.9
+# nltk==3.8.1
+# requests>=2.31.0
 
 # Optional Hugging Face dependencies (will fallback gracefully if not available)
 # Uncomment these lines for full AI model support:
@@ -10,5 +13,5 @@ requests>=2.31.0
 # torch>=2.5.0 --index-url https://download.pytorch.org/whl/cpu
 # tokenizers>=0.15.0
 
-# Note: The Lambda function includes intelligent fallback mechanisms
-# If Hugging Face models fail to load, it will use NLTK-based title generation
+# Note: The Lambda function includes multiple fallback layers
+# It will work with just boto3 and generate titles using built-in algorithms

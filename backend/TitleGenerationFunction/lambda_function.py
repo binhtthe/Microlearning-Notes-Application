@@ -112,35 +112,41 @@ def clean_content(content: str) -> str:
     return content
 
 def detect_language(content: str) -> str:
-    """Detect content language using langdetect library"""
+    """Detect content language using multiple fallback methods"""
     try:
-        from langdetect import detect
+        # Try langdetect if available
+        try:
+            from langdetect import detect
 
-        # Clean content for better detection
-        clean_content = re.sub(r'[^\w\s]', ' ', content)
-        clean_content = re.sub(r'\s+', ' ', clean_content.strip())
+            # Clean content for better detection
+            clean_content = re.sub(r'[^\w\s]', ' ', content)
+            clean_content = re.sub(r'\s+', ' ', clean_content.strip())
 
-        if len(clean_content) < 10:
-            return 'en'  # Default to English for very short content
+            if len(clean_content) < 10:
+                return 'en'  # Default to English for very short content
 
-        detected = detect(clean_content)
+            detected = detect(clean_content)
 
-        # Map detected languages to supported models
-        if detected == 'vi':
-            return 'vi'
-        else:
-            return 'en'  # Default to English for all other languages
+            # Map detected languages to supported models
+            if detected == 'vi':
+                return 'vi'
+            else:
+                return 'en'  # Default to English for all other languages
+
+        except ImportError:
+            logger.info("langdetect not available, using heuristic detection")
+            # Fall through to heuristic detection
 
     except Exception as e:
         logger.warning(f"Language detection failed: {str(e)}, using fallback heuristics")
 
-        # Fallback to heuristic-based detection
-        vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]', content.lower())
+    # Heuristic-based language detection (always available)
+    vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]', content.lower())
 
-        if len(vietnamese_chars) > len(content) * 0.1:  # 10% threshold
-            return 'vi'
-        else:
-            return 'en'
+    if len(vietnamese_chars) > len(content) * 0.1:  # 10% threshold
+        return 'vi'
+    else:
+        return 'en'
 
 def select_model(content_type: str, language: str) -> str:
     """Select appropriate model based on content type and language"""
@@ -305,77 +311,82 @@ def clean_generated_title(title: str) -> str:
     return title
 
 def generate_fallback_title(content: str) -> str:
-    """Generate intelligent fallback title using rule-based approach with NLP"""
+    """Generate intelligent fallback title using multiple approaches"""
     if not content or not content.strip():
         return "Untitled"
 
     try:
-        # Import NLTK for better text processing
-        import nltk
-        from nltk.tokenize import sent_tokenize, word_tokenize
-        from nltk.corpus import stopwords
-        from nltk.tag import pos_tag
-
-        # Download required NLTK data (cached after first download)
+        # Try NLTK-enhanced processing if available
         try:
-            nltk.data.find('tokenizers/punkt')
-        except LookupError:
-            nltk.download('punkt', quiet=True)
+            import nltk
+            from nltk.tokenize import sent_tokenize, word_tokenize
+            from nltk.corpus import stopwords
+            from nltk.tag import pos_tag
 
-        try:
-            nltk.data.find('corpora/stopwords')
-        except LookupError:
-            nltk.download('stopwords', quiet=True)
+            # Download required NLTK data (cached after first download)
+            try:
+                nltk.data.find('tokenizers/punkt')
+            except LookupError:
+                nltk.download('punkt', quiet=True)
 
-        try:
-            nltk.data.find('taggers/averaged_perceptron_tagger')
-        except LookupError:
-            nltk.download('averaged_perceptron_tagger', quiet=True)
+            try:
+                nltk.data.find('corpora/stopwords')
+            except LookupError:
+                nltk.download('stopwords', quiet=True)
 
-        # Clean and prepare content
-        content = content.strip()
+            try:
+                nltk.data.find('taggers/averaged_perceptron_tagger')
+            except LookupError:
+                nltk.download('averaged_perceptron_tagger', quiet=True)
 
-        # Get sentences
-        sentences = sent_tokenize(content)
-        if not sentences:
+            # Clean and prepare content
+            content = content.strip()
+
+            # Get sentences
+            sentences = sent_tokenize(content)
+            if not sentences:
+                return simple_fallback_title(content)
+
+            # Use first sentence as base
+            first_sentence = sentences[0].strip()
+
+            # Extract key phrases using POS tagging
+            words = word_tokenize(first_sentence)
+            pos_tags = pos_tag(words)
+
+            # Get important words (nouns, adjectives, verbs)
+            important_words = []
+            for word, pos in pos_tags:
+                if pos.startswith(('NN', 'JJ', 'VB')) and len(word) > 2:
+                    important_words.append(word)
+
+            # If we have important words, create title from them
+            if important_words and len(important_words) >= 2:
+                title = ' '.join(important_words[:6])
+                if len(title) > 50:
+                    title = ' '.join(important_words[:4])
+            else:
+                # Fallback to first sentence approach
+                title = first_sentence
+                if len(title) > 60:
+                    words = title.split()
+                    title = ' '.join(words[:8])
+
+            # Clean up the title
+            title = re.sub(r'[^\w\s-]', '', title)  # Remove special chars except hyphens
+            title = re.sub(r'\s+', ' ', title).strip()  # Clean whitespace
+
+            # Capitalize properly
+            title = title.title()
+
+            return title if title else simple_fallback_title(content)
+
+        except ImportError:
+            logger.info("NLTK not available, using simple fallback")
             return simple_fallback_title(content)
 
-        # Use first sentence as base
-        first_sentence = sentences[0].strip()
-
-        # Extract key phrases using POS tagging
-        words = word_tokenize(first_sentence)
-        pos_tags = pos_tag(words)
-
-        # Get important words (nouns, adjectives, verbs)
-        important_words = []
-        for word, pos in pos_tags:
-            if pos.startswith(('NN', 'JJ', 'VB')) and len(word) > 2:
-                important_words.append(word)
-
-        # If we have important words, create title from them
-        if important_words and len(important_words) >= 2:
-            title = ' '.join(important_words[:6])
-            if len(title) > 50:
-                title = ' '.join(important_words[:4])
-        else:
-            # Fallback to first sentence approach
-            title = first_sentence
-            if len(title) > 60:
-                words = title.split()
-                title = ' '.join(words[:8])
-
-        # Clean up the title
-        title = re.sub(r'[^\w\s-]', '', title)  # Remove special chars except hyphens
-        title = re.sub(r'\s+', ' ', title).strip()  # Clean whitespace
-
-        # Capitalize properly
-        title = title.title()
-
-        return title if title else simple_fallback_title(content)
-
     except Exception as e:
-        logger.warning(f"NLTK processing failed: {str(e)}, using simple fallback")
+        logger.warning(f"Enhanced processing failed: {str(e)}, using simple fallback")
         return simple_fallback_title(content)
 
 def simple_fallback_title(content: str) -> str:
