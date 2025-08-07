@@ -10,9 +10,11 @@ ENV HF_HOME=/tmp/huggingface_cache
 # Copy requirements first for better caching
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 
-# Install Python dependencies (using pre-compiled wheels)
+# Install Python dependencies (prefer pre-compiled wheels for ML packages)
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+    pip install --no-cache-dir \
+    --only-binary=torch,transformers,tokenizers,safetensors \
+    -r requirements.txt
 
 # Copy function code
 COPY lambda_function.py ${LAMBDA_TASK_ROOT}/
