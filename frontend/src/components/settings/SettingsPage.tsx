@@ -43,7 +43,7 @@ const SettingsPage: React.FC = () => {
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileData, setProfileData] = useState<UserProfile | null>(null);
-  const { avatar } = useUserContext();
+  const { avatar, userName } = useUserContext();
   
   // Reset avatar error when avatar changes
   useEffect(() => {
@@ -159,6 +159,14 @@ const SettingsPage: React.FC = () => {
   };
 
   const getInitials = () => {
+    if (userName) {
+      return userName
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2);
+    }
     if (userInfo?.firstname || userInfo?.lastname) {
       return `${userInfo?.firstname?.[0] || ''}${userInfo?.lastname?.[0] || ''}`.toUpperCase();
     }
@@ -167,6 +175,7 @@ const SettingsPage: React.FC = () => {
     }
     return 'U';
   };
+
   const handleAvatarError = () => setAvatarLoadError(true);
 
   return (
@@ -199,7 +208,7 @@ const SettingsPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-semibold text-gray-900 truncate">
-                      {userInfo?.firstname || ''} {userInfo?.lastname || ''}
+                      {userName || `${userInfo?.firstname || ''} ${userInfo?.lastname || ''}`}
                     </h3>
                   </div>
                 </div>

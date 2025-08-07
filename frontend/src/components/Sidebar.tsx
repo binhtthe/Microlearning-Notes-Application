@@ -45,15 +45,14 @@ export default function Sidebar({
 }: SidebarProps) {
   const { t } = useTranslation();
   const pathname = usePathname();
-  const [userName, setUserName] = useState("");
   const [showSettings, setShowSettings] = useState(false);
-  const [userEmail, setUserEmail] = useState("");
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
-  const { avatar, setAvatar } = useUserContext();
+  const { avatar, setAvatar, userName, setUserName } = useUserContext();
   
 
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [userId, setUserId] = useState("");
+  const [userEmail, setUserEmail] = useState("");
 
   // Google Picker constants
   const CLIENT_ID =
@@ -69,16 +68,10 @@ export default function Sidebar({
 
   type GapiWithAuth2 = {
     auth2: {
-      init: (options: { client_id: string; scope: string }) => void;
-      getAuthInstance: () => {
-        signIn: () => Promise<{
-          getAuthResponse: () => { access_token: string };
-        }>;
-      };
+      init: (config: { client_id: string; scope: string }) => void;
     };
-    load: (lib: string, callback: () => void) => void;
   };
-//
+
   // Use external state if provided, otherwise use internal state
   const sidebarCollapsed =
     externalSidebarCollapsed !== undefined
@@ -112,7 +105,7 @@ export default function Sidebar({
       console.error("Failed to decode token:", error);
     }
     setAvatarLoadError(false); // Reset error on mount
-  }, [setAvatar, avatar]);
+  }, [setAvatar, avatar, setUserName]);
 
   // Google login
   useEffect(() => {

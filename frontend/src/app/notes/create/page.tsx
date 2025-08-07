@@ -646,8 +646,9 @@ function CreateNotePage() {
     showNotification("Extracting Text", "Processing image...", "info");
     const extractedText = await noteService.extractTextFromImage(file, userId, documentTitle || "Note from image");
     if (extractedText) {
-      editor?.commands.setContent(extractedText);
-      showNotification("Extracted Text", "Text extracted from image and loaded into editor.", "success");
+      // Insert text at cursor position instead of replacing all content
+      editor?.commands.insertContent(extractedText);
+      showNotification("Extracted Text", "Text extracted from image and inserted at cursor position.", "success");
     } else {
       showNotification("Extraction Failed", "Could not extract text from image.", "error");
     }

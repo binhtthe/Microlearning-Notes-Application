@@ -14,10 +14,11 @@ import TableHeader from '@tiptap/extension-table-header';
 import "@/styles/tiptap.css";
 import MarkdownIt from "markdown-it";
 import { Menu } from "lucide-react";
-import { MoreVertical, Plus, Minus } from 'lucide-react';
+import { MoreVertical, Plus, Minus, Home } from 'lucide-react';
 import { useRef } from "react";
 import { Editor } from '@tiptap/core';
 import { useRouter } from 'next/navigation';
+import Link from "next/link";
 
 // Components
 import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
@@ -64,12 +65,12 @@ function CreateAtomHeader({
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
       <div className="flex items-center justify-between px-6 py-3">
-        {/* Left Section - Brain Icon and Menu */}
+        {/* Left Section - Home Icon and Menu */}
         <div className="flex items-center space-x-3">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-              <span className="text-lg">🧠</span>
-            </div>
+            <Link href="/home" className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center hover:opacity-80 transition-opacity">
+              <Home className="w-4 h-4 text-white" />
+            </Link>
             <button
               onClick={onMenuToggle}
               className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"
@@ -585,8 +586,9 @@ function CreateAtomPage() {
     showNotification("Extracting Text", "Processing image...", "info");
     const extractedText = await noteService.extractTextFromImage(file, userId, title || "Atom from image");
     if (extractedText) {
-      editor?.commands.setContent(extractedText);
-      showNotification("Extracted Text", "Text extracted from image and loaded into editor.", "success");
+      // Insert text at cursor position instead of replacing all content
+      editor?.commands.insertContent(extractedText);
+      showNotification("Extracted Text", "Text extracted from image and inserted at cursor position.", "success");
     } else {
       showNotification("Extraction Failed", "Could not extract text from image.", "error");
     }

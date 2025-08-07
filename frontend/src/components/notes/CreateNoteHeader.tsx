@@ -1,8 +1,9 @@
 "use client";
 
-import { Menu, FileText, Map, View } from "lucide-react";
+import { Menu, FileText, Map, View, Home } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
+import Link from "next/link";
 
 interface CreateNoteHeaderProps {
   documentTitle: string;
@@ -43,12 +44,12 @@ export function CreateNoteHeader({
   return (
     <header className="border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-50 backdrop-blur-md bg-opacity-95">
       <div className="flex items-center justify-between px-6 py-3">
-        {/* Left Section - Brain Icon and Menu */}
+        {/* Left Section - Home Icon and Menu */}
         <div className="flex items-center space-x-3">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center">
-              <span className="text-lg">🧠</span>
-            </div>
+            <Link href="/home" className="w-8 h-8 bg-gradient-to-br from-[var(--primary)] to-[var(--secondary)] rounded-lg flex items-center justify-center hover:opacity-80 transition-opacity">
+              <Home className="w-4 h-4 text-white" />
+            </Link>
             <button
               onClick={onMenuToggle}
               className="p-1 hover:bg-[var(--accent)] rounded-md transition-colors"

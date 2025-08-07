@@ -7,6 +7,7 @@ import { UIReviewAtom, convertToUIAtom } from '@/utils/unifiedReviewUtils'
 import { noteService, type Note } from '@/services/noteService'
 import { formatRelativeTime } from '@/utils/timezone'
 import { getCurrentUserId } from '@/utils/auth'
+import { useUserContext } from '@/contexts/UserContext'
 
 // Import home page components
 import WelcomeSection from '@/components/home/WelcomeSection'
@@ -24,7 +25,6 @@ interface JwtPayload {
 }
 
 export default function Dashboard() {
-  const [userName, setUserName] = useState('')
   const [todayReviewAtoms, setTodayReviewAtoms] = useState<UIReviewAtom[]>([])
   const [isLoadingReviews, setIsLoadingReviews] = useState(true)
   const [reviewError, setReviewError] = useState<string | null>(null)
@@ -36,6 +36,7 @@ export default function Dashboard() {
     atoms: number
     created: string
   }[]>([])
+  const { userName, setUserName } = useUserContext();
 
 // Fetch review data on component mount
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function Dashboard() {
          } catch {
        // Handle error silently
      }
-  }, [])
+  }, [setUserName])
 
     useEffect(() => {
     const fetchRecentNotes = async () => {
@@ -110,28 +111,28 @@ export default function Dashboard() {
                 atoms: actualAtomCount,
                 created: formatRelativeTime(timeToUse)
               }
-                         } catch {
-               // Fallback to original atomCount
-               const atomCount = n.atomCount ?? 0;
-               const timeToUse = n.updatedAt || n.createdAt;
-               
-               return {
-                 id: n.id,
-                 title: n.title,
-                 atoms: atomCount,
-                 created: formatRelativeTime(timeToUse)
-               }
-             }
-          })
-        )
-        
-        setRecentNotes(notesWithAtomCounts)
-             } catch {
-         setRecentNotes([])
-       }
-    }
-    fetchRecentNotes()
-  }, [])
+                        } catch {
+                // Fallback to original atomCount
+                const atomCount = n.atomCount ?? 0;
+                const timeToUse = n.updatedAt || n.createdAt;
+                
+                return {
+                  id: n.id,
+                  title: n.title,
+                  atoms: atomCount,
+                  created: formatRelativeTime(timeToUse)
+                }
+              }
+            })
+          )
+          
+          setRecentNotes(notesWithAtomCounts)
+                } catch {
+          setRecentNotes([])
+        }
+      }
+      fetchRecentNotes()
+    }, [])
 
   const stats = {
     knowledgeHealth: 88,

@@ -29,17 +29,52 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
-  // const [error, setError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<{
+    firstName?: string;
+    lastName?: string;
+  }>({});
   const [imagePreview, setImagePreview] = useState<string | null>(initialProfile.avatar || null);
   const [imageError, setImageError] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const { setAvatar } = useUserContext();
+  const { setAvatar, updateUserProfile } = useUserContext();
+
+  // Supported image formats
+  const supportedFormats = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+  const maxFileSize = 5 * 1024 * 1024; // 5MB
 
   useEffect(() => {
     setImagePreview(initialProfile.avatar || null);
   }, [initialProfile.avatar]);
 
+  const validateForm = () => {
+    const errors: { firstName?: string; lastName?: string } = {};
+    
+    if (!formData.firstName || formData.firstName.trim() === '') {
+      errors.firstName = 'First name is required';
+    }
+    
+    if (!formData.lastName || formData.lastName.trim() === '') {
+      errors.lastName = 'Last name is required';
+    }
+    
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
 
+  const validateImageFile = (file: File): string | null => {
+    // Check file type
+    if (!supportedFormats.includes(file.type)) {
+      return 'Please select a valid image file (JPEG, PNG, JPG)';
+    }
+    
+    // Check file size
+    if (file.size > maxFileSize) {
+      return 'File size must be less than 5MB';
+    }
+    
+    return null;
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -47,11 +82,33 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
       ...prev,
       [name]: value,
     }));
+    
+    // Clear validation error when user starts typing
+    if (validationErrors[name as keyof typeof validationErrors]) {
+      setValidationErrors(prev => ({
+        ...prev,
+        [name]: undefined
+      }));
+    }
   };
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      // Clear previous upload error
+      setUploadError(null);
+      
+      // Validate file
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        setUploadError(validationError);
+        // Clear the file input
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+        return;
+      }
+
       setLoading(true);
       try {
         // Upload file lên server, nhận về URL
@@ -61,9 +118,11 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
           setImagePreview(newAvatarUrl);
           setImageError(false);
           setFormData((prev) => ({ ...prev, avatar: newAvatarUrl }));
+        } else {
+          setUploadError('Failed to upload image. Please try again.');
         }
-      } catch {
-        setImageError(true);
+      } catch{
+        setUploadError('An error occurred while uploading the image. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -77,12 +136,24 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validate form before submitting
+    if (!validateForm()) {
+      return;
+    }
+    
     setLoading(true);
     try {
       const dataToSend = { ...formData, avatar: imagePreview || '' };
       const response = await userProfileService.updateUserProfile(userId, dataToSend);
       if (response.success && response.data) {
         setAvatar(response.data.avatar || null);
+        // Update user profile in context
+        updateUserProfile(
+          response.data.firstName || '',
+          response.data.lastName || '',
+          response.data.avatar || null
+        );
         onUpdate(response.data);
       }
     } catch {
@@ -131,6 +202,10 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
               style={{ display: 'none' }}
               onChange={handleImageChange}
             />
+            {/* Upload error message */}
+            {uploadError && (
+              <p className="text-red-500 text-sm mt-2 max-w-xs">{uploadError}</p>
+            )}
           </div>
         </div>
         {/* Name Section */}
@@ -147,8 +222,15 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                   name="firstName"
                   value={formData.firstName}
                   onChange={handleChange}
-                  className="w-full bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base"
+                  className={`w-full bg-white border rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base ${
+                    validationErrors.firstName 
+                      ? 'border-red-500 focus:ring-red-400' 
+                      : 'border-slate-300'
+                  }`}
                 />
+                {validationErrors.firstName && (
+                  <p className="text-red-500 text-sm mt-1">{validationErrors.firstName}</p>
+                )}
               </div>
             </div>
             <div className="group">
@@ -162,8 +244,15 @@ export const UserProfileEdit: React.FC<UserProfileEditProps> = ({
                   name="lastName"
                   value={formData.lastName}
                   onChange={handleChange}
-                  className="w-full bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base"
+                  className={`w-full bg-white border rounded-lg focus:ring-2 focus:ring-blue-400 p-3 text-slate-800 font-medium text-base ${
+                    validationErrors.lastName 
+                      ? 'border-red-500 focus:ring-red-400' 
+                      : 'border-slate-300'
+                  }`}
                 />
+                {validationErrors.lastName && (
+                  <p className="text-red-500 text-sm mt-1">{validationErrors.lastName}</p>
+                )}
               </div>
             </div>
           </div>

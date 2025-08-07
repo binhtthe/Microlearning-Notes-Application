@@ -33,6 +33,7 @@ import { useAtomExtraction } from "@/hooks/useAtomExtraction";
 // Utils and Services
 import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
+import { getCurrentUserId } from "@/utils/auth";
 
 
 const md = new MarkdownIt();
@@ -339,9 +340,19 @@ function EditNotePage() {
     toggleRecording(editor);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Image upload logic would go here
-    console.log('Image upload:', e.target.files);
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const userId = getCurrentUserId?.() || "anonymous";
+    showNotification("Extracting Text", "Processing image...", "info");
+    const extractedText = await noteService.extractTextFromImage(file, userId, title || "Note from image");
+    if (extractedText) {
+      // Insert text at cursor position instead of replacing all content
+      editor?.commands.insertContent(extractedText);
+      showNotification("Extracted Text", "Text extracted from image and inserted at cursor position.", "success");
+    } else {
+      showNotification("Extraction Failed", "Could not extract text from image.", "error");
+    }
   };
   // Atom extraction handlers
   const handleExtractAtoms = async () => {
