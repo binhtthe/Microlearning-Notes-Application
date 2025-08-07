@@ -54,25 +54,14 @@ namespace Common.Services
             try
             {
                 string title;
-                
-                switch (strategy)
+
+                // Force Hugging Face usage only
+                if (strategy != TitleGenerationStrategy.HuggingFace)
                 {
-                    case TitleGenerationStrategy.HuggingFace:
-                        title = await GenerateWithHuggingFace(content, options);
-                        break;
-
-                    case TitleGenerationStrategy.EnhancedText:
-                        title = GenerateWithEnhancedText(content, options);
-                        break;
-
-                    case TitleGenerationStrategy.Hybrid:
-                        title = await GenerateWithHybridApproach(content, options);
-                        break;
-
-                    default:
-                        title = GenerateWithEnhancedText(content, options);
-                        break;
+                    throw new InvalidOperationException($"Only Hugging Face strategy is allowed, but got: {strategy}");
                 }
+
+                title = await GenerateWithHuggingFace(content, options);
 
                 // Track analytics if enabled
                 if (_enableAnalytics)
@@ -112,26 +101,17 @@ namespace Common.Services
         /// </summary>
         private TitleGenerationStrategy DetermineStrategy(string content, TitleGenerationOptions options)
         {
-            // User explicitly disabled AI
-            if (!options.AllowAI || !_enableHuggingFace)
-                return TitleGenerationStrategy.EnhancedText;
+            // FORCE Hugging Face usage for ALL content
+            _logger.LogInformation("Forcing Hugging Face strategy for all content");
 
-            // Content too short or too long for AI
-            if (string.IsNullOrWhiteSpace(content) || content.Length < 50 || content.Length > 2000)
-                return TitleGenerationStrategy.EnhancedText;
-
-            // User explicitly requested AI
-            if (options.PreferAI)
-                return TitleGenerationStrategy.HuggingFace;
-
-            // Check if content would benefit from AI analysis
-            if (WouldBenefitFromAI(content))
+            // Validate that Hugging Face is enabled
+            if (!_enableHuggingFace)
             {
-                // Use hybrid approach for complex content
-                return options.UseHybridApproach ? TitleGenerationStrategy.Hybrid : TitleGenerationStrategy.HuggingFace;
+                throw new InvalidOperationException("Hugging Face is disabled but required for title generation");
             }
 
-            return TitleGenerationStrategy.EnhancedText;
+            // Always use Hugging Face - no fallbacks
+            return TitleGenerationStrategy.HuggingFace;
         }
 
         /// <summary>

@@ -111,8 +111,16 @@ namespace NoteManagementFunction.Handlers
                 }
 
                 // Auto-generate title if not provided or not meaningful
-                if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
+                _logger.LogInformation($"[TITLE DEBUG] Original title: '{createRequest.Title}'");
+                _logger.LogInformation($"[TITLE DEBUG] Title is null/empty: {string.IsNullOrWhiteSpace(createRequest.Title)}");
+
+                var isMeaningful = _titleGenerationService.IsMeaningfulTitle(createRequest.Title);
+                _logger.LogInformation($"[TITLE DEBUG] IsMeaningfulTitle result: {isMeaningful}");
+
+                if (string.IsNullOrWhiteSpace(createRequest.Title) || !isMeaningful)
                 {
+                    _logger.LogInformation("[TITLE DEBUG] Starting title generation...");
+
                     var options = new TitleGenerationOptions
                     {
                         ContentType = "note",
@@ -120,9 +128,22 @@ namespace NoteManagementFunction.Handlers
                         UseHybridApproach = true
                     };
 
-                    var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content, options);
-                    _logger.LogInformation($"Auto-generated note title: '{generatedTitle}' from content");
-                    createRequest.Title = generatedTitle;
+                    try
+                    {
+                        var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content, options);
+                        _logger.LogInformation($"[TITLE DEBUG] Generated title: '{generatedTitle}'");
+                        _logger.LogInformation($"Auto-generated note title: '{generatedTitle}' from content");
+                        createRequest.Title = generatedTitle;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError($"[TITLE DEBUG] Title generation failed: {ex.Message}");
+                        _logger.LogError($"[TITLE DEBUG] Exception details: {ex}");
+                    }
+                }
+                else
+                {
+                    _logger.LogInformation("[TITLE DEBUG] Title is meaningful, skipping generation");
                 }
 
                 // Authentication disabled - proceeding with note creation

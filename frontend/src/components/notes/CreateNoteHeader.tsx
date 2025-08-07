@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, FileText, Map, View, Sparkles } from "lucide-react";
+import { Menu, FileText, Network, View, Sparkles } from "lucide-react";
 import { AutoSaveStatusIndicator } from "./AutoSaveStatusIndicator";
 import { AutoSaveStatus } from "@/hooks/useNoteAutoSave";
 
@@ -155,26 +155,16 @@ export function CreateNoteHeader({
               <button
                 onClick={onMindmapClick}
                 className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 text-white ${
-                  !hasContent ? "cursor-not-allowed opacity-40" : "hover:opacity-90"
+                  !hasContent ? "cursor-not-allowed opacity-40" : ""
                 }`}
                 style={{
                   boxShadow: "var(--shadow-md)",
-                  backgroundColor: hasContent ? "#4e9af9" : "#97c7f4",
+                  backgroundColor: "#3b82f6",
                   transition: "all 0.2s ease",
-                }}
-                onMouseEnter={(e) => {
-                  if (hasContent) {
-                    e.currentTarget.style.backgroundColor = "#2563eb";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (hasContent) {
-                    e.currentTarget.style.backgroundColor = "#4e9af9";
-                  }
                 }}
                 disabled={!hasContent}
               >
-                <Map className="w-4 h-4" />
+                <Network className="w-4 h-4" />
                 <span>Generate Mindmap</span>
               </button>
             )}

@@ -49,14 +49,15 @@ def lambda_handler(event, context):
             'title': title,
             'contentType': content_type,
             'language': language,
-            'processingTimeMs': int(processing_time * 1000)
+            'processingTimeMs': int(processing_time * 1000),
+            'method': 'huggingface'
         })
         
     except Exception as e:
         logger.error(f"Error generating title: {str(e)}", exc_info=True)
         return create_response(500, {
-            'error': 'Internal server error',
-            'fallbackTitle': generate_fallback_title(event.get('body', {}).get('content', ''))
+            'error': f'Hugging Face model error: {str(e)}',
+            'message': 'Title generation requires Hugging Face models to be properly installed'
         })
 
 def generate_title(content: str, content_type: str = 'general', language: str = 'auto') -> str:
@@ -77,19 +78,19 @@ def generate_title(content: str, content_type: str = 'general', language: str = 
         # Load model (with caching)
         model = load_model(model_name)
         
-        # Generate title
-        if model:
-            title = generate_with_model(model, cleaned_content, content_type)
-            if title and len(title.strip()) >= 3:
-                return clean_generated_title(title)
-        
-        # Fallback to rule-based generation
-        logger.warning(f"Model generation failed, using fallback for content_type: {content_type}")
-        return generate_fallback_title(content)
-        
+        # Generate title - FORCE Hugging Face model usage
+        if not model:
+            raise Exception(f"Failed to load Hugging Face model: {model_name}")
+
+        title = generate_with_model(model, cleaned_content, content_type)
+        if not title or len(title.strip()) < 3:
+            raise Exception(f"Hugging Face model failed to generate valid title")
+
+        return clean_generated_title(title)
+
     except Exception as e:
         logger.error(f"Error in generate_title: {str(e)}")
-        return generate_fallback_title(content)
+        raise Exception(f"Hugging Face title generation failed: {str(e)}")
 
 def clean_content(content: str) -> str:
     """Clean and prepare content for title generation"""
@@ -179,14 +180,13 @@ def load_model(model_name: str):
         return _models_cache[model_name]
 
     try:
-        # Import here to avoid cold start delays if not needed
+        # Import Hugging Face transformers - REQUIRED
         try:
             from transformers import pipeline, AutoTokenizer, AutoModelForSeq2SeqLM
             import torch
         except ImportError as import_error:
-            logger.warning(f"Hugging Face transformers not available: {import_error}")
-            logger.info("Falling back to rule-based title generation")
-            return None
+            logger.error(f"Hugging Face transformers not available: {import_error}")
+            raise Exception(f"Required dependency missing: {import_error}. Please install transformers and torch.")
 
         logger.info(f"Loading model: {model_name}")
         start_time = time.time()
@@ -217,8 +217,7 @@ def load_model(model_name: str):
     except Exception as e:
         logger.error(f"Failed to load model {model_name}: {str(e)}")
         logger.error(f"Error details: {type(e).__name__}")
-        logger.info("Will use fallback title generation")
-        return None
+        raise Exception(f"Failed to load Hugging Face model {model_name}: {str(e)}")
 
 def generate_with_model(model, content: str, content_type: str) -> Optional[str]:
     """Generate title using the loaded model"""

@@ -68,26 +68,18 @@ namespace Common.Services
         /// </summary>
         public async Task<string> GenerateTitleAsync(string content, string contentType = "general", CancellationToken cancellationToken = default)
         {
-            // Always have a fallback ready
-            var fallbackTitle = _fallbackService.GenerateTitleFromContent(content, contentType);
-
-            // Check if Hugging Face is enabled and configured
+            // Force Hugging Face usage - NO FALLBACKS
             if (!_isEnabled || string.IsNullOrEmpty(_pythonLambdaUrl))
             {
-                _logger.LogDebug("Hugging Face title generation disabled or not configured, using fallback");
-                return fallbackTitle;
+                throw new InvalidOperationException("Hugging Face title generation is not properly configured. Python Lambda URL is required.");
             }
 
-            // Check if content is suitable for AI processing
-            if (!ShouldUseAI(content))
-            {
-                _logger.LogDebug("Content not suitable for AI processing, using fallback");
-                return fallbackTitle;
-            }
+            // Force AI processing for all content
+            _logger.LogInformation("Forcing Hugging Face title generation via Python Lambda");
 
             try
             {
-                // Call Python Lambda microservice
+                // Call Python Lambda microservice - REQUIRED
                 var aiTitle = await CallPythonLambda(content, contentType, cancellationToken);
 
                 // Validate AI-generated title
@@ -98,19 +90,16 @@ namespace Common.Services
                 }
                 else
                 {
-                    _logger.LogWarning("Python Lambda title failed validation, using fallback");
-                    return _useFallbackOnError ? fallbackTitle : aiTitle ?? fallbackTitle;
+                    throw new InvalidOperationException($"Python Lambda generated invalid title: '{aiTitle}'");
                 }
             }
             catch (OperationCanceledException)
             {
-                _logger.LogInformation("Python Lambda request cancelled, using fallback");
-                return _useFallbackOnError ? fallbackTitle : "Untitled";
+                throw new TimeoutException("Python Lambda request timed out. Hugging Face models are required.");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!(ex is InvalidOperationException || ex is TimeoutException))
             {
-                _logger.LogError(ex, "Error calling Python Lambda for title generation, using fallback");
-                return _useFallbackOnError ? fallbackTitle : "Untitled";
+                throw new InvalidOperationException($"Python Lambda error: {ex.Message}", ex);
             }
         }
 
