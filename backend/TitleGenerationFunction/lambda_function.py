@@ -11,7 +11,7 @@ import time
 from typing import Dict, Any, Optional
 
 # Configure logging
-# 10 - Removed platform constraints for PyTorch CPU installation
+# 11 - Fixed langdetect installation by removing platform constraints
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
