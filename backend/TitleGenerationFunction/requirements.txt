@@ -1,8 +1,16 @@
-# Ultra-minimal dependencies for Lambda deployment
-# This should definitely work and stay under size limits
+# Dependencies for Lambda deployment with Hugging Face support
+# GitHub Actions will handle installation and optimization
 
 boto3>=1.34.0
 requests>=2.31.0
 
-# Note: Hugging Face models are too large for direct Lambda deployment
-# Using enhanced rule-based title generation instead
+# Hugging Face transformers with CPU-only torch
+transformers>=4.30.0
+torch>=2.0.0,<2.1.0 --index-url https://download.pytorch.org/whl/cpu
+tokenizers>=0.13.0
+
+# Language detection
+langdetect>=1.0.9
+
+# Text processing
+nltk>=3.8.1
