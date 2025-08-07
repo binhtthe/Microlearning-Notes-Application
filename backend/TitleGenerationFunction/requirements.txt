@@ -1,17 +1,25 @@
-# Dependencies for Lambda deployment with Hugging Face transformers
-# AI-powered title generation using transformers library
-# Updated for GitHub Actions deployment
+# Python 3.13 compatible dependencies for Hugging Face title generation
+# Using T5-based model: fabiochiu/t5-base-medium-title-generation
 
-boto3>=1.34.0
-requests>=2.31.0
+# Core Hugging Face transformers and PyTorch
+transformers==4.35.2
+torch==2.1.1
+tokenizers==0.15.0
 
-# Hugging Face transformers for AI title generation
-transformers>=4.30.0
-torch>=2.0.0
-tokenizers>=0.13.0
+# Required for T5 model tokenization
+sentencepiece==0.1.99
+protobuf==3.20.3
 
-# Language detection
-langdetect>=1.0.9
+# AWS SDK and HTTP requests
+boto3==1.35.36
+requests==2.32.3
 
-# Text processing
-nltk>=3.8.1
+# Additional dependencies for model loading and processing
+safetensors==0.4.1
+huggingface-hub==0.19.4
+
+# Standard library modules used:
+# - json (for JSON parsing and request/response handling)
+# - time (for performance timing)
+# - logging (for logging functionality)
+# - re (for text processing - if needed for fallbacks)

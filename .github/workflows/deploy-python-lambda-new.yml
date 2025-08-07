@@ -168,27 +168,6 @@ jobs:
                   --only-binary=:all: --upgrade \
                   --no-cache-dir \
                   --force-reinstall
-              elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
-                echo "Installing dependencies for TitleGenerationFunction with ML packages"
-
-                # Install PyTorch CPU version first without platform constraints
-                echo "Installing PyTorch CPU version..."
-                pip install torch --index-url https://download.pytorch.org/whl/cpu -t . \
-                  --no-cache-dir
-
-                # Install other ML dependencies from PyPI
-                echo "Installing other ML dependencies..."
-                # Install packages that work with platform constraints
-                pip install transformers>=4.30.0 tokenizers>=0.13.0 nltk>=3.8.1 boto3>=1.34.0 requests>=2.31.0 -t . \
-                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
-                  --implementation cp \
-                  --python-version ${PYTHON_VERSION} \
-                  --only-binary=:all: \
-                  --no-cache-dir
-
-                # Install langdetect without platform constraints (it's a pure Python package)
-                echo "Installing langdetect..."
-                pip install langdetect>=1.0.9 -t . --no-cache-dir
               else
                 # Standard installation for other functions
                 pip install -r requirements.txt -t . \
@@ -297,29 +276,6 @@ jobs:
               fi
 
               echo "Cleanup completed"
-            elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
-              echo "Performing cleanup for TitleGenerationFunction with ML packages"
-              # Remove documentation and test files
-              find . -name "*.md" -delete 2>/dev/null || true
-              find . -name "*.rst" -delete 2>/dev/null || true
-              find . -name "*.txt" -not -name "requirements.txt" -delete 2>/dev/null || true
-              find . -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true
-              find . -name "*.so" -exec strip {} + 2>/dev/null || true
-
-              # Remove test directories for ML packages
-              rm -rf ./nltk/test 2>/dev/null || true
-              rm -rf ./nltk/corpus 2>/dev/null || true
-              rm -rf ./langdetect/tests 2>/dev/null || true
-
-              # Remove unnecessary NLTK data (will download what's needed at runtime)
-              rm -rf ./nltk_data 2>/dev/null || true
-
-              # Remove docs and examples
-              find . -type d -name "docs" -exec rm -rf {} + 2>/dev/null || true
-              find . -type d -name "examples" -exec rm -rf {} + 2>/dev/null || true
-              find . -type d -name "sample*" -exec rm -rf {} + 2>/dev/null || true
-
-              echo "TitleGenerationFunction cleanup completed"
             fi
             
             zip_file="${function_name,,}.zip"
@@ -390,15 +346,6 @@ jobs:
                   --timeout 300 \
                   --memory-size 1024 \
                   --region ${AWS_REGION}
-              elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
-                echo "Updating TitleGenerationFunction configuration for ML workloads"
-                aws lambda update-function-configuration \
-                  --function-name "$function_name" \
-                  --runtime python3.13 \
-                  --handler "lambda_function.lambda_handler" \
-                  --timeout 120 \
-                  --memory-size 1024 \
-                  --region ${AWS_REGION}
               else
                 echo "Updating standard function configuration for $function_name"
                 # Determine handler for non-AI_Agent_Service functions
@@ -425,10 +372,6 @@ jobs:
               if [[ "$function_name" == "AI_Agent_Service" ]]; then
                 handler_spec="lambda_function.handler"
                 timeout=300
-                memory=1024
-              elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
-                handler_spec="lambda_function.lambda_handler"
-                timeout=120
                 memory=1024
               else
                 handler="lambda_handler"
