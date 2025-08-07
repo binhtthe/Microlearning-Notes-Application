@@ -1,24 +1,4 @@
-# Python 3.13 compatible dependencies for Hugging Face title generation
-# Using T5-based model: fabiochiu/t5-base-medium-title-generation
-
-# Core Hugging Face transformers and PyTorch
-transformers>=4.35.0
-torch>=2.5.0
-tokenizers>=0.15.0
-
-# Required for T5 model tokenization
-sentencepiece>=0.1.99
-
-# AWS SDK and HTTP requests
-boto3>=1.35.0
-requests>=2.32.0
-
-# Additional dependencies for model loading and processing
-safetensors>=0.4.0
-huggingface-hub>=0.20.0
-
-# Standard library modules used:
-# - json (for JSON parsing and request/response handling)
-# - time (for performance timing)
-# - logging (for logging functionality)
-# - re (for text processing - if needed for fallbacks)
+# Essential dependencies for Hugging Face title generation
+transformers
+torch
+boto3
