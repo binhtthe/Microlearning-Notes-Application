@@ -11,7 +11,7 @@ import time
 from typing import Dict, Any, Optional
 
 # Configure logging
-# 9 - Fixed GitHub Actions workflow for PyTorch CPU installation
+# 10 - Removed platform constraints for PyTorch CPU installation
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 

@@ -171,16 +171,12 @@ jobs:
               elif [[ "$function_name" == "TitleGenerationFunction" ]]; then
                 echo "Installing dependencies for TitleGenerationFunction with ML packages"
 
-                # Install PyTorch CPU version first
+                # Install PyTorch CPU version first without platform constraints
                 echo "Installing PyTorch CPU version..."
                 pip install torch --index-url https://download.pytorch.org/whl/cpu -t . \
-                  --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
-                  --implementation cp \
-                  --python-version ${PYTHON_VERSION} \
-                  --only-binary=:all: \
                   --no-cache-dir
 
-                # Install other ML dependencies from PyPI
+                # Install other ML dependencies from PyPI with platform constraints
                 echo "Installing other ML dependencies..."
                 pip install transformers>=4.30.0 tokenizers>=0.13.0 langdetect>=1.0.9 nltk>=3.8.1 boto3>=1.34.0 requests>=2.31.0 -t . \
                   --platform manylinux2014_${LAMBDA_ARCHITECTURE} \
