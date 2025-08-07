@@ -43,9 +43,6 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ env.IAM_ROLE }}
-          role-session-name: GitHubActions-TitleGeneration
-          role-duration-seconds: 3600
 
       - name: Check for changes
         id: changes
@@ -72,6 +69,30 @@ jobs:
           echo "Repository: ${{ github.repository }}"
           echo "Changes detected: ${{ steps.changes.outputs.changed }}"
           echo "Force deploy: ${{ github.event.inputs.force_deploy }}"
+
+      - name: Check ECR permissions
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          echo "Checking ECR permissions..."
+          if ! aws ecr get-authorization-token --region ${{ env.AWS_REGION }} >/dev/null 2>&1; then
+            echo "❌ ECR permissions not available for this user."
+            echo "Please use the ZIP-based deployment workflow instead:"
+            echo "  .github/workflows/deploy-title-generation-zip.yml"
+            echo ""
+            echo "Or ask your AWS administrator to add these ECR permissions:"
+            echo "  - ecr:GetAuthorizationToken"
+            echo "  - ecr:BatchCheckLayerAvailability"
+            echo "  - ecr:GetDownloadUrlForLayer"
+            echo "  - ecr:BatchGetImage"
+            echo "  - ecr:DescribeRepositories"
+            echo "  - ecr:CreateRepository"
+            echo "  - ecr:InitiateLayerUpload"
+            echo "  - ecr:UploadLayerPart"
+            echo "  - ecr:CompleteLayerUpload"
+            echo "  - ecr:PutImage"
+            exit 1
+          fi
+          echo "✅ ECR permissions verified"
 
       - name: Login to Amazon ECR
         if: steps.changes.outputs.changed == 'true'
