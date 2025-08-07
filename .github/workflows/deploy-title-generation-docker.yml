@@ -159,11 +159,7 @@ jobs:
                 --memory-size 1024 \
                 --region ${{ env.AWS_REGION }} \
                 --description "Hugging Face title generation using Docker container" \
-                --environment Variables='{
-                  "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
-                  "HF_HOME":"/tmp/huggingface_cache",
-                  "PYTHONUNBUFFERED":"1"
-                }'
+                --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
 
               # Wait for function to be active
               aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
@@ -186,11 +182,7 @@ jobs:
                 --timeout 300 \
                 --memory-size 1024 \
                 --region ${{ env.AWS_REGION }} \
-                --environment Variables='{
-                  "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
-                  "HF_HOME":"/tmp/huggingface_cache",
-                  "PYTHONUNBUFFERED":"1"
-                }'
+                --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
 
               # Wait for configuration update to complete
               aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
@@ -209,11 +201,7 @@ jobs:
               --memory-size 1024 \
               --region ${{ env.AWS_REGION }} \
               --description "Hugging Face title generation using Docker container" \
-              --environment Variables='{
-                "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
-                "HF_HOME":"/tmp/huggingface_cache",
-                "PYTHONUNBUFFERED":"1"
-              }'
+              --environment Variables='{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}'
 
             # Wait for function to be active
             aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
