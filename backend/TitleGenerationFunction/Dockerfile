@@ -7,17 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV TRANSFORMERS_CACHE=/tmp/transformers_cache
 ENV HF_HOME=/tmp/huggingface_cache
 
-# Install system dependencies
-RUN yum update -y && \
-    yum install -y gcc g++ make && \
-    yum clean all
-
 # Copy requirements first for better caching
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 
-# Install Python dependencies
+# Install Python dependencies (using pre-compiled wheels)
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 # Copy function code
 COPY lambda_function.py ${LAMBDA_TASK_ROOT}/
