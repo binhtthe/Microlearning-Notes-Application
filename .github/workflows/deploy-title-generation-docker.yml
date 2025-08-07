@@ -127,38 +127,78 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         run: |
           echo "Deploying TitleGenerationFunction with Docker image..."
-          
-          # Check if function exists
+
+          # Check if function exists and get its package type
           if aws lambda get-function --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }} 2>/dev/null; then
-            echo "Function exists, updating code..."
-            
-            # Update function code with new image
-            aws lambda update-function-code \
-              --function-name ${{ env.FUNCTION_NAME }} \
-              --image-uri ${{ env.IMAGE_URI }} \
-              --region ${{ env.AWS_REGION }}
-            
-            # Wait for update to complete
-            aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
-            
-            # Update function configuration
-            aws lambda update-function-configuration \
-              --function-name ${{ env.FUNCTION_NAME }} \
-              --timeout 300 \
-              --memory-size 1024 \
-              --region ${{ env.AWS_REGION }} \
-              --environment Variables='{
-                "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
-                "HF_HOME":"/tmp/huggingface_cache",
-                "PYTHONUNBUFFERED":"1"
-              }'
-            
-            # Wait for configuration update to complete
-            aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
-            
+            echo "Function exists, checking package type..."
+
+            # Get current package type
+            PACKAGE_TYPE=$(aws lambda get-function --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }} --query 'Configuration.PackageType' --output text)
+            echo "Current package type: $PACKAGE_TYPE"
+
+            if [[ "$PACKAGE_TYPE" == "Zip" ]]; then
+              echo "Function exists with Zip package type. Cannot update to Image package type."
+              echo "Deleting existing function and recreating with Docker image..."
+
+              # Delete the existing function
+              aws lambda delete-function \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --region ${{ env.AWS_REGION }}
+
+              echo "Waiting for function deletion to complete..."
+              sleep 10
+
+              # Create new function with Docker image
+              echo "Creating new function with Docker image..."
+              aws lambda create-function \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --role ${{ env.IAM_ROLE }} \
+                --code ImageUri=${{ env.IMAGE_URI }} \
+                --package-type Image \
+                --timeout 300 \
+                --memory-size 1024 \
+                --region ${{ env.AWS_REGION }} \
+                --description "Hugging Face title generation using Docker container" \
+                --environment Variables='{
+                  "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
+                  "HF_HOME":"/tmp/huggingface_cache",
+                  "PYTHONUNBUFFERED":"1"
+                }'
+
+              # Wait for function to be active
+              aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+
+            elif [[ "$PACKAGE_TYPE" == "Image" ]]; then
+              echo "Function exists with Image package type. Updating code..."
+
+              # Update function code with new image
+              aws lambda update-function-code \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --image-uri ${{ env.IMAGE_URI }} \
+                --region ${{ env.AWS_REGION }}
+
+              # Wait for update to complete
+              aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+
+              # Update function configuration
+              aws lambda update-function-configuration \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --timeout 300 \
+                --memory-size 1024 \
+                --region ${{ env.AWS_REGION }} \
+                --environment Variables='{
+                  "TRANSFORMERS_CACHE":"/tmp/transformers_cache",
+                  "HF_HOME":"/tmp/huggingface_cache",
+                  "PYTHONUNBUFFERED":"1"
+                }'
+
+              # Wait for configuration update to complete
+              aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+            fi
+
           else
-            echo "Creating new function..."
-            
+            echo "Function does not exist. Creating new function with Docker image..."
+
             # Create new function with Docker image
             aws lambda create-function \
               --function-name ${{ env.FUNCTION_NAME }} \
@@ -174,7 +214,7 @@ jobs:
                 "HF_HOME":"/tmp/huggingface_cache",
                 "PYTHONUNBUFFERED":"1"
               }'
-            
+
             # Wait for function to be active
             aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
           fi
