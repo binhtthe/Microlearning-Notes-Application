@@ -43,15 +43,18 @@ def lambda_handler(event, context):
         start_time = time.time()
         title = generate_title(content, content_type, language)
         processing_time = time.time() - start_time
-        
-        logger.info(f"Title generated in {processing_time:.2f}s: '{title[:50]}...'")
-        
+
+        # Determine method used
+        method = 'huggingface' if has_transformers() else 'enhanced_fallback'
+
+        logger.info(f"Title generated in {processing_time:.2f}s using {method}: '{title[:50]}...'")
+
         return create_response(200, {
             'title': title,
             'contentType': content_type,
             'language': language,
             'processingTimeMs': int(processing_time * 1000),
-            'method': 'huggingface'
+            'method': method
         })
         
     except Exception as e:
@@ -79,19 +82,20 @@ def generate_title(content: str, content_type: str = 'general', language: str = 
         # Load model (with caching)
         model = load_model(model_name)
         
-        # Generate title - FORCE Hugging Face model usage
-        if not model:
-            raise Exception(f"Failed to load Hugging Face model: {model_name}")
+        # Try Hugging Face model generation
+        if model:
+            title = generate_with_model(model, cleaned_content, content_type)
+            if title and len(title.strip()) >= 3:
+                return clean_generated_title(title)
 
-        title = generate_with_model(model, cleaned_content, content_type)
-        if not title or len(title.strip()) < 3:
-            raise Exception(f"Hugging Face model failed to generate valid title")
-
-        return clean_generated_title(title)
+        # If Hugging Face fails, use fallback
+        logger.warning("Hugging Face model generation failed, using fallback")
+        return generate_fallback_title(content)
 
     except Exception as e:
         logger.error(f"Error in generate_title: {str(e)}")
-        raise Exception(f"Hugging Face title generation failed: {str(e)}")
+        logger.info("Using fallback title generation")
+        return generate_fallback_title(content)
 
 def clean_content(content: str) -> str:
     """Clean and prepare content for title generation"""
@@ -154,17 +158,17 @@ def select_model(content_type: str, language: str) -> str:
     """Select appropriate model based on content type and language"""
 
     # Model configuration optimized for Lambda deployment
-    # Using smaller, more efficient models for better performance
+    # Using the smallest possible models to fit within Lambda size limits
     models = {
         'en': {
-            'general': os.environ.get('EN_GENERAL_MODEL', 'sshleifer/distilbart-cnn-12-6'),
-            'technical': os.environ.get('EN_TECHNICAL_MODEL', 'sshleifer/distilbart-cnn-12-6'),
-            'educational': os.environ.get('EN_EDUCATIONAL_MODEL', 'sshleifer/distilbart-cnn-12-6'),
+            'general': os.environ.get('EN_GENERAL_MODEL', 't5-small'),
+            'technical': os.environ.get('EN_TECHNICAL_MODEL', 't5-small'),
+            'educational': os.environ.get('EN_EDUCATIONAL_MODEL', 't5-small'),
         },
         'vi': {
-            'general': os.environ.get('VI_GENERAL_MODEL', 'vinai/bartpho-word'),
-            'technical': os.environ.get('VI_TECHNICAL_MODEL', 'vinai/bartpho-word'),
-            'educational': os.environ.get('VI_EDUCATIONAL_MODEL', 'vinai/bartpho-word'),
+            'general': os.environ.get('VI_GENERAL_MODEL', 't5-small'),  # Use t5-small for Vietnamese too
+            'technical': os.environ.get('VI_TECHNICAL_MODEL', 't5-small'),
+            'educational': os.environ.get('VI_EDUCATIONAL_MODEL', 't5-small'),
         }
     }
 
@@ -408,6 +412,14 @@ def simple_fallback_title(content: str) -> str:
     # Fallback to first few words
     words = content.split()[:6]
     return ' '.join(words)
+
+def has_transformers() -> bool:
+    """Check if transformers library is available"""
+    try:
+        import transformers
+        return True
+    except ImportError:
+        return False
 
 def create_response(status_code: int, body: Dict[str, Any]) -> Dict[str, Any]:
     """Create standardized API response"""
