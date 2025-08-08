@@ -98,7 +98,7 @@ namespace NotificationFunction.Tests.TestHelpers
         protected async Task<Notification> CreateTestNotificationAsync(string userId = null, string type = "STUDY_REMINDER", string subType = "daily_reminder")
         {
             userId ??= GenerateTestUserId();
-            
+
             var notification = new Notification
             {
                 NotificationId = GenerateTestNotificationId(),
@@ -113,6 +113,30 @@ namespace NotificationFunction.Tests.TestHelpers
                 Status = "PENDING",
                 ScheduledFor = DateTime.UtcNow,
                 CreatedAt = DateTime.UtcNow
+            };
+
+            return await _notificationRepository.CreateAsync(notification);
+        }
+
+        protected async Task<Notification> CreateTestSentNotificationAsync(string userId = null, string type = "STUDY_REMINDER", string subType = "daily_reminder")
+        {
+            userId ??= GenerateTestUserId();
+
+            var notification = new Notification
+            {
+                NotificationId = GenerateTestNotificationId(),
+                UserId = userId,
+                Type = type,
+                SubType = subType,
+                Priority = "MEDIUM",
+                Title = "Test Notification",
+                Body = "This is a test notification",
+                ActionText = "Test Action",
+                ActionUrl = "/test",
+                Status = "SENT", // User-visible status
+                ScheduledFor = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow,
+                SentAt = DateTime.UtcNow
             };
 
             return await _notificationRepository.CreateAsync(notification);

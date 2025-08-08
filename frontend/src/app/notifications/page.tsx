@@ -1,32 +1,29 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Bell, Search, Filter, X } from 'lucide-react';
+import { Bell, Search, Filter, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 import { NotificationList } from '@/components/notifications';
-import { Notification, NotificationType, NotificationStatus, NotificationPriority } from '@/types/notification';
+import { Notification, NotificationType, NotificationStatus, NotificationPriority, UserVisibleNotificationStatus } from '@/types/notification';
 
 const NotificationsPage: React.FC = () => {
-  const [selectedNotification, setSelectedNotification] = useState<Notification | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalNotifications, setTotalNotifications] = useState(0);
+  const notificationsPerPage = 10;
 
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<NotificationType | 'ALL'>('ALL');
-  const [statusFilter, setStatusFilter] = useState<NotificationStatus | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<UserVisibleNotificationStatus | 'ALL'>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<NotificationPriority | 'ALL'>('ALL');
   const [showFilters, setShowFilters] = useState(false);
 
-  const handleNotificationClick = (notification: Notification) => {
-    setSelectedNotification(notification);
-  };
-
-  const handleCloseDetail = () => {
-    setSelectedNotification(null);
-  };
-
   const handleSearchChange = (value: string) => {
     setSearchTerm(value);
+    setCurrentPage(1); // Reset to first page when searching
   };
 
   const handleClearFilters = () => {
@@ -34,9 +31,23 @@ const NotificationsPage: React.FC = () => {
     setTypeFilter('ALL');
     setStatusFilter('ALL');
     setPriorityFilter('ALL');
+    setCurrentPage(1); // Reset to first page when clearing filters
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
+  const handleTotalNotificationsChange = (total: number) => {
+    setTotalNotifications(total);
   };
 
   const hasActiveFilters = searchTerm || typeFilter !== 'ALL' || statusFilter !== 'ALL' || priorityFilter !== 'ALL';
+
+  // Pagination calculations
+  const totalPages = Math.ceil(totalNotifications / notificationsPerPage);
+  const startIndex = (currentPage - 1) * notificationsPerPage;
+  const endIndex = Math.min(startIndex + notificationsPerPage, totalNotifications);
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
@@ -52,7 +63,10 @@ const NotificationsPage: React.FC = () => {
           {/* Header */}
           <div className="mb-6">
             <h1 className="text-2xl font-bold text-[var(--foreground)] mb-2">Notifications</h1>
-            <p className="text-[var(--muted-foreground)]">Stay updated with your learning progress and system updates</p>
+            <p className="text-[var(--muted-foreground)]">
+              View your delivered notifications and stay updated with your learning progress.
+              Only successfully delivered notifications are shown here.
+            </p>
           </div>
 
           {/* Search and Filter Bar */}
@@ -96,7 +110,9 @@ const NotificationsPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-[var(--card)] rounded-lg border border-[var(--border)]">
                 {/* Type Filter */}
                 <div>
-                  <label className="block text-sm font-medium text-[var(--foreground)] mb-2">Type</label>
+                  <label className="block text-sm font-medium text-[var(--foreground)] mb-2">
+                    Notification Type
+                  </label>
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value as NotificationType | 'ALL')}
@@ -107,22 +123,21 @@ const NotificationsPage: React.FC = () => {
                     <option value="ACHIEVEMENT">Achievements</option>
                     <option value="CONTENT_UPDATE">Content Updates</option>
                     <option value="PROGRESS_ALERT">Progress Alerts</option>
-                    <option value="SYSTEM">System</option>
+                    <option value="SYSTEM">System Updates</option>
                   </select>
                 </div>
 
-                {/* Status Filter */}
+                {/* Status Filter - Only user-visible statuses */}
                 <div>
                   <label className="block text-sm font-medium text-[var(--foreground)] mb-2">Status</label>
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as NotificationStatus | 'ALL')}
+                    onChange={(e) => setStatusFilter(e.target.value as UserVisibleNotificationStatus | 'ALL')}
                     className="w-full border border-[var(--border)] bg-[var(--background)] rounded-lg py-2 px-3 text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                   >
-                    <option value="ALL">All Status</option>
-                    <option value="PENDING">Pending</option>
+                    <option value="ALL">All Notifications</option>
                     <option value="SENT">Unread</option>
-                    <option value="read">Read</option>
+                    <option value="READ">Read</option>
                     <option value="DISMISSED">Dismissed</option>
                   </select>
                 </div>
@@ -160,126 +175,116 @@ const NotificationsPage: React.FC = () => {
           </div>
 
           {/* Content */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Main Content */}
-            <div className="lg:col-span-2">
-              <div className="bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)]">
-                {/* Results Summary */}
-                {(searchTerm || hasActiveFilters) && (
-                  <div className="px-6 py-3 border-b border-[var(--border)] bg-[var(--muted)] rounded-t-lg">
-                    <div className="flex items-center justify-between">
-                      <div className="text-sm text-[var(--muted-foreground)]">
-                        {searchTerm && (
-                          <span>
-                            Search results for "<span className="font-medium text-[var(--foreground)]">{searchTerm}</span>"
-                          </span>
-                        )}
-                        {hasActiveFilters && !searchTerm && (
-                          <span>Filtered notifications</span>
-                        )}
-                      </div>
-                      {hasActiveFilters && (
-                        <button
-                          onClick={handleClearFilters}
-                          className="text-xs text-[var(--primary)] hover:text-[var(--primary)]/80 font-medium"
-                        >
-                          Clear filters
-                        </button>
-                      )}
-                    </div>
+          <div className="bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)]">
+            {/* Results Summary */}
+            {(searchTerm || hasActiveFilters) && (
+              <div className="px-6 py-3 border-b border-[var(--border)] bg-[var(--muted)] rounded-t-lg">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-[var(--muted-foreground)]">
+                    {searchTerm && (
+                      <span>
+                        Search results for "<span className="font-medium text-[var(--foreground)]">{searchTerm}</span>"
+                      </span>
+                    )}
+                    {hasActiveFilters && !searchTerm && (
+                      <span>Filtered notifications</span>
+                    )}
                   </div>
-                )}
-
-                <div className="p-6">
-                  <NotificationList
-                    onNotificationClick={handleNotificationClick}
-                    limit={50}
-                    searchTerm={searchTerm}
-                    typeFilter={typeFilter}
-                    statusFilter={statusFilter}
-                    priorityFilter={priorityFilter}
-                  />
+                  {hasActiveFilters && (
+                    <button
+                      onClick={handleClearFilters}
+                      className="text-xs text-[var(--primary)] hover:text-[var(--primary)]/80 font-medium"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
               </div>
+            )}
+
+            <div className="p-6">
+              <NotificationList
+                limit={notificationsPerPage}
+                currentPage={currentPage}
+                searchTerm={searchTerm}
+                typeFilter={typeFilter}
+                statusFilter={statusFilter}
+                priorityFilter={priorityFilter}
+                onTotalChange={handleTotalNotificationsChange}
+              />
             </div>
 
-            {/* Sidebar */}
-            <div className="lg:col-span-1">
-              {selectedNotification ? (
-                /* Notification Detail */
-                <div className="bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)] p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-[var(--foreground)]">Notification Details</h3>
-                    <button
-                      onClick={handleCloseDetail}
-                      className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                    >
-                      ×
-                    </button>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <h4 className="font-medium text-[var(--foreground)] mb-2">
-                        {selectedNotification.title}
-                      </h4>
-                      <p className="text-[var(--muted-foreground)] text-sm">
-                        {selectedNotification.body}
-                      </p>
-                    </div>
-
-                    <div className="border-t border-[var(--border)] pt-4">
-                      <dl className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <dt className="text-[var(--muted-foreground)]">Type:</dt>
-                          <dd className="text-[var(--foreground)] capitalize">
-                            {selectedNotification.type.toLowerCase().replace('_', ' ')}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <dt className="text-[var(--muted-foreground)]">Priority:</dt>
-                          <dd className="text-[var(--foreground)] capitalize">
-                            {selectedNotification.priority.toLowerCase()}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <dt className="text-[var(--muted-foreground)]">Status:</dt>
-                          <dd className="text-[var(--foreground)] capitalize">
-                            {selectedNotification.status.toLowerCase()}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <dt className="text-[var(--muted-foreground)]">Created:</dt>
-                          <dd className="text-[var(--foreground)]">
-                            {new Date(selectedNotification.createdAt).toLocaleString()}
-                          </dd>
-                        </div>
-                        {selectedNotification.readAt && (
-                          <div className="flex justify-between text-sm">
-                            <dt className="text-[var(--muted-foreground)]">Read:</dt>
-                            <dd className="text-[var(--foreground)]">
-                              {new Date(selectedNotification.readAt).toLocaleString()}
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                    </div>
-                  </div>
+            {/* Pagination Controls */}
+            {totalNotifications > 0 && (
+              <div className="flex items-center justify-between px-6 py-4 border-t border-[var(--border)]">
+                {/* Pagination Info */}
+                <div className="text-sm text-[var(--muted-foreground)]">
+                  Showing {startIndex + 1}-{endIndex} of {totalNotifications} notifications
                 </div>
-              ) : (
-                /* Notification Help */
-                <div className="bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)] p-6">
-                  <h3 className="text-lg font-semibold text-[var(--foreground)] mb-4">Notification Details</h3>
-                  <div className="text-center py-8">
-                    <Bell className="w-12 h-12 text-[var(--muted-foreground)] mx-auto mb-4" />
-                    <p className="text-sm text-[var(--muted-foreground)]">
-                      Click on a notification to view its details here.
-                    </p>
-                  </div>
+
+                {/* Pagination Controls */}
+                <div className="flex items-center space-x-2">
+                  {/* Previous Button */}
+                  <button
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === 1
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  {/* Page Numbers */}
+                  {(() => {
+                    const pages = [];
+                    const maxVisiblePages = 3;
+                    if (totalPages <= maxVisiblePages) {
+                      for (let i = 1; i <= totalPages; i++) pages.push(i);
+                    } else {
+                      if (currentPage <= 2) {
+                        pages.push(1, 2, 3);
+                      } else if (currentPage >= totalPages - 1) {
+                        pages.push(totalPages - 2, totalPages - 1, totalPages);
+                      } else {
+                        pages.push(currentPage - 1, currentPage, currentPage + 1);
+                      }
+                    }
+                    return pages.map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
+                          currentPage === pageNum
+                            ? 'bg-[var(--primary)] text-white'
+                            : 'hover:bg-[var(--accent)] text-[var(--muted-foreground)]'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ));
+                  })()}
+
+                  {/* Next Button */}
+                  <button
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
+                      currentPage === totalPages
+                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        : 'hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
+
+
         </div>
       </main>
     </div>

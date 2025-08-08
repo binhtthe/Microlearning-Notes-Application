@@ -9,6 +9,7 @@ namespace Common.Repositories
     {
         Task<Notification> GetByIdAsync(string notificationId, string userId);
         Task<List<Notification>> GetByUserIdAsync(string userId, int limit = 50, string lastEvaluatedKey = null);
+        Task<List<Notification>> GetUserVisibleNotificationsAsync(string userId, int limit = 50, string lastEvaluatedKey = null);
         Task<List<Notification>> GetByUserIdAndTypeAsync(string userId, string type, int limit = 50);
         Task<List<Notification>> GetByUserIdAndStatusAsync(string userId, string status, int limit = 50);
         Task<List<Notification>> GetPendingNotificationsAsync(DateTime? scheduledBefore = null, int limit = 100);

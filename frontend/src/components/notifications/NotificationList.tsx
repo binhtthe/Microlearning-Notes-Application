@@ -3,27 +3,29 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Check, X, Clock, AlertCircle, Info, Trophy, BookOpen, Settings } from 'lucide-react';
 import { notificationService } from '@/services/notificationService';
-import { Notification, NotificationType, NotificationStatus, NotificationPriority } from '@/types/notification';
+import { Notification, NotificationType, NotificationStatus, NotificationPriority, UserVisibleNotificationStatus } from '@/types/notification';
 
 interface NotificationListProps {
   className?: string;
   limit?: number;
+  currentPage?: number;
   showFilters?: boolean;
-  onNotificationClick?: (notification: Notification) => void;
   searchTerm?: string;
   typeFilter?: NotificationType | 'ALL';
-  statusFilter?: NotificationStatus | 'ALL';
+  statusFilter?: UserVisibleNotificationStatus | 'ALL';
   priorityFilter?: NotificationPriority | 'ALL';
+  onTotalChange?: (total: number) => void;
 }
 
 const NotificationList: React.FC<NotificationListProps> = ({
   className = '',
-  limit = 20,
-  onNotificationClick,
+  limit = 10,
+  currentPage = 1,
   searchTerm = '',
   typeFilter = 'ALL',
   statusFilter = 'ALL',
-  priorityFilter = 'ALL'
+  priorityFilter = 'ALL',
+  onTotalChange
 }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
@@ -54,17 +56,26 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
   useEffect(() => {
     loadNotifications();
-  }, [searchTerm, typeFilter, statusFilter, priorityFilter, limit]);
+  }, [searchTerm, typeFilter, statusFilter, priorityFilter, limit, currentPage]);
 
   const loadNotifications = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const params: any = { limit };
+      const params: any = {
+        limit,
+        // For pagination, we can use offset-based approach if the backend supports it
+        // or implement client-side pagination for now
+      };
 
+      // Only allow user-visible status filters
       if (statusFilter !== 'ALL') {
-        params.status = [statusFilter];
+        // Ensure we only filter by user-visible statuses
+        const userVisibleStatuses = ['SENT', 'READ', 'DISMISSED'];
+        if (userVisibleStatuses.includes(statusFilter)) {
+          params.status = [statusFilter];
+        }
       }
 
       if (typeFilter !== 'ALL') {
@@ -73,24 +84,34 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
       const response = await notificationService.getNotifications(params);
 
-
-
       if (response.success && response.data) {
         // Handle both API response formats: data.notifications or data.items
         const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
+        const totalCount = (response.data as any).totalCount || (response.data as any).count || notificationArray.length;
 
         if (Array.isArray(notificationArray)) {
           setNotifications(notificationArray);
           setError(null); // Clear any previous errors
+
+          // Notify parent component of total count for pagination
+          if (onTotalChange) {
+            onTotalChange(totalCount);
+          }
         } else {
           console.warn('No notifications array found in response:', response);
           setNotifications([]);
           setError('No notifications found');
+          if (onTotalChange) {
+            onTotalChange(0);
+          }
         }
       } else {
         console.warn('Unexpected notification response format:', response);
         setNotifications([]);
         setError(response.message || 'Failed to load notifications');
+        if (onTotalChange) {
+          onTotalChange(0);
+        }
       }
     } catch (err) {
       setError('An error occurred while loading notifications');
@@ -155,15 +176,47 @@ const NotificationList: React.FC<NotificationListProps> = ({
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'URGENT':
-        return 'border-l-red-500 bg-red-50';
+        return 'bg-white border-l-4 border-l-red-500 shadow-sm hover:shadow-lg';
       case 'HIGH':
-        return 'border-l-orange-500 bg-orange-50';
+        return 'bg-white border-l-4 border-l-orange-500 shadow-sm hover:shadow-lg';
       case 'MEDIUM':
-        return 'border-l-yellow-500 bg-yellow-50';
+        return 'bg-white border-l-4 border-l-blue-500 shadow-sm hover:shadow-lg';
       case 'LOW':
-        return 'border-l-blue-500 bg-blue-50';
+        return 'bg-white border-l-4 border-l-gray-400 shadow-sm hover:shadow-lg';
       default:
-        return 'border-l-gray-500 bg-gray-50';
+        return 'bg-white border-l-4 border-l-gray-400 shadow-sm hover:shadow-lg';
+    }
+  };
+
+  const getPriorityBadge = (priority: string) => {
+    switch (priority) {
+      case 'URGENT':
+        return 'bg-red-50 text-red-700 ring-1 ring-red-200';
+      case 'HIGH':
+        return 'bg-orange-50 text-orange-700 ring-1 ring-orange-200';
+      case 'MEDIUM':
+        return 'bg-blue-50 text-blue-700 ring-1 ring-blue-200';
+      case 'LOW':
+        return 'bg-gray-50 text-gray-600 ring-1 ring-gray-200';
+      default:
+        return 'bg-gray-50 text-gray-600 ring-1 ring-gray-200';
+    }
+  };
+
+  const getTypeIcon = (type: NotificationType) => {
+    switch (type) {
+      case 'STUDY_REMINDER':
+        return { icon: '📚', color: 'bg-blue-50 text-blue-600 ring-1 ring-blue-200' };
+      case 'ACHIEVEMENT':
+        return { icon: '🏆', color: 'bg-yellow-50 text-yellow-600 ring-1 ring-yellow-200' };
+      case 'CONTENT_UPDATE':
+        return { icon: '📝', color: 'bg-green-50 text-green-600 ring-1 ring-green-200' };
+      case 'PROGRESS_ALERT':
+        return { icon: '⚡', color: 'bg-orange-50 text-orange-600 ring-1 ring-orange-200' };
+      case 'SYSTEM':
+        return { icon: '⚙️', color: 'bg-purple-50 text-purple-600 ring-1 ring-purple-200' };
+      default:
+        return { icon: '📢', color: 'bg-gray-50 text-gray-600 ring-1 ring-gray-200' };
     }
   };
 
@@ -206,63 +259,112 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
   return (
     <div className={`space-y-4 ${className}`}>
-
+      {/* Only user-visible notifications are shown (SENT, READ, DISMISSED) */}
+      {/* System-level statuses (PENDING, FAILED) are filtered out by the backend */}
 
       {safeNotifications.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
-          <Bell className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-          <p>No notifications found</p>
+        <div className="text-center py-16">
+          <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-2xl flex items-center justify-center shadow-sm">
+            <Bell className="w-10 h-10 text-blue-500" />
+          </div>
+          <h3 className="text-xl font-semibold text-gray-900 mb-3">All caught up!</h3>
+          <p className="text-gray-500 max-w-sm mx-auto leading-relaxed">
+            You have no new notifications. We'll let you know when something important happens.
+          </p>
+          <div className="mt-6 flex items-center justify-center space-x-2 text-xs text-gray-400">
+            <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+            <span>Notifications are enabled</span>
+          </div>
         </div>
       ) : (
-        <div className="space-y-2">
-          {safeNotifications.map((notification) => (
-            <div
-              key={notification.notificationId}
-              onClick={() => onNotificationClick?.(notification)}
-              className={`
-                p-4 border-l-4 rounded-lg cursor-pointer transition-all hover:shadow-md
-                ${getPriorityColor(notification.priority)}
-                ${notification.status === 'READ' ? 'opacity-75' : ''}
-              `}
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex items-start space-x-3 flex-1">
-                  {getNotificationIcon(notification.type)}
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-medium text-gray-900 truncate">
-                      {notification.title}
-                    </h4>
-                    <p className="text-sm text-gray-600 mt-1 line-clamp-2">
-                      {notification.body}
-                    </p>
-                    <div className="flex items-center space-x-4 mt-2 text-xs text-gray-500">
-                      <span>{formatDate(notification.createdAt)}</span>
-                      <span className="capitalize">{notification.type.toLowerCase().replace('_', ' ')}</span>
-                      <span className="capitalize">{notification.priority.toLowerCase()}</span>
+        <div className="space-y-4">
+          {safeNotifications.map((notification) => {
+            const typeInfo = getTypeIcon(notification.type);
+            return (
+              <div
+                key={notification.notificationId}
+                className={`
+                  group relative rounded-2xl border border-gray-200 transition-all duration-300 ease-out
+                  hover:border-gray-300 hover:shadow-xl hover:-translate-y-0.5
+                  ${getPriorityColor(notification.priority)}
+                  ${notification.status === 'READ' ? 'opacity-75' : ''}
+                `}
+              >
+                {/* Main content area */}
+                <div className="p-6">
+                  {/* Header section */}
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-start space-x-4 flex-1 min-w-0">
+                      {/* Type icon with emoji */}
+                      <div className={`flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-lg ${typeInfo.color}`}>
+                        <span className="text-xl">{typeInfo.icon}</span>
+                      </div>
+
+                      {/* Content */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center space-x-3 mb-2">
+                          <h3 className="text-lg font-semibold text-gray-900 truncate">
+                            {notification.title}
+                          </h3>
+                          {notification.status === 'SENT' && (
+                            <div className="flex-shrink-0 w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse"></div>
+                          )}
+                        </div>
+                        <p className="text-gray-600 leading-relaxed line-clamp-2 text-sm">
+                          {notification.body}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Action buttons */}
+                    <div className="flex items-center space-x-2 ml-6 flex-shrink-0">
+                      {notification.status !== 'READ' && (
+                        <button
+                          onClick={(e) => handleMarkAsRead(notification.notificationId, e)}
+                          className="group/btn p-2.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-xl transition-all duration-200 hover:scale-105"
+                          title="Mark as read"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        onClick={(e) => handleDismiss(notification.notificationId, e)}
+                        className="group/btn p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-200 hover:scale-105"
+                        title="Dismiss"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Footer section */}
+                  <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                    <div className="flex items-center space-x-6 text-xs text-gray-500">
+                      <div className="flex items-center space-x-1.5">
+                        <div className="w-3 h-3 rounded-full bg-gray-200 flex items-center justify-center">
+                          <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
+                        </div>
+                        <span className="font-medium">{formatDate(notification.createdAt)}</span>
+                      </div>
+                      <div className="flex items-center space-x-1.5">
+                        <div className="w-3 h-3 rounded-full bg-gray-200 flex items-center justify-center">
+                          <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
+                        </div>
+                        <span className="capitalize font-medium">
+                          {notification.type.toLowerCase().replace('_', ' ')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Priority badge */}
+                    <div className={`px-3 py-1.5 rounded-full text-xs font-semibold ${getPriorityBadge(notification.priority)}`}>
+                      {notification.priority.toLowerCase()}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center space-x-2 ml-4">
-                  {notification.status !== 'READ' && (
-                    <button
-                      onClick={(e) => handleMarkAsRead(notification.notificationId, e)}
-                      className="p-1 text-gray-400 hover:text-green-600 transition-colors"
-                      title="Mark as read"
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    onClick={(e) => handleDismiss(notification.notificationId, e)}
-                    className="p-1 text-gray-400 hover:text-red-600 transition-colors"
-                    title="Dismiss"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

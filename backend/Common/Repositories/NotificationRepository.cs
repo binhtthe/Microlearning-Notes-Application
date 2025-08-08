@@ -337,7 +337,7 @@ namespace Common.Repositories
                     TableName = _tableName,
                     IndexName = "UserNotificationsIndex",
                     KeyConditionExpression = "UserId = :userId",
-                    FilterExpression = "#status IN (:pending, :sent)",
+                    FilterExpression = "#status = :sent", // Only count SENT notifications as unread for users
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -345,7 +345,6 @@ namespace Common.Repositories
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":userId"] = new AttributeValue { S = userId },
-                        [":pending"] = new AttributeValue { S = "PENDING" },
                         [":sent"] = new AttributeValue { S = "SENT" }
                     },
                     Select = Select.COUNT
@@ -370,9 +369,17 @@ namespace Common.Repositories
                     TableName = _tableName,
                     IndexName = "UserNotificationsIndex",
                     KeyConditionExpression = "UserId = :userId",
+                    FilterExpression = "#status IN (:sent, :read, :dismissed)", // Only count user-visible notifications
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#status"] = "Status"
+                    },
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
-                        [":userId"] = new AttributeValue { S = userId }
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":sent"] = new AttributeValue { S = "SENT" },
+                        [":read"] = new AttributeValue { S = "READ" },
+                        [":dismissed"] = new AttributeValue { S = "DISMISSED" }
                     },
                     Select = Select.COUNT
                 };
@@ -383,6 +390,49 @@ namespace Common.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"[NotificationRepository] Error getting total count: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<List<Notification>> GetUserVisibleNotificationsAsync(string userId, int limit = 50, string lastEvaluatedKey = null)
+        {
+            try
+            {
+                Console.WriteLine($"[NotificationRepository] Getting user-visible notifications for user {userId}, limit: {limit}");
+
+                var request = new QueryRequest
+                {
+                    TableName = _tableName,
+                    IndexName = "UserNotificationsIndex",
+                    KeyConditionExpression = "UserId = :userId",
+                    FilterExpression = "#status IN (:sent, :read, :dismissed)", // Only return user-visible notifications
+                    ExpressionAttributeNames = new Dictionary<string, string>
+                    {
+                        ["#status"] = "Status"
+                    },
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":userId"] = new AttributeValue { S = userId },
+                        [":sent"] = new AttributeValue { S = "SENT" },
+                        [":read"] = new AttributeValue { S = "READ" },
+                        [":dismissed"] = new AttributeValue { S = "DISMISSED" }
+                    },
+                    ScanIndexForward = false, // Most recent first
+                    Limit = limit
+                };
+
+                if (!string.IsNullOrEmpty(lastEvaluatedKey))
+                {
+                    // Parse lastEvaluatedKey if needed for pagination
+                    // Implementation depends on your pagination strategy
+                }
+
+                var response = await _dynamoDb.QueryAsync(request);
+                return response.Items.Select(MapFromDynamoDb).ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NotificationRepository] Error getting user-visible notifications: {ex.Message}");
                 throw;
             }
         }

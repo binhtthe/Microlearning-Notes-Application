@@ -90,8 +90,8 @@ namespace NotificationFunction
                 // Route the request to appropriate handler
                 var response = method switch
                 {
-                    // Notification CRUD operations
-                    "POST" when path.EndsWith("/notifications") => await _createNotificationHandler.HandleAsync(request, context),
+                    // Notification CRUD operations - Direct creation disabled (system-only via templates)
+                    // "POST" when path.EndsWith("/notifications") => await _createNotificationHandler.HandleAsync(request, context),
                     "GET" when path.EndsWith("/notifications") => await _getNotificationsHandler.HandleAsync(request, context),
                     "GET" when path.Contains("/notifications/") && !path.EndsWith("/summary") => await _getNotificationByIdHandler.HandleAsync(request, context),
                     "PUT" when path.Contains("/notifications/") && path.EndsWith("/read") => await _markReadHandler.HandleAsync(request, context),

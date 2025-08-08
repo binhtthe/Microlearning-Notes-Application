@@ -130,19 +130,33 @@ namespace NotificationFunction.Services
 
                 if (!string.IsNullOrEmpty(request.Type))
                 {
-                    notifications = await _notificationRepository.GetByUserIdAndTypeAsync(request.UserId, request.Type, request.Limit);
+                    // Get by type, then filter to only user-visible notifications
+                    var allNotifications = await _notificationRepository.GetByUserIdAndTypeAsync(request.UserId, request.Type, request.Limit);
+                    notifications = allNotifications.Where(n => IsUserVisibleStatus(n.Status)).ToList();
                 }
                 else if (!string.IsNullOrEmpty(request.Status))
                 {
-                    notifications = await _notificationRepository.GetByUserIdAndStatusAsync(request.UserId, request.Status, request.Limit);
+                    // Only allow querying for user-visible statuses
+                    if (IsUserVisibleStatus(request.Status))
+                    {
+                        notifications = await _notificationRepository.GetByUserIdAndStatusAsync(request.UserId, request.Status, request.Limit);
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[NotificationService] Requested status '{request.Status}' is not user-visible, returning empty result");
+                        notifications = new List<Notification>();
+                    }
                 }
                 else if (request.FromDate.HasValue && request.ToDate.HasValue)
                 {
-                    notifications = await _notificationRepository.GetNotificationsByDateRangeAsync(request.UserId, request.FromDate.Value, request.ToDate.Value, request.Limit);
+                    // Get by date range, then filter to only user-visible notifications
+                    var allNotifications = await _notificationRepository.GetNotificationsByDateRangeAsync(request.UserId, request.FromDate.Value, request.ToDate.Value, request.Limit);
+                    notifications = allNotifications.Where(n => IsUserVisibleStatus(n.Status)).ToList();
                 }
                 else
                 {
-                    notifications = await _notificationRepository.GetByUserIdAsync(request.UserId, request.Limit, request.LastEvaluatedKey);
+                    // Use the new method that only returns user-visible notifications
+                    notifications = await _notificationRepository.GetUserVisibleNotificationsAsync(request.UserId, request.Limit, request.LastEvaluatedKey);
                 }
 
                 // Apply additional filters
@@ -359,6 +373,23 @@ namespace NotificationFunction.Services
 
             // Critical and High priority notifications bypass quiet hours
             return priority != "CRITICAL" && priority != "HIGH";
+        }
+
+        /// <summary>
+        /// Determines if a notification status is visible to users.
+        /// Users should only see notifications that have been successfully sent to them.
+        /// </summary>
+        private bool IsUserVisibleStatus(string status)
+        {
+            return status switch
+            {
+                "SENT" => true,      // Successfully delivered to user
+                "READ" => true,      // User has read the notification
+                "DISMISSED" => true, // User has dismissed the notification
+                "PENDING" => false,  // System-level: not yet delivered
+                "FAILED" => false,   // System-level: delivery failed
+                _ => false           // Unknown status, default to not visible
+            };
         }
 
         private NotificationResponse MapToResponse(Notification notification)

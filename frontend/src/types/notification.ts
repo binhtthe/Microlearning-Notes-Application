@@ -22,7 +22,14 @@ export type NotificationSubType =
   | 'maintenance_notice' | 'feature_update' | 'security_alert';
 
 export type NotificationPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+// Notification Status Types
+// User-visible statuses: SENT (unread), READ, DISMISSED
+// System-only statuses: PENDING (processing), FAILED (delivery failed)
 export type NotificationStatus = 'PENDING' | 'SENT' | 'READ' | 'DISMISSED' | 'FAILED';
+
+// User-visible statuses only (for UI filtering)
+export type UserVisibleNotificationStatus = 'SENT' | 'READ' | 'DISMISSED';
 
 export interface Notification {
   notificationId: string;

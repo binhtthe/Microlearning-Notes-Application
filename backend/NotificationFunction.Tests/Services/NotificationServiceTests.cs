@@ -92,7 +92,7 @@ namespace NotificationFunction.Tests.Services
 
             var variables = new Dictionary<string, object>
             {
-                ["title"] = "Achievement",
+                ["streakDays"] = 7, // Template expects streakDays variable
                 ["count"] = 7,
                 ["id"] = "test-123"
             };
@@ -107,7 +107,7 @@ namespace NotificationFunction.Tests.Services
                 Assert.Equal(userId, result.UserId);
                 Assert.Equal("ACHIEVEMENT", result.Type);
                 Assert.Equal("study_streak", result.SubType);
-                Assert.Contains("Achievement", result.Title);
+                Assert.Contains("7", result.Title); // Should contain the streakDays value
                 Assert.Contains("7", result.Body);
 
                 _output.WriteLine($"Created notification from template: {result.NotificationId}");
@@ -126,11 +126,11 @@ namespace NotificationFunction.Tests.Services
             // Arrange
             var userId = GenerateTestUserId();
             await CreateTestPreferenceAsync(userId);
-            
-            // Create multiple test notifications
-            await CreateTestNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
-            await CreateTestNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
-            await CreateTestNotificationAsync(userId, "CONTENT_UPDATE", "note_created");
+
+            // Create multiple test notifications with SENT status (user-visible)
+            await CreateTestSentNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
+            await CreateTestSentNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
+            await CreateTestSentNotificationAsync(userId, "CONTENT_UPDATE", "note_created");
 
             var request = new GetNotificationsRequest
             {
@@ -146,6 +146,7 @@ namespace NotificationFunction.Tests.Services
             Assert.True(result.Notifications.Count >= 3);
             Assert.True(result.TotalCount >= 3);
             Assert.All(result.Notifications, n => Assert.Equal(userId, n.UserId));
+            Assert.All(result.Notifications, n => Assert.Equal("SENT", n.Status)); // All should be user-visible
 
             _output.WriteLine($"Retrieved {result.Notifications.Count} notifications for user {userId}");
         }
@@ -157,8 +158,8 @@ namespace NotificationFunction.Tests.Services
             var userId = GenerateTestUserId();
             await CreateTestPreferenceAsync(userId);
             
-            await CreateTestNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
-            await CreateTestNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
+            await CreateTestSentNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
+            await CreateTestSentNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
 
             var request = new GetNotificationsRequest
             {
@@ -250,10 +251,10 @@ namespace NotificationFunction.Tests.Services
             var userId = GenerateTestUserId();
             await CreateTestPreferenceAsync(userId);
             
-            // Create notifications with different priorities
-            await CreateTestNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
-            
-            var highPriorityNotification = await CreateTestNotificationAsync(userId, "PROGRESS_ALERT", "streak_at_risk");
+            // Create notifications with different priorities (user-visible)
+            await CreateTestSentNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
+
+            var highPriorityNotification = await CreateTestSentNotificationAsync(userId, "PROGRESS_ALERT", "streak_at_risk");
             highPriorityNotification.Priority = "HIGH";
             await _notificationRepository.UpdateAsync(highPriorityNotification);
 
@@ -286,6 +287,100 @@ namespace NotificationFunction.Tests.Services
             Assert.All(result, n => Assert.Equal("PENDING", n.Status));
 
             _output.WriteLine($"Retrieved {result.Count} pending notifications");
+        }
+
+        [Fact]
+        public async Task GetUserNotificationsAsync_ShouldOnlyReturnUserVisibleNotifications()
+        {
+            // Arrange
+            var userId = GenerateTestUserId();
+            await CreateTestPreferenceAsync(userId);
+
+            // Create notifications with different statuses
+            var pendingNotification = await CreateTestNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
+            var sentNotification = await CreateTestNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
+            var failedNotification = await CreateTestNotificationAsync(userId, "CONTENT_UPDATE", "note_created");
+
+            // Update statuses to simulate system processing
+            sentNotification.Status = "SENT";
+            sentNotification.SentAt = DateTime.UtcNow;
+            await _notificationRepository.UpdateAsync(sentNotification);
+
+            failedNotification.Status = "FAILED";
+            failedNotification.ErrorMessage = "Delivery failed";
+            await _notificationRepository.UpdateAsync(failedNotification);
+
+            var request = new GetNotificationsRequest
+            {
+                UserId = userId,
+                Limit = 10
+            };
+
+            // Act
+            var result = await _notificationService.GetUserNotificationsAsync(request);
+
+            // Assert
+            Assert.NotNull(result);
+
+            // Users should only see SENT notifications (not PENDING or FAILED)
+            Assert.Single(result.Notifications);
+            Assert.Equal("SENT", result.Notifications.First().Status);
+            Assert.Equal("ACHIEVEMENT", result.Notifications.First().Type);
+
+            // Verify unread count only includes SENT notifications
+            Assert.Equal(1, result.UnreadCount);
+
+            // Verify total count only includes user-visible notifications
+            Assert.Equal(1, result.TotalCount);
+
+            _output.WriteLine($"Retrieved {result.Notifications.Count} user-visible notifications");
+            _output.WriteLine($"Unread count: {result.UnreadCount}, Total count: {result.TotalCount}");
+        }
+
+        [Fact]
+        public async Task GetUserNotificationsAsync_WithSystemStatus_ShouldReturnEmpty()
+        {
+            // Arrange
+            var userId = GenerateTestUserId();
+            await CreateTestPreferenceAsync(userId);
+
+            // Create notifications with system-level statuses
+            var pendingNotification = await CreateTestNotificationAsync(userId, "STUDY_REMINDER", "daily_reminder");
+            var failedNotification = await CreateTestNotificationAsync(userId, "ACHIEVEMENT", "study_streak");
+
+            failedNotification.Status = "FAILED";
+            failedNotification.ErrorMessage = "Delivery failed";
+            await _notificationRepository.UpdateAsync(failedNotification);
+
+            // Try to query for PENDING status (system-level)
+            var pendingRequest = new GetNotificationsRequest
+            {
+                UserId = userId,
+                Status = "PENDING",
+                Limit = 10
+            };
+
+            // Try to query for FAILED status (system-level)
+            var failedRequest = new GetNotificationsRequest
+            {
+                UserId = userId,
+                Status = "FAILED",
+                Limit = 10
+            };
+
+            // Act
+            var pendingResult = await _notificationService.GetUserNotificationsAsync(pendingRequest);
+            var failedResult = await _notificationService.GetUserNotificationsAsync(failedRequest);
+
+            // Assert
+            Assert.NotNull(pendingResult);
+            Assert.Empty(pendingResult.Notifications);
+
+            Assert.NotNull(failedResult);
+            Assert.Empty(failedResult.Notifications);
+
+            _output.WriteLine($"PENDING query returned {pendingResult.Notifications.Count} notifications");
+            _output.WriteLine($"FAILED query returned {failedResult.Notifications.Count} notifications");
         }
 
         [Theory]
