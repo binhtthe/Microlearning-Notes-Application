@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, Suspense, useCallback} from "react";
+import { useState, useEffect, Suspense, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -222,8 +222,6 @@ function EditNotePage() {
       setContentChanged(false);
     },
     showNotification,
-    canCreateNote,
-    onUpgradeRequired: handleUpgradeRequired,
   });
 
   // Initialize Tiptap editor
@@ -448,7 +446,6 @@ function EditNotePage() {
   };
 
   return (
-    
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex">
       {/* Notifications */}
       <NotificationSystem
@@ -628,15 +625,12 @@ function EditNotePage() {
           )}
         </>
       )}
-        <UpgradePopup
+      <UpgradePopup
         isOpen={showUpgradePopup}
         onClose={handleCloseUpgradePopup}
-        currentNoteCount={authState?.limits?.currentNoteCount}
-        maxNotes={authState?.limits?.maxNotes}
-        userRole={authState?.limits?.userRole}
+        limits={authState?.limits}
       />
     </div>
-    
   );
 }
 

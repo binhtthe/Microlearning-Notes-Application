@@ -12,6 +12,10 @@ import Sidebar from '@/components/Sidebar'
 import { NotificationData } from '@/types/notification';
 import React from 'react';
 import DeleteNoteWithAtomsModal from '@/components/notes/DeleteNoteWithAtomsModal';
+import { useRouter } from "next/navigation";
+import { jwtDecode } from "jwt-decode";
+import { useAuthorization } from "@/hooks/useAuthorization";
+import { UpgradePopup } from "@/components/notes/UpgradePopup";
 
 interface ApiNote {
   noteId: string;
@@ -120,6 +124,8 @@ export default function NotesListPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [totalSearchResults, setTotalSearchResults] = useState(0);
+  const { canCreateNote, authState } = useAuthorization();
+  const [showUpgradePopup, setShowUpgradePopup] = useState(false);
 
   const totalNotes = searchMode ? totalSearchResults : filteredNotes.length;
 
@@ -422,6 +428,11 @@ export default function NotesListPage() {
 
   // Create note handler
   const handleCreateNote = () => {
+    if (!canCreateNote) {
+      setShowUpgradePopup(true);
+      return;
+    }
+    
     window.location.href = '/notes/create';
   };
 
@@ -436,6 +447,15 @@ export default function NotesListPage() {
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
+      {/* Upgrade Popup */}
+      <UpgradePopup
+        isOpen={showUpgradePopup}
+        onClose={() => setShowUpgradePopup(false)}
+        currentNoteCount={authState?.limits?.currentNoteCount}
+        maxNotes={authState?.limits?.maxNotes}
+        userRole={authState?.limits?.userRole}
+      />
+
       {/* Sidebar */}
       <Sidebar
         sidebarCollapsed={sidebarCollapsed}

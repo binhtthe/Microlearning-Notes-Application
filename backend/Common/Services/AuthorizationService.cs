@@ -1,6 +1,7 @@
 ﻿using Common.Models;
 using Common.Repositories;
 using System.Threading.Tasks;
+using System;
 
 namespace Common.Services
 {
@@ -41,13 +42,15 @@ namespace Common.Services
             // Nếu user là Basic - kiểm tra giới hạn 5 notes
             if (userRole == UserRoles.Basic.ToLowerInvariant())
             {
-                // Đếm số notes hiện tại (không bao gồm deleted notes)
-                var currentNoteCount = await _noteRepository.GetCountAsync(userId, includeArchived: true);
+                // Kiểm tra xem user đã từng tạo đủ 5 notes chưa (từ lần reset cuối)
+                if (user.TotalNotesCreated >= 5)
+                {
+                    return (false, "You have reached the lifetime limit of 5 notes for Basic plan. Please upgrade to Premium to create more notes.");
+                }
 
-                if (currentNoteCount >= 5)
-                    return (false, "You have reached the maximum limit of 5 notes for Basic plan. Please upgrade to Premium to create more notes.");
-
-                return (true, "");
+                // Còn trong giới hạn 5 notes
+                var remainingNotes = 5 - user.TotalNotesCreated;
+                return (true, $"You can create {remainingNotes} more notes with your Basic plan.");
             }
 
             return (false, "Invalid user role");
@@ -83,5 +86,37 @@ namespace Common.Services
                 _ => (0, false)
             };
         }
+        /// <summary>
+        /// Ghi nhận việc tạo note thành công - chỉ cho Basic users
+        /// </summary>
+        public async Task<bool> RecordNoteCreationAsync(string userId)
+        {
+            try
+            {
+                // Lấy thông tin user để check role
+                var user = await _userRepository.GetByIdAsync(userId);
+                if (user == null) return false;
+
+                var userRole = user.Role?.ToLowerInvariant();
+
+                // Chỉ tăng counter cho Basic users
+                if (userRole == UserRoles.Basic.ToLowerInvariant())
+                {
+                    var success = await _userRepository.IncrementTotalNotesCreatedAsync(userId);
+                    Console.WriteLine($"✅ Incremented TotalNotesCreated for Basic user {userId}");
+                    return success;
+                }
+
+                // Premium users không cần track
+                Console.WriteLine($"ℹ️ Skipped tracking for Premium user {userId}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ Error recording note creation for user {userId}: {ex.Message}");
+                return false;
+            }
+        }
+
     }
 }

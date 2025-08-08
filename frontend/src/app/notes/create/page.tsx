@@ -19,7 +19,6 @@ import { useRef } from "react";
 import { MoreVertical, Plus, Minus } from "lucide-react";
 import { useRouter } from "next/navigation";
 // Thêm vào phần import Components:
-import { UpgradePopup } from "@/components/notes/UpgradePopup";
 
 // Components
 import {
@@ -504,11 +503,6 @@ function CreateNotePage() {
     markContentSaved,
     setContentChanged,
     setWordCount, // thêm dòng này
-    canCreateNote,
-    authState,
-    showUpgradePopup,
-    handleUpgradeRequired,
-    handleCloseUpgradePopup,
   } = useCreateNote();
 
   const {
@@ -557,8 +551,6 @@ function CreateNotePage() {
     savedNoteId,
     onContentSaved: (noteId) => markContentSaved(noteId),
     showNotification,
-    canCreateNote,
-    onUpgradeRequired: handleUpgradeRequired,
   });
 
   // Initialize Tiptap editor
@@ -1175,14 +1167,6 @@ function CreateNotePage() {
       )}
 
     
-      {/* Upgrade Popup */}
-      <UpgradePopup
-        isOpen={showUpgradePopup}
-        onClose={handleCloseUpgradePopup}
-        currentNoteCount={authState?.limits?.currentNoteCount}
-        maxNotes={authState?.limits?.maxNotes}
-        userRole={authState?.limits?.userRole}
-      />
     </div>
   );
 }

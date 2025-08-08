@@ -105,6 +105,13 @@ namespace NoteManagementFunction.Handlers
                     return BuildErrorResponse(500, "Failed to create note", "Note service returned null");
                 }
 
+                var recordSuccess = await _authorizationService.RecordNoteCreationAsync(userId);
+                if (!recordSuccess)
+                {
+                    _logger.LogWarning($"Failed to record note creation for user {userId}, but note was created successfully");
+                    // Note: Không fail request nếu không record được, chỉ log warning
+                }
+
                 _logger.LogInformation($"Note created successfully with ID: {note.NoteId} for user: {userId}");
 
                 return new APIGatewayHttpApiV2ProxyResponse

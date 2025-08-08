@@ -7,7 +7,11 @@ import { toast } from 'react-toastify';
 import LanguageSelector from '../../LanguageSelector';
 import type { Language } from '../../../types/language';
 
-const LanguageSection = () => {
+interface LanguageSectionProps {
+  onClose?: () => void;
+}
+
+const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
   const { t, language, setLanguage } = useTranslation();
   
   // State to store temporarily selected language (not saved yet)
@@ -49,7 +53,7 @@ const LanguageSection = () => {
       // await saveLanguageSettings(selectedLanguage);
       
       // Only use toast notification
-      toast.success('Settings saved successfully!', {
+      toast.success('Language updated successfully!', {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,
@@ -62,6 +66,13 @@ const LanguageSection = () => {
           border: '1px solid var(--border)'
         }
       });
+
+      // Close popup after successful language update
+      if (onClose) {
+        setTimeout(() => {
+          onClose();
+        }, 1000); // Delay 1 second to show toast before closing
+      }
       
     } catch (error) {
       console.error('Error saving language settings:', error);

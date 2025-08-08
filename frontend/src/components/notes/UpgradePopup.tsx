@@ -4,20 +4,27 @@ import { useRouter } from "next/navigation";
 import { X, Crown, AlertCircle } from "lucide-react";
 import { useEffect } from "react";
 
+interface UserLimits {
+  maxNotes: number;
+  isUnlimited: boolean;
+  currentNoteCount: number;
+  remainingNotes: number;
+  userRole: string;
+  totalNotesCreated: number;
+  lifetimeLimitReached: boolean;
+  quotaResetAt?: string;
+}
+
 interface UpgradePopupProps {
   isOpen: boolean;
   onClose: () => void;
-  currentNoteCount?: number;
-  maxNotes?: number;
-  userRole?: string;
+  limits?: UserLimits;
 }
 
 export function UpgradePopup({
   isOpen,
   onClose,
-  currentNoteCount = 5,
-  maxNotes = 5,
-  userRole = "Basic",
+  limits,
 }: UpgradePopupProps) {
   const router = useRouter();
 
@@ -59,15 +66,62 @@ export function UpgradePopup({
     }
   };
 
+  // Generate dynamic messages based on limits
+  const getHeaderTitle = () => {
+    if (!limits) return "Note Limit Reached";
+    
+    if (limits.lifetimeLimitReached) {
+      return "Lifetime Limit Reached";
+    }
+    
+    return "Note Limit Reached";
+  };
+
+  const getMainMessage = () => {
+    if (!limits) return "You have reached your note limit.";
+    
+    if (limits.lifetimeLimitReached) {
+      if (limits.quotaResetAt) {
+        const resetDate = new Date(limits.quotaResetAt).toLocaleDateString();
+        return `You've used all ${limits.totalNotesCreated} lifetime notes since ${resetDate}.`;
+      }
+      return `You've used all ${limits.totalNotesCreated} lifetime notes for your ${limits.userRole} plan.`;
+    }
+    
+    return `You've used ${limits.totalNotesCreated}/${limits.maxNotes} notes for your ${limits.userRole} plan.`;
+  };
+
+  const getDisplayNumbers = () => {
+    if (!limits) return { current: 5, max: 5 };
+    
+    if (limits.lifetimeLimitReached) {
+      return { current: limits.totalNotesCreated, max: limits.maxNotes };
+    }
+    
+    return { current: limits.totalNotesCreated, max: limits.maxNotes };
+  };
+
+  const getFooterMessage = () => {
+    if (!limits) return "You can continue using your existing notes. Upgrade anytime to create more.";
+    
+    if (limits.lifetimeLimitReached) {
+      return "Your existing notes remain accessible. Upgrade to Premium to create unlimited new notes.";
+    }
+    
+    return "You can continue using your existing notes. Upgrade anytime to create more.";
+  };
+
   if (!isOpen) return null;
+
+  const displayNumbers = getDisplayNumbers();
 
   return (
     <div
-      className="fixed inset-0 bg-transparent flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4"
       onClick={handleBackdropClick}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 relative animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 relative animate-in zoom-in-95 duration-200 border border-gray-300"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -77,7 +131,7 @@ export function UpgradePopup({
               <AlertCircle className="w-5 h-5 text-red-600" />
             </div>
             <h2 className="text-lg font-semibold text-gray-900">
-              Note Limit Reached
+              {getHeaderTitle()}
             </h2>
           </div>
           <button
@@ -92,19 +146,21 @@ export function UpgradePopup({
         <div className="p-6">
           <div className="text-center mb-6">
             <div className="text-3xl font-bold text-red-600 mb-2">
-              {currentNoteCount}/{maxNotes}
+              {displayNumbers.current}/{displayNumbers.max}
             </div>
             <p className="text-gray-600 mb-4">
-              You've reached the maximum number of notes for your {userRole}{" "}
-              plan.
+              {getMainMessage()}
             </p>
             <p className="text-sm text-gray-500">
-              Upgrade to Premium to create unlimited notes and unlock advanced
-              features.
+              Upgrade to Premium to create unlimited notes and unlock advanced features.
             </p>
+            {limits?.quotaResetAt && (
+              <p className="text-xs text-blue-600 mt-2">
+                Quota was reset on {new Date(limits.quotaResetAt).toLocaleDateString()}
+              </p>
+            )}
           </div>
 
-          
           {/* Action Buttons */}
           <div className="flex gap-3">
             <button
@@ -126,8 +182,7 @@ export function UpgradePopup({
         {/* Footer */}
         <div className="px-6 py-4 bg-gray-50 rounded-b-xl">
           <p className="text-xs text-gray-500 text-center">
-            You can continue using your existing notes. Upgrade anytime to
-            create more.
+            {getFooterMessage()}
           </p>
         </div>
       </div>

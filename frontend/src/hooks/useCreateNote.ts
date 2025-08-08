@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { noteService } from "@/services/noteService";
 //import { authorizationService } from "@/services/authorizationService";
-import { useAuthorization } from "./useAuthorization";
+//import { useAuthorization } from "./useAuthorization";
 
 /**
  * Custom hook for managing note creation state
@@ -19,7 +19,7 @@ export function useCreateNote() {
   const [contentChanged, setContentChanged] = useState(false);
   const [showUpgradePopup, setShowUpgradePopup] = useState(false);
   // Thêm sau các useState:
-  const { canCreateNote, authState, refreshAuthorization } = useAuthorization();
+  //const { canCreateNote, authState, refreshAuthorization } = useAuthorization();
 
   const handleTitleClick = useCallback(() => {
     setIsEditingTitle(true);
@@ -94,10 +94,10 @@ export function useCreateNote() {
 
       // Kiểm tra authorization trước khi tạo note
       
-      if (!canCreateNote) {
-        setShowUpgradePopup(true);
-        return null;
-      }
+      // if (!canCreateNote) {
+      //   setShowUpgradePopup(true);
+      //   return null;
+      // }
 
       setIsSavingNote(true);
 
@@ -151,7 +151,7 @@ export function useCreateNote() {
         setIsSavingNote(false);
       }
     },
-    [documentTitle, hasContent, canCreateNote]
+    [documentTitle, hasContent]
   );
 
   const updateContentState = useCallback(
@@ -202,9 +202,9 @@ export function useCreateNote() {
     isNoteSaved,
     hasContent,
     contentChanged,
-    canCreateNote,
-    authState,
-    showUpgradePopup,
+    // canCreateNote,
+    // authState,
+    // showUpgradePopup,
 
     // Actions
     setDocumentTitle,
@@ -221,6 +221,6 @@ export function useCreateNote() {
     setWordCount, // <-- thêm dòng này
     handleUpgradeRequired,
     handleCloseUpgradePopup,
-    refreshAuthorization,
+    //refreshAuthorization,
   };
 }

@@ -162,21 +162,57 @@ namespace NoteManagementFunction.Handlers
         }
 
         /// <summary>
-        /// Lấy thông tin giới hạn của user
+        /// Lấy thông tin giới hạn chi tiết của user
         /// </summary>
         private async Task<UserLimitsResponse> GetUserLimitsInfo(User user, string userId)
         {
-            var (maxNotes, isUnlimited) = AuthorizationService.GetUserLimits(user.Role);
+            var userRole = user.Role?.ToLowerInvariant();
             var currentNoteCount = await _noteRepository.GetCountAsync(userId, includeArchived: true);
-            var remainingNotes = isUnlimited ? int.MaxValue : Math.Max(0, maxNotes - currentNoteCount);
+
+            if (userRole == "premium")
+            {
+                return new UserLimitsResponse
+                {
+                    MaxNotes = int.MaxValue,
+                    IsUnlimited = true,
+                    CurrentNoteCount = currentNoteCount,
+                    RemainingNotes = int.MaxValue,
+                    UserRole = user.Role,
+                    TotalNotesCreated = user.TotalNotesCreated,
+                    LifetimeLimitReached = false,
+                    QuotaResetAt = user.QuotaResetAt
+                };
+            }
+
+            if (userRole == "basic")
+            {
+                var maxNotes = 5;
+                var remainingNotes = Math.Max(0, maxNotes - user.TotalNotesCreated);
+                var lifetimeLimitReached = user.TotalNotesCreated >= maxNotes;
+
+                return new UserLimitsResponse
+                {
+                    MaxNotes = maxNotes,
+                    IsUnlimited = false,
+                    CurrentNoteCount = currentNoteCount,
+                    RemainingNotes = remainingNotes,
+                    UserRole = user.Role,
+                    TotalNotesCreated = user.TotalNotesCreated,
+                    LifetimeLimitReached = lifetimeLimitReached,
+                    QuotaResetAt = user.QuotaResetAt
+                };
+            }
 
             return new UserLimitsResponse
             {
-                MaxNotes = maxNotes,
-                IsUnlimited = isUnlimited,
+                MaxNotes = 0,
+                IsUnlimited = false,
                 CurrentNoteCount = currentNoteCount,
-                RemainingNotes = remainingNotes,
-                UserRole = user.Role
+                RemainingNotes = 0,
+                UserRole = user.Role,
+                TotalNotesCreated = user.TotalNotesCreated,
+                LifetimeLimitReached = true,
+                QuotaResetAt = user.QuotaResetAt
             };
         }
 
@@ -231,5 +267,8 @@ namespace NoteManagementFunction.Handlers
         public int CurrentNoteCount { get; set; }
         public int RemainingNotes { get; set; }
         public string UserRole { get; set; }
+        public int TotalNotesCreated { get; set; }
+        public bool LifetimeLimitReached { get; set; }
+        public DateTime? QuotaResetAt { get; set; }
     }
 } 

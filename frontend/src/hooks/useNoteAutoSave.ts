@@ -18,8 +18,8 @@ interface UseNoteAutoSaveProps {
   hasContent: boolean;
   contentChanged: boolean;
   savedNoteId?: string;
-  canCreateNote: boolean; // NEW: Authorization state
-  onUpgradeRequired?: () => void; // NEW: Callback when upgrade is needed
+  // canCreateNote: boolean; // NEW: Authorization state
+  // onUpgradeRequired?: () => void; // NEW: Callback when upgrade is needed
   onContentSaved: (noteId?: string) => void;
   showNotification?: (
     title: string,
@@ -35,8 +35,8 @@ export function useNoteAutoSave({
   hasContent,
   contentChanged,
   savedNoteId: externalSavedNoteId,
-  canCreateNote, // NEW
-  onUpgradeRequired,
+  // canCreateNote, // NEW
+  // onUpgradeRequired,
   onContentSaved,
   showNotification,
 }: UseNoteAutoSaveProps) {
@@ -55,24 +55,22 @@ export function useNoteAutoSave({
   // Enhanced auto-save functionality with update support using useCallback
   const handleAutoSave = useCallback(async () => {
      console.log('🚀 AUTO-SAVE TRIGGERED');
-  console.log('🔍 canCreateNote:', canCreateNote);
-  console.log('🔍 savedNoteId:', savedNoteId);
-  console.log('🔍 hasContent:', hasContent);
-    if (!canCreateNote && !savedNoteId) {
-      console.log('🚫 BLOCKED - Should show popup now!');
-      // Block new note creation when user can't create notes
-      setSaveStatus("blocked");
+  
+    // if (!canCreateNote && !savedNoteId) {
+    //   console.log('🚫 BLOCKED - Should show popup now!');
+    //   // Block new note creation when user can't create notes
+    //   setSaveStatus("blocked");
 
-      // Trigger upgrade popup
-      if (onUpgradeRequired) {
-        console.log('✅ Calling onUpgradeRequired');
-        onUpgradeRequired();
-      }else {
-      console.log('❌ onUpgradeRequired is null/undefined');
-    }
+    //   // Trigger upgrade popup
+    //   if (onUpgradeRequired) {
+    //     console.log('✅ Calling onUpgradeRequired');
+    //     onUpgradeRequired();
+    //   }else {
+    //   console.log('❌ onUpgradeRequired is null/undefined');
+    // }
 
-      return;
-    }
+    //   return;
+    // }
     // Use functional updates to avoid stale closure issues
     setSaveStatus((currentStatus) => {
       if (currentStatus === "saving") {
@@ -190,8 +188,8 @@ export function useNoteAutoSave({
     onContentSaved,
     showNotification,
     tags,
-    canCreateNote, // THÊM
-    onUpgradeRequired,
+    // canCreateNote, // THÊM
+    // onUpgradeRequired,
   ]);
 
   // Auto-save functionality with improved logic and stable references
@@ -240,7 +238,7 @@ export function useNoteAutoSave({
     title,
     hasContent,
     contentChanged,
-    canCreateNote,
+    // canCreateNote,
     handleAutoSave,
   ]);
 

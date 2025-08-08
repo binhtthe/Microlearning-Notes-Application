@@ -99,21 +99,38 @@ public class UserRepository : IUserRepository
     // ?? THAY TH? METHOD UpdateUserSubscriptionAsync() C? B?NG VERSION N�Y
     public async Task<User> UpdateUserSubscriptionAsync(string userId, string subscriptionTier, string role, int billingCycle)
     {
-        Console.WriteLine($"?? Updating subscription for user {userId}");
+        Console.WriteLine($"🔄 Updating subscription for user {userId}");
         Console.WriteLine($"   New role: {role}");
         Console.WriteLine($"   New tier: {subscriptionTier}");
         Console.WriteLine($"   Billing cycle: {billingCycle}");
 
-        // T�nh to�n ng�y h?t h?n - ?�NG C�CH
+        // Lấy thông tin user hiện tại để check downgrade
+        var currentUser = await GetByIdAsync(userId);
+        if (currentUser == null)
+        {
+            throw new Exception($"User not found: {userId}");
+        }
+
+        var currentRole = currentUser.Role?.ToLowerInvariant();
+        var newRoleNormalized = role?.ToLowerInvariant();
+
+        // Kiểm tra nếu user từ Premium xuống Basic
+        bool isDowngradeFromPremium =
+            currentRole == "premium" &&
+            newRoleNormalized == "basic";
+
+        Console.WriteLine($"   Current role: {currentRole}");
+        Console.WriteLine($"   Is downgrade from Premium: {isDowngradeFromPremium}");
+
+        // Tính toán ngày hết hạn
         DateTime newExpiry = billingCycle == 1
             ? DateTime.UtcNow.AddMonths(1)
             : DateTime.UtcNow.AddYears(1);
 
         Console.WriteLine($"   New expiry: {newExpiry}");
 
-        // ? CH? UPDATE C�C FIELDS SUBSCRIPTION - KH�NG ??NG V�O IsVerified
-        var updateExpression = "SET #subscriptionTier = :subscriptionTier, #subscriptionExpiry = :subscriptionExpiry, #role = :role";
-
+        // Chuẩn bị update expression
+        string updateExpression;
         var expressionAttributeNames = new Dictionary<string, string>
         {
             ["#subscriptionTier"] = "SubscriptionTier",
@@ -127,6 +144,21 @@ public class UserRepository : IUserRepository
             [":subscriptionExpiry"] = new AttributeValue { S = newExpiry.ToString("o") },
             [":role"] = new AttributeValue { S = role }
         };
+
+        if (isDowngradeFromPremium)
+        {
+            // Reset quota khi downgrade từ Premium về Basic
+            updateExpression = "SET #subscriptionTier = :subscriptionTier, #subscriptionExpiry = :subscriptionExpiry, #role = :role, QuotaResetAt = :resetTime, TotalNotesCreated = :zero";
+            expressionAttributeValues[":resetTime"] = new AttributeValue { S = DateTime.UtcNow.ToString("o") };
+            expressionAttributeValues[":zero"] = new AttributeValue { N = "0" };
+
+            Console.WriteLine($"🔄 Resetting quota for downgraded user {userId}");
+        }
+        else
+        {
+            // Update bình thường
+            updateExpression = "SET #subscriptionTier = :subscriptionTier, #subscriptionExpiry = :subscriptionExpiry, #role = :role";
+        }
 
         var request = new UpdateItemRequest
         {
@@ -146,18 +178,24 @@ public class UserRepository : IUserRepository
             var response = await _dynamoDb.UpdateItemAsync(request);
             var updatedUser = MapFromDynamoDb(response.Attributes);
 
-            Console.WriteLine($"? Subscription updated successfully:");
+            Console.WriteLine($"✅ Subscription updated successfully:");
             Console.WriteLine($"   UserId: {updatedUser.UserId}");
             Console.WriteLine($"   Role: {updatedUser.Role}");
             Console.WriteLine($"   Tier: {updatedUser.SubscriptionTier}");
-            Console.WriteLine($"   IsVerified: {updatedUser.IsVerified}"); // Should remain unchanged
             Console.WriteLine($"   Expiry: {updatedUser.SubscriptionExpiry}");
+
+            if (isDowngradeFromPremium)
+            {
+                Console.WriteLine($"   ✅ Quota reset: User can create 5 more notes");
+                Console.WriteLine($"   TotalNotesCreated: {updatedUser.TotalNotesCreated}");
+                Console.WriteLine($"   QuotaResetAt: {updatedUser.QuotaResetAt}");
+            }
 
             return updatedUser;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"? Error updating subscription: {ex.Message}");
+            Console.WriteLine($"❌ Error updating subscription: {ex.Message}");
             throw;
         }
     }
@@ -292,7 +330,85 @@ public class UserRepository : IUserRepository
         {
             user.SubscriptionExpiry = DateTime.UtcNow.AddYears(100); // Default to far future for free tier
         }
+        // === NEW FIELDS ===
+        user.TotalNotesCreated = item.ContainsKey("TotalNotesCreated") ?
+            (int.TryParse(item["TotalNotesCreated"].N, out int totalNotes) ? totalNotes : 0) : 0;
+
+        // Parse QuotaResetAt
+        if (item.ContainsKey("QuotaResetAt") && DateTime.TryParse(item["QuotaResetAt"].S, out var quotaResetAt))
+            user.QuotaResetAt = quotaResetAt;
+        else
+            user.QuotaResetAt = null;
 
         return user;
+    }
+
+
+    /// <summary>
+    /// Tăng số lượng notes đã tạo của user
+    /// </summary>
+    public async Task<bool> IncrementTotalNotesCreatedAsync(string userId)
+    {
+        try
+        {
+            var updateExpression = "ADD TotalNotesCreated :increment";
+
+            var request = new UpdateItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["UserId"] = new AttributeValue { S = userId }
+                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":increment"] = new AttributeValue { N = "1" }
+                }
+            };
+
+            var response = await _dynamoDb.UpdateItemAsync(request);
+            return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error incrementing TotalNotesCreated for user {userId}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reset quota khi user hết hạn Premium về Basic
+    /// </summary>
+    public async Task<bool> ResetUserQuotaAsync(string userId)
+    {
+        try
+        {
+            var updateExpression = "SET QuotaResetAt = :resetTime, TotalNotesCreated = :zero";
+
+            var request = new UpdateItemRequest
+            {
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue>
+                {
+                    ["UserId"] = new AttributeValue { S = userId }
+                },
+                UpdateExpression = updateExpression,
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":resetTime"] = new AttributeValue { S = DateTime.UtcNow.ToString("o") },
+                    [":zero"] = new AttributeValue { N = "0" }
+                }
+            };
+
+            var response = await _dynamoDb.UpdateItemAsync(request);
+            Console.WriteLine($"✅ Reset quota for user {userId} at {DateTime.UtcNow}");
+            return response.HttpStatusCode == System.Net.HttpStatusCode.OK;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"❌ Error resetting quota for user {userId}: {ex.Message}");
+            return false;
+        }
     }
 }
