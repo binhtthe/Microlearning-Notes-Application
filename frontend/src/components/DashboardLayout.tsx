@@ -3,10 +3,12 @@
 import { ReactNode, useState, useEffect } from 'react';
 import { jwtDecode } from 'jwt-decode';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Search, Plus, Target, TrendingUp, BarChart3, Network, FileText, Star, ChevronRight,
   ChevronLeft, Settings, Bell, RotateCcw
 } from 'lucide-react';
+import { NotificationBell } from './notifications';
 
 interface Props {
   children: ReactNode;
@@ -23,6 +25,7 @@ export default function DashboardLayout({ children }: Props) {
   const [userEmail, setUserEmail] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -75,12 +78,11 @@ export default function DashboardLayout({ children }: Props) {
             <button className="relative p-2.5 hover:bg-[var(--accent)] rounded-xl">
               <Plus className="w-5 h-5 text-[var(--foreground-secondary)]" />
             </button>
-            <button className="relative p-2.5 hover:bg-[var(--accent)] rounded-xl">
-              <Bell className="w-5 h-5 text-[var(--foreground-secondary)]" />
-              <div className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-red-500 rounded-full flex items-center justify-center border-2 border-white shadow-sm">
-                <span className="text-[10px] text-white font-semibold px-1">3</span>
-              </div>
-            </button>
+            <NotificationBell
+              onViewAll={() => router.push('/notifications')}
+              onSettings={() => router.push('/notifications')}
+              className="relative"
+            />
             <button className="p-2.5 hover:bg-[var(--accent)] rounded-xl">
               <Settings className="w-5 h-5 text-[var(--foreground-secondary)]" />
             </button>
@@ -158,6 +160,10 @@ export default function DashboardLayout({ children }: Props) {
             <Link href="#" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)]`}>
               <Star className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
               {!sidebarCollapsed && <span>Favorites</span>}
+            </Link>
+            <Link href="/notifications" className={`flex items-center ${sidebarCollapsed ? 'justify-center h-12 rounded-xl' : 'space-x-3 px-3 py-2 rounded-lg'} hover:bg-[var(--accent)]`}>
+              <Bell className={sidebarCollapsed ? "w-6 h-6" : "w-4 h-4"} />
+              {!sidebarCollapsed && <span>Notifications</span>}
             </Link>
           </nav>
         </aside>
