@@ -22,4 +22,9 @@
     <ProjectReference Include="..\ReviewSystemFunction\ReviewSystemFunction.csproj" />
     <ProjectReference Include="..\NoteManagementFunction\NoteManagementFunction.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

@@ -70,8 +70,16 @@ namespace AtomManagementFunction.Handlers
                 }
 
                 // Auto-generate title if not provided or not meaningful
+                context.Logger.LogInformation($"[ATOM TITLE DEBUG] Starting title generation check...");
+                context.Logger.LogInformation($"[ATOM TITLE DEBUG] Original title: '{createRequest.Title}'");
+                context.Logger.LogInformation($"[ATOM TITLE DEBUG] Title is null/empty: {string.IsNullOrWhiteSpace(createRequest.Title)}");
+                context.Logger.LogInformation($"[ATOM TITLE DEBUG] Title generation service available: {_titleGenerationService != null}");
+
                 if (string.IsNullOrWhiteSpace(createRequest.Title) || !_titleGenerationService.IsMeaningfulTitle(createRequest.Title))
                 {
+                    context.Logger.LogInformation($"[ATOM TITLE DEBUG] IsMeaningfulTitle result: {!string.IsNullOrWhiteSpace(createRequest.Title) && _titleGenerationService.IsMeaningfulTitle(createRequest.Title)}");
+                    context.Logger.LogInformation($"[ATOM TITLE DEBUG] Starting title generation...");
+
                     var options = new TitleGenerationOptions
                     {
                         ContentType = "atom",
@@ -80,8 +88,13 @@ namespace AtomManagementFunction.Handlers
                     };
 
                     var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content, options);
+                    context.Logger.LogInformation($"[ATOM TITLE DEBUG] Generated title: '{generatedTitle}'");
                     context.Logger.LogInformation($"Auto-generated atom title: '{generatedTitle}' from content");
                     createRequest.Title = generatedTitle;
+                }
+                else
+                {
+                    context.Logger.LogInformation($"[ATOM TITLE DEBUG] Using original title: '{createRequest.Title}'");
                 }
 
                 var response = await _atomService.CreateAtomAsync(createRequest);

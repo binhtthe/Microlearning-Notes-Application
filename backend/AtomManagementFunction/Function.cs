@@ -1,6 +1,7 @@
 ﻿using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
+using System.IO;
 using System.Text.Json;
 using AtomManagementFunction.Services;
 using AtomManagementFunction.Handlers;
@@ -70,6 +71,8 @@ public class Function
 
         // Initialize Title Generation Services
         var configuration = new ConfigurationBuilder()
+            .SetBasePath(Directory.GetCurrentDirectory())
+            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
             .AddEnvironmentVariables()
             .Build();
 
