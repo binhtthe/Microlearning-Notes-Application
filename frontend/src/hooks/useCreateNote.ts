@@ -202,6 +202,7 @@ export function useCreateNote() {
     isNoteSaved,
     hasContent,
     contentChanged,
+    showUpgradePopup,
     // canCreateNote,
     // authState,
     // showUpgradePopup,

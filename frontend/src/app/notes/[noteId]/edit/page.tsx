@@ -29,7 +29,7 @@ import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
-import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
+// import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
 
 // Hooks
 import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
@@ -73,12 +73,12 @@ function EditNotePage() {
     saveAllAtoms,
     resetExtractionState,
   } = useAtomExtraction();
-  const { canCreateNote, authState, refreshAuthorization } = useAuthorization();
+  const {authState} = useAuthorization();
   const [showUpgradePopup, setShowUpgradePopup] = useState(false);
 
-  const handleUpgradeRequired = useCallback(() => {
-    setShowUpgradePopup(true);
-  }, []);
+  // const handleUpgradeRequired = useCallback(() => {
+  //   setShowUpgradePopup(true);
+  // }, []);
 
   const handleCloseUpgradePopup = useCallback(() => {
     setShowUpgradePopup(false);

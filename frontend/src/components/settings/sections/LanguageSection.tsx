@@ -97,28 +97,28 @@ const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
   };
 
   // Handler for Cancel button - reset to current language
-  const handleCancel = () => {
-    if (selectedLanguage !== language) {
-      setSelectedLanguage(language); // Reset to current language
+  // const handleCancel = () => {
+  //   if (selectedLanguage !== language) {
+  //     setSelectedLanguage(language); // Reset to current language
       
-      // Cancel toast notification
-      toast.info('Changes cancelled', {
-        position: "top-right",
-        autoClose: 2000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        style: {
-          background: 'var(--card)',
-          color: 'var(--foreground)',
-          border: '1px solid var(--border)'
-        }
-      });
-    }
+  //     // Cancel toast notification
+  //     toast.info('Changes cancelled', {
+  //       position: "top-right",
+  //       autoClose: 2000,
+  //       hideProgressBar: false,
+  //       closeOnClick: true,
+  //       pauseOnHover: true,
+  //       draggable: true,
+  //       style: {
+  //         background: 'var(--card)',
+  //         color: 'var(--foreground)',
+  //         border: '1px solid var(--border)'
+  //       }
+  //     });
+  //   }
     
-    // Navigate back if possible
-  };
+  //   // Navigate back if possible
+  // };
 
   // Check if there are any changes
   const hasChanges = selectedLanguage !== language;

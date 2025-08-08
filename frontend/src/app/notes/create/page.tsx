@@ -31,7 +31,7 @@ import { EditorToolbar } from "@/components/notes/EditorToolbar";
 import { ExtractionSidebar } from "@/components/notes/ExtractionSidebar";
 import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
-import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
+// import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
 
 // Hooks
 import { useCreateNote } from "@/hooks/useCreateNote";

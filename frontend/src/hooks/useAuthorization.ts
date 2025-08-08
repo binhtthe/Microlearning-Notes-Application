@@ -1,11 +1,16 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { authorizationService, type AuthorizationResponse } from "@/services/authorizationService";
+import {
+  authorizationService,
+  type AuthorizationResponse,
+} from "@/services/authorizationService";
 import { getCurrentUserId, isTokenExpired } from "@/utils/auth";
 
 export function useAuthorization() {
-  const [authState, setAuthState] = useState<AuthorizationResponse | null>(null);
+  const [authState, setAuthState] = useState<AuthorizationResponse | null>(
+    null
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +25,7 @@ export function useAuthorization() {
         console.warn("⚠️ No token found, setting default state");
         setAuthState({
           canCreate: false,
-          message: "Please log in to create notes"
+          message: "Please log in to create notes",
         });
         return;
       }
@@ -30,47 +35,47 @@ export function useAuthorization() {
         console.warn("🕐 Token expired, setting default state");
         setAuthState({
           canCreate: false,
-          message: "Session expired, please log in again"
+          message: "Session expired, please log in again",
         });
         return;
       }
 
       // 🔥 FIX: Safe userId extraction với try-catch
-      let userId: string;
+      // 🔥 FIX: Safe userId extraction với try-catch
       try {
-        userId = getCurrentUserId();
+        getCurrentUserId(); // Just validate that we can get the userId
       } catch (authError) {
         console.error("❌ Auth error:", authError);
         setAuthState({
           canCreate: false,
-          message: "Authentication required"
+          message: "Authentication required",
         });
         return;
       }
 
       // 🔥 FIX: Thêm timeout và retry logic
-      const timeoutPromise = new Promise<never>((_, reject) => 
-        setTimeout(() => reject(new Error('Request timeout')), 15000)
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Request timeout")), 15000)
       );
 
       const result = await Promise.race([
         authorizationService.canCreateNote(),
-        timeoutPromise
+        timeoutPromise,
       ]);
 
       setAuthState(result);
       console.log("✅ Authorization check successful:", result);
-      
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to check authorization";
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to check authorization";
       console.error("❌ Authorization check failed:", errorMessage);
-      
+
       setError(errorMessage);
-      
+
       // 🔥 FIX: Set fallback state thay vì null
       setAuthState({
         canCreate: false,
-        message: "Unable to verify permissions. Please try again."
+        message: "Unable to verify permissions. Please try again.",
       });
     } finally {
       setLoading(false);
@@ -97,6 +102,6 @@ export function useAuthorization() {
     canCreateNote: authState?.canCreate ?? false,
     message: authState?.message ?? "",
     limits: authState?.limits,
-    refreshAuthorization
+    refreshAuthorization,
   };
 }
