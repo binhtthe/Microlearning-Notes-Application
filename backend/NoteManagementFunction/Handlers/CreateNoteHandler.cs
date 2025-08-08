@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
@@ -16,21 +17,26 @@ namespace NoteManagementFunction.Handlers
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
         private readonly HybridTitleGenerationService _titleGenerationService;
-        private ILambdaLogger _logger;
+        private NotificationIntegrationService? _notificationService;
+        private readonly HttpClient _httpClient;
+        private ILambdaLogger? _logger;
 
         public CreateNoteHandler(
             NoteService noteService,
             TextExtractionService textExtractionService,
-            HybridTitleGenerationService titleGenerationService)
+            HybridTitleGenerationService titleGenerationService,
+            HttpClient httpClient = null)
         {
             _noteService = noteService;
             _textExtractionService = textExtractionService;
             _titleGenerationService = titleGenerationService ?? throw new ArgumentNullException(nameof(titleGenerationService));
+            _httpClient = httpClient ?? new HttpClient();
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             _logger = context.Logger;
+            _notificationService = new NotificationIntegrationService(_httpClient, _logger);
             try
             {
                 _logger.LogInformation("Creating new note with authorization");
@@ -174,6 +180,23 @@ namespace NoteManagementFunction.Handlers
                 }
 
                 _logger.LogInformation($"Note created successfully with ID: {note.NoteId}");
+
+                // Send notification for note creation (async, don't wait for completion)
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _notificationService.CreateNoteCreatedNotificationAsync(
+                            createRequest.UserId,
+                            note.NoteId,
+                            note.Title);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"[CreateNoteHandler] Failed to send note creation notification: {ex.Message}");
+                    }
+                });
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 201,

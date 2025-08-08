@@ -8,7 +8,7 @@ import {
   Search, Plus, Target, TrendingUp, BarChart3, Network, FileText, Star, ChevronRight,
   ChevronLeft, Settings, Bell, RotateCcw
 } from 'lucide-react';
-import { NotificationBell } from './notifications';
+import NotificationBell from './notifications/NotificationBell';
 
 interface Props {
   children: ReactNode;

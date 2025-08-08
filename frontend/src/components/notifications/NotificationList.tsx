@@ -3,30 +3,58 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Check, X, Clock, AlertCircle, Info, Trophy, BookOpen, Settings } from 'lucide-react';
 import { notificationService } from '@/services/notificationService';
-import { Notification, NotificationType, NotificationStatus } from '@/types/notification';
+import { Notification, NotificationType, NotificationStatus, NotificationPriority } from '@/types/notification';
 
 interface NotificationListProps {
   className?: string;
   limit?: number;
   showFilters?: boolean;
   onNotificationClick?: (notification: Notification) => void;
+  searchTerm?: string;
+  typeFilter?: NotificationType | 'ALL';
+  statusFilter?: NotificationStatus | 'ALL';
+  priorityFilter?: NotificationPriority | 'ALL';
 }
 
 const NotificationList: React.FC<NotificationListProps> = ({
   className = '',
   limit = 20,
-  showFilters = true,
-  onNotificationClick
+  onNotificationClick,
+  searchTerm = '',
+  typeFilter = 'ALL',
+  statusFilter = 'ALL',
+  priorityFilter = 'ALL'
 }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+
+  // Ensure notifications is always an array and apply client-side filtering
+  const rawNotifications = Array.isArray(notifications) ? notifications : [];
+
+  // Apply client-side filtering for search term and priority
+  const filteredNotifications = rawNotifications.filter(notification => {
+    // Search filter
+    if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase();
+      const titleMatch = notification.title?.toLowerCase().includes(searchLower);
+      const bodyMatch = notification.body?.toLowerCase().includes(searchLower);
+      if (!titleMatch && !bodyMatch) return false;
+    }
+
+    // Priority filter (client-side since API doesn't support priority filtering yet)
+    if (priorityFilter !== 'ALL' && notification.priority !== priorityFilter) {
+      return false;
+    }
+
+    return true;
+  });
+
+  const safeNotifications = filteredNotifications;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<NotificationStatus | 'ALL'>('ALL');
-  const [typeFilter, setTypeFilter] = useState<NotificationType | 'ALL'>('ALL');
 
   useEffect(() => {
     loadNotifications();
-  }, [filter, typeFilter, limit]);
+  }, [searchTerm, typeFilter, statusFilter, priorityFilter, limit]);
 
   const loadNotifications = async () => {
     try {
@@ -34,24 +62,39 @@ const NotificationList: React.FC<NotificationListProps> = ({
       setError(null);
 
       const params: any = { limit };
-      
-      if (filter !== 'ALL') {
-        params.status = [filter];
+
+      if (statusFilter !== 'ALL') {
+        params.status = [statusFilter];
       }
-      
+
       if (typeFilter !== 'ALL') {
         params.type = [typeFilter];
       }
 
       const response = await notificationService.getNotifications(params);
-      
+
+
+
       if (response.success && response.data) {
-        setNotifications(response.data.items);
+        // Handle both API response formats: data.notifications or data.items
+        const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
+
+        if (Array.isArray(notificationArray)) {
+          setNotifications(notificationArray);
+          setError(null); // Clear any previous errors
+        } else {
+          console.warn('No notifications array found in response:', response);
+          setNotifications([]);
+          setError('No notifications found');
+        }
       } else {
+        console.warn('Unexpected notification response format:', response);
+        setNotifications([]);
         setError(response.message || 'Failed to load notifications');
       }
     } catch (err) {
       setError('An error occurred while loading notifications');
+      setNotifications([]); // Set safe default
       console.error('Error loading notifications:', err);
     } finally {
       setLoading(false);
@@ -64,12 +107,12 @@ const NotificationList: React.FC<NotificationListProps> = ({
     try {
       const response = await notificationService.markAsRead(notificationId);
       if (response.success) {
-        setNotifications(prev => 
-          prev.map(n => 
-            n.notificationId === notificationId 
+        setNotifications(prev =>
+          prev && Array.isArray(prev) ? prev.map(n =>
+            n.notificationId === notificationId
               ? { ...n, status: 'READ' as NotificationStatus, readAt: new Date().toISOString() }
               : n
-          )
+          ) : []
         );
       }
     } catch (err) {
@@ -83,8 +126,8 @@ const NotificationList: React.FC<NotificationListProps> = ({
     try {
       const response = await notificationService.dismissNotification(notificationId);
       if (response.success) {
-        setNotifications(prev => 
-          prev.filter(n => n.notificationId !== notificationId)
+        setNotifications(prev =>
+          prev && Array.isArray(prev) ? prev.filter(n => n.notificationId !== notificationId) : []
         );
       }
     } catch (err) {
@@ -163,47 +206,16 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
   return (
     <div className={`space-y-4 ${className}`}>
-      {showFilters && (
-        <div className="flex flex-wrap gap-4 p-4 bg-gray-50 rounded-lg">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-            <select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value as NotificationStatus | 'ALL')}
-              className="px-3 py-2 border border-gray-300 rounded-md text-sm"
-            >
-              <option value="ALL">All</option>
-              <option value="PENDING">Pending</option>
-              <option value="SENT">Sent</option>
-              <option value="READ">Read</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as NotificationType | 'ALL')}
-              className="px-3 py-2 border border-gray-300 rounded-md text-sm"
-            >
-              <option value="ALL">All Types</option>
-              <option value="STUDY_REMINDER">Study Reminders</option>
-              <option value="ACHIEVEMENT">Achievements</option>
-              <option value="CONTENT_UPDATE">Content Updates</option>
-              <option value="PROGRESS_ALERT">Progress Alerts</option>
-              <option value="SYSTEM">System</option>
-            </select>
-          </div>
-        </div>
-      )}
 
-      {notifications.length === 0 ? (
+
+      {safeNotifications.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
           <Bell className="w-12 h-12 mx-auto mb-4 text-gray-300" />
           <p>No notifications found</p>
         </div>
       ) : (
         <div className="space-y-2">
-          {notifications.map((notification) => (
+          {safeNotifications.map((notification) => (
             <div
               key={notification.notificationId}
               onClick={() => onNotificationClick?.(notification)}

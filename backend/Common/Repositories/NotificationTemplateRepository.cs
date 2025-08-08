@@ -45,10 +45,15 @@ namespace Common.Repositories
         {
             try
             {
-                var request = new ScanRequest
+                Console.WriteLine($"[NotificationTemplateRepository] Querying template: {type}:{subType}:{language}");
+
+                // Use the TypeSubTypeIndex GSI for efficient lookup
+                var request = new QueryRequest
                 {
                     TableName = _tableName,
-                    FilterExpression = "#type = :type AND #subType = :subType AND #language = :language AND IsActive = :active",
+                    IndexName = "TypeSubTypeIndex",
+                    KeyConditionExpression = "#type = :type AND #subType = :subType",
+                    FilterExpression = "#language = :language AND IsActive = :active",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#type"] = "Type",
@@ -65,8 +70,16 @@ namespace Common.Repositories
                     Limit = 1
                 };
 
-                var response = await _dynamoDb.ScanAsync(request);
-                return response.Items.FirstOrDefault() != null ? MapFromDynamoDb(response.Items.First()) : null;
+                var response = await _dynamoDb.QueryAsync(request);
+
+                if (response.Items.Count > 0)
+                {
+                    Console.WriteLine($"[NotificationTemplateRepository] Found template: {type}:{subType}");
+                    return MapFromDynamoDb(response.Items.First());
+                }
+
+                Console.WriteLine($"[NotificationTemplateRepository] Template not found: {type}:{subType}:{language}");
+                return null;
             }
             catch (Exception ex)
             {

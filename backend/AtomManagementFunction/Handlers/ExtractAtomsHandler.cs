@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
@@ -13,10 +14,12 @@ namespace AtomManagementFunction.Handlers;
 public class ExtractAtomsHandler
 {
     private readonly IKnowledgeExtractionService _knowledgeExtractionService;
+    private readonly HttpClient _httpClient;
 
-    public ExtractAtomsHandler(IKnowledgeExtractionService knowledgeExtractionService)
+    public ExtractAtomsHandler(IKnowledgeExtractionService knowledgeExtractionService, HttpClient httpClient = null)
     {
         _knowledgeExtractionService = knowledgeExtractionService;
+        _httpClient = httpClient ?? new HttpClient();
     }
 
     public async Task<APIGatewayHttpApiV2ProxyResponse> HandleAsync(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -100,6 +103,27 @@ public class ExtractAtomsHandler
             if (result.Success)
             {
                 context.Logger.LogInformation($"ExtractAtomsHandler: Successfully extracted {result.TotalConcepts} concepts");
+
+                // Send notification for atom extraction (async, don't wait for completion)
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var notificationService = new NotificationIntegrationService(_httpClient, context.Logger);
+                        var noteTitle = await notificationService.GetNoteTitleAsync(extractRequest.NoteId);
+
+                        await notificationService.CreateAtomsExtractedNotificationAsync(
+                            extractRequest.UserId,
+                            extractRequest.NoteId,
+                            noteTitle,
+                            result.TotalConcepts);
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"[ExtractAtomsHandler] Failed to send atom extraction notification: {ex.Message}");
+                    }
+                });
+
                 return new APIGatewayHttpApiV2ProxyResponse
                 {
                     StatusCode = 200,

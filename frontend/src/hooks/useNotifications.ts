@@ -81,7 +81,9 @@ export const useNotifications = (options: UseNotificationsOptions = {}): UseNoti
       const response = await notificationService.getNotifications(params);
       
       if (response.success && response.data) {
-        setNotifications(response.data.items);
+        // Handle both API response formats: data.notifications or data.items
+        const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
+        setNotifications(notificationArray);
       } else {
         setError(response.message || 'Failed to load notifications');
       }
