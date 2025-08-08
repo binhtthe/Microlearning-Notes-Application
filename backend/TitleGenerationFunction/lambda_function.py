@@ -7,10 +7,24 @@ from transformers import pipeline
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize with a model specifically trained for title generation
-logger.info("Loading title generation model...")
-generator = pipeline("text2text-generation", model="fabiochiu/t5-base-medium-title-generation")
-logger.info("Model loaded successfully")
+# Initialize model lazily to handle potential loading issues
+generator = None
+
+def get_generator():
+    """Lazy load the generator with error handling"""
+    global generator
+    if generator is None:
+        try:
+            logger.info("Loading title generation model...")
+            generator = pipeline("text2text-generation", model="fabiochiu/t5-base-medium-title-generation")
+            logger.info("Model loaded successfully")
+        except Exception as e:
+            logger.error(f"Failed to load model: {str(e)}")
+            # Fallback to a smaller model if the main one fails
+            logger.info("Falling back to smaller model...")
+            generator = pipeline("text2text-generation", model="google/mt5-small")
+            logger.info("Fallback model loaded successfully")
+    return generator
 
 def detect_language(text: str) -> str:
     """Simple language detection for Vietnamese vs English"""
@@ -41,8 +55,11 @@ def generate_title(content: str, content_type: str = "general", language: str = 
         clean_content = clean_content[:1000] + "..."
 
     try:
+        # Get the generator (lazy loading)
+        model_generator = get_generator()
+
         # Generate title using the specialized model
-        result = generator(clean_content, max_length=10, min_length=3, do_sample=False)
+        result = model_generator(clean_content, max_length=10, min_length=3, do_sample=False)
         generated_title = result[0]['generated_text'].strip()
 
         # Post-process the title
