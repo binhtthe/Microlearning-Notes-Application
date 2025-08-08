@@ -32,10 +32,17 @@ namespace Common.Services
             _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-            // Load configuration
+            // Load configuration with explicit logging
             _enableHuggingFace = _configuration.GetValue<bool>("TitleGeneration:EnableHuggingFace", false);
             _enableAnalytics = _configuration.GetValue<bool>("TitleGeneration:EnableAnalytics", true);
             _aiTimeoutMs = _configuration.GetValue<int>("TitleGeneration:AITimeoutMs", 60000); // Longer timeout for Lambda calls
+
+            // Force minimum timeout for Lambda cold starts
+            if (_aiTimeoutMs < 60000)
+            {
+                _logger.LogWarning($"AI timeout was {_aiTimeoutMs}ms, forcing to 60000ms for Lambda cold starts");
+                _aiTimeoutMs = 60000;
+            }
 
             _logger.LogInformation($"HybridTitleGenerationService initialized. EnableHuggingFace: {_enableHuggingFace}, EnableAnalytics: {_enableAnalytics}, AITimeout: {_aiTimeoutMs}ms");
         }
@@ -145,8 +152,10 @@ namespace Common.Services
         /// </summary>
         private async Task<string> GenerateWithHuggingFace(string content, TitleGenerationOptions options)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(_aiTimeoutMs));
-            return await _huggingFaceService.GenerateTitleAsync(content, options.ContentType, cts.Token);
+            _logger.LogInformation($"[HYBRID DEBUG] Calling HuggingFace service (letting it handle its own {_aiTimeoutMs}ms timeout)...");
+            // Let the HuggingFaceTitleGenerationService handle its own timeout (60 seconds)
+            // instead of creating a separate CancellationTokenSource that might override it
+            return await _huggingFaceService.GenerateTitleAsync(content, options.ContentType, CancellationToken.None);
         }
 
         /// <summary>

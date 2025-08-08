@@ -64,7 +64,7 @@ namespace Common.Services
         }
 
         /// <summary>
-        /// Generate title using Python Lambda microservice with mT5-small model
+        /// Generate title using Python Lambda microservice with specialized title generation model
         /// </summary>
         public async Task<string> GenerateTitleAsync(string content, string contentType = "general", CancellationToken cancellationToken = default)
         {
@@ -75,8 +75,9 @@ namespace Common.Services
             }
 
             // Log the attempt
-            _logger.LogInformation("Starting Hugging Face title generation via Python Lambda (mT5-small model)");
+            _logger.LogInformation("Starting Hugging Face title generation via Python Lambda (specialized model)");
             _logger.LogDebug("Content length: {Length}, Content type: {Type}", content?.Length ?? 0, contentType);
+            _logger.LogInformation($"[HUGGINGFACE DEBUG] HTTP Client timeout: {_httpClient.Timeout.TotalMilliseconds}ms, CancellationToken timeout: {(cancellationToken.CanBeCanceled ? "provided" : "none")}");
 
             var startTime = DateTime.UtcNow;
 
@@ -135,6 +136,7 @@ namespace Common.Services
 
             try
             {
+                _logger.LogInformation($"[HUGGINGFACE DEBUG] Making HTTP POST to {_pythonLambdaUrl}...");
                 var response = await _httpClient.PostAsync(_pythonLambdaUrl, httpContent, cancellationToken);
 
                 if (response.IsSuccessStatusCode)
