@@ -69,10 +69,22 @@ public class Function
         // Initialize Knowledge Extraction Service
         var knowledgeExtractionService = new Services.KnowledgeExtractionService();
 
-        // Initialize Title Generation Services
+        // Initialize Title Generation Services with environment variables and hardcoded values
+        var configurationData = new Dictionary<string, string?>
+        {
+            ["TitleGeneration:EnableHuggingFace"] = "true",
+            ["TitleGeneration:EnableAnalytics"] = "true",
+            ["TitleGeneration:AITimeoutMs"] = "60000",
+            ["TitleGeneration:UseHybridByDefault"] = "true",
+            ["HuggingFace:EnableTitleGeneration"] = "true",
+            ["HuggingFace:PythonLambdaUrl"] = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com/generate-title",
+            ["HuggingFace:TimeoutMs"] = "60000",
+            ["HuggingFace:UseFallbackOnError"] = "true",
+            ["AWS:Region"] = "ap-southeast-1"
+        };
+
         var configuration = new ConfigurationBuilder()
-            .SetBasePath(Directory.GetCurrentDirectory())
-            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
+            .AddInMemoryCollection(configurationData)
             .AddEnvironmentVariables()
             .Build();
 
