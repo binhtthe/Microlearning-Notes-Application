@@ -64,41 +64,53 @@ namespace Common.Services
         }
 
         /// <summary>
-        /// Generate title using Python Lambda microservice with intelligent fallback
+        /// Generate title using Python Lambda microservice with mT5-small model
         /// </summary>
         public async Task<string> GenerateTitleAsync(string content, string contentType = "general", CancellationToken cancellationToken = default)
         {
-            // Force Hugging Face usage - NO FALLBACKS
+            // Check configuration
             if (!_isEnabled || string.IsNullOrEmpty(_pythonLambdaUrl))
             {
                 throw new InvalidOperationException("Hugging Face title generation is not properly configured. Python Lambda URL is required.");
             }
 
-            // Force AI processing for all content
-            _logger.LogInformation("Forcing Hugging Face title generation via Python Lambda");
+            // Log the attempt
+            _logger.LogInformation("Starting Hugging Face title generation via Python Lambda (mT5-small model)");
+            _logger.LogDebug("Content length: {Length}, Content type: {Type}", content?.Length ?? 0, contentType);
+
+            var startTime = DateTime.UtcNow;
 
             try
             {
-                // Call Python Lambda microservice - REQUIRED
+                // Call Python Lambda microservice
                 var aiTitle = await CallPythonLambda(content, contentType, cancellationToken);
+
+                var duration = DateTime.UtcNow - startTime;
+                _logger.LogInformation("Python Lambda call completed in {Duration}ms", duration.TotalMilliseconds);
 
                 // Validate AI-generated title
                 if (IsValidAITitle(aiTitle, content))
                 {
-                    _logger.LogInformation("Successfully generated Hugging Face title via Python Lambda: '{Title}'", aiTitle);
+                    _logger.LogInformation("Successfully generated Hugging Face title: '{Title}' (took {Duration}ms)",
+                        aiTitle, duration.TotalMilliseconds);
                     return aiTitle;
                 }
                 else
                 {
+                    _logger.LogWarning("Python Lambda generated invalid title: '{Title}' - using fallback", aiTitle);
                     throw new InvalidOperationException($"Python Lambda generated invalid title: '{aiTitle}'");
                 }
             }
             catch (OperationCanceledException)
             {
-                throw new TimeoutException("Python Lambda request timed out. Hugging Face models are required.");
+                var duration = DateTime.UtcNow - startTime;
+                _logger.LogError("Python Lambda request timed out after {Duration}ms", duration.TotalMilliseconds);
+                throw new TimeoutException($"Python Lambda request timed out after {duration.TotalMilliseconds}ms. Consider increasing timeout or optimizing Lambda cold start.");
             }
             catch (Exception ex) when (!(ex is InvalidOperationException || ex is TimeoutException))
             {
+                var duration = DateTime.UtcNow - startTime;
+                _logger.LogError(ex, "Python Lambda error after {Duration}ms: {Message}", duration.TotalMilliseconds, ex.Message);
                 throw new InvalidOperationException($"Python Lambda error: {ex.Message}", ex);
             }
         }
@@ -118,27 +130,58 @@ namespace Common.Services
             var jsonContent = JsonSerializer.Serialize(requestPayload);
             var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
-            _logger.LogDebug("Calling Python Lambda for title generation. Content length: {Length}, Type: {Type}",
-                content.Length, contentType);
+            _logger.LogDebug("Calling Python Lambda for title generation. URL: {Url}, Content length: {Length}, Type: {Type}",
+                _pythonLambdaUrl, content.Length, contentType);
 
-            var response = await _httpClient.PostAsync(_pythonLambdaUrl, httpContent, cancellationToken);
-
-            if (response.IsSuccessStatusCode)
+            try
             {
-                var responseContent = await response.Content.ReadAsStringAsync();
-                var result = JsonSerializer.Deserialize<TitleGenerationResponse>(responseContent);
+                var response = await _httpClient.PostAsync(_pythonLambdaUrl, httpContent, cancellationToken);
 
-                _logger.LogDebug("Python Lambda response: Title='{Title}', ProcessingTime={Time}ms",
-                    result?.Title, result?.ProcessingTimeMs);
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseContent = await response.Content.ReadAsStringAsync();
+                    _logger.LogDebug("Raw Lambda response: {Response}", responseContent);
 
-                return result?.Title;
+                    try
+                    {
+                        var result = JsonSerializer.Deserialize<TitleGenerationResponse>(responseContent, new JsonSerializerOptions
+                        {
+                            PropertyNameCaseInsensitive = true
+                        });
+
+                        _logger.LogDebug("Parsed Lambda response: Title='{Title}', ProcessingTime={Time}ms, Error='{Error}'",
+                            result?.Title, result?.ProcessingTimeMs, result?.Error);
+
+                        if (!string.IsNullOrEmpty(result?.Error))
+                        {
+                            _logger.LogWarning("Python Lambda reported error: {Error}", result.Error);
+                        }
+
+                        return result?.Title;
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogError(ex, "Failed to parse Lambda response JSON: {Response}", responseContent);
+                        return null;
+                    }
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    _logger.LogError("Python Lambda returned error {StatusCode}: {Error}",
+                        response.StatusCode, errorContent);
+                    return null;
+                }
             }
-            else
+            catch (HttpRequestException ex)
             {
-                var errorContent = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning("Python Lambda returned error {StatusCode}: {Error}",
-                    response.StatusCode, errorContent);
-                return null;
+                _logger.LogError(ex, "HTTP request to Python Lambda failed: {Message}", ex.Message);
+                throw;
+            }
+            catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+            {
+                _logger.LogError("Python Lambda request timed out: {Message}", ex.Message);
+                throw new OperationCanceledException("Lambda request timed out", ex);
             }
         }
 

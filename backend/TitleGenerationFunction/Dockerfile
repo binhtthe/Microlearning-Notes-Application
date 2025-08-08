@@ -14,8 +14,8 @@ COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
-# Pre-download the model during build (makes image larger but faster startup)
-RUN python -c "from transformers import pipeline; pipeline('text2text-generation', model='fabiochiu/t5-base-medium-title-generation')"
+# Pre-download the specialized title generation model during build (eliminates cold start download)
+RUN python -c "from transformers import pipeline; pipeline('text2text-generation', model='fabiochiu/t5-base-medium-title-generation', device=-1)"
 
 # Copy function code
 COPY lambda_function.py ${LAMBDA_TASK_ROOT}/

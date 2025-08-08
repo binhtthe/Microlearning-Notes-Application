@@ -1,29 +1,49 @@
 import json
 import time
 import logging
+import os
 from transformers import pipeline
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize model lazily to handle potential loading issues
+# Set device to CPU explicitly for Lambda
+os.environ["CUDA_VISIBLE_DEVICES"] = ""
+logger.info("Device set to use cpu")
+
+# Initialize model globally for container reuse
 generator = None
 
 def get_generator():
-    """Lazy load the generator with error handling"""
+    """Load the specialized title generation model with fallback"""
     global generator
     if generator is None:
         try:
-            logger.info("Loading title generation model...")
-            generator = pipeline("text2text-generation", model="fabiochiu/t5-base-medium-title-generation")
-            logger.info("Model loaded successfully")
+            logger.info("Loading specialized title generation model...")
+            # Use the specialized title generation model
+            generator = pipeline(
+                "text2text-generation",
+                model="fabiochiu/t5-base-medium-title-generation",
+                device=-1,  # Force CPU usage
+                model_kwargs={"torch_dtype": "auto"}
+            )
+            logger.info("Specialized title generation model loaded successfully")
         except Exception as e:
-            logger.error(f"Failed to load model: {str(e)}")
-            # Fallback to a smaller model if the main one fails
-            logger.info("Falling back to smaller model...")
-            generator = pipeline("text2text-generation", model="google/mt5-small")
-            logger.info("Fallback model loaded successfully")
+            logger.error(f"Failed to load specialized model: {str(e)}")
+            # Fallback to mT5-small if the specialized model fails
+            logger.info("Falling back to mT5-small model...")
+            try:
+                generator = pipeline(
+                    "text2text-generation",
+                    model="google/mt5-small",
+                    device=-1,
+                    model_kwargs={"torch_dtype": "auto"}
+                )
+                logger.info("Fallback mT5-small model loaded successfully")
+            except Exception as fallback_e:
+                logger.error(f"Fallback model also failed: {str(fallback_e)}")
+                raise fallback_e
     return generator
 
 def detect_language(text: str) -> str:
@@ -41,34 +61,52 @@ def detect_language(text: str) -> str:
     return "vietnamese" if (char_ratio > 0.02 or word_count > 1) else "english"
 
 def generate_title(content: str, content_type: str = "general", language: str = "auto") -> str:
-    """Generate title using Hugging Face model"""
+    """Generate title using specialized title generation model"""
     if not content or not content.strip():
         return "Untitled"
-# 12
+
     # Auto-detect language if needed
     if language == "auto":
         language = detect_language(content)
 
-    # Clean and truncate content for processing
+    # Clean and prepare content
     clean_content = content.strip()
-    if len(clean_content) > 1000:  # Limit input length for better performance
+
+    # Remove HTML tags if present
+    import re
+    clean_content = re.sub(r'<[^>]+>', ' ', clean_content)
+    clean_content = re.sub(r'\s+', ' ', clean_content).strip()
+
+    # Limit input length for optimal performance with the specialized model
+    if len(clean_content) > 1000:  # Optimal for fabiochiu/t5-base-medium-title-generation
         clean_content = clean_content[:1000] + "..."
 
     try:
         # Get the generator (lazy loading)
         model_generator = get_generator()
 
-        # Generate title using the specialized model
-        result = model_generator(clean_content, max_length=10, min_length=3, do_sample=False)
+        # The fabiochiu/t5-base-medium-title-generation model is specifically trained for title generation
+        # It works best with direct content input (no special prompts needed)
+        result = model_generator(
+            clean_content,
+            max_length=50,  # Appropriate for titles
+            min_length=3,
+            do_sample=False,
+            early_stopping=True,
+            no_repeat_ngram_size=2,
+            temperature=0.7
+        )
+
         generated_title = result[0]['generated_text'].strip()
 
         # Post-process the title
         if generated_title:
             # Remove common prefixes/suffixes that might be generated
             generated_title = generated_title.replace("Title: ", "").replace("title: ", "")
+            generated_title = generated_title.replace("Summary: ", "").replace("summary: ", "")
             generated_title = generated_title.strip('"').strip("'").strip()
 
-            # Ensure reasonable length
+            # Ensure reasonable length for titles
             if len(generated_title) > 100:
                 generated_title = generated_title[:100].strip()
 
@@ -77,7 +115,7 @@ def generate_title(content: str, content_type: str = "general", language: str = 
                 return generated_title
 
     except Exception as e:
-        logger.error(f"Error generating title: {str(e)}")
+        logger.error(f"Error generating title with specialized model: {str(e)}")
 
     # Fallback: extract first meaningful words
     words = clean_content.split()[:8]

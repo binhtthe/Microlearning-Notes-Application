@@ -159,7 +159,7 @@ jobs:
                 --role ${{ env.IAM_ROLE }} \
                 --code ImageUri=${{ env.IMAGE_URI }} \
                 --package-type Image \
-                --timeout 600 \
+                --timeout 900 \
                 --memory-size 2048 \
                 --region ${{ env.AWS_REGION }} \
                 --description "Hugging Face title generation using Docker container" \
@@ -187,7 +187,7 @@ jobs:
 
               aws lambda update-function-configuration \
                 --function-name ${{ env.FUNCTION_NAME }} \
-                --timeout 600 \
+                --timeout 900 \
                 --memory-size 2048 \
                 --region ${{ env.AWS_REGION }} \
                 --environment file://env_vars.json \
@@ -209,7 +209,7 @@ jobs:
               --role ${{ env.IAM_ROLE }} \
               --code ImageUri=${{ env.IMAGE_URI }} \
               --package-type Image \
-              --timeout 600 \
+              --timeout 900 \
               --memory-size 2048 \
               --region ${{ env.AWS_REGION }} \
               --description "Hugging Face title generation using Docker container" \
