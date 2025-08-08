@@ -33,8 +33,9 @@ namespace NoteManagementFunction.Handlers
             _logger = context.Logger;
             try
             {
-                _logger.LogInformation("Creating new note");
+                _logger.LogInformation("Creating new note with authorization");
                 _logger.LogInformation($"Request body: {request.Body}");
+                _logger.LogInformation($"[TITLE SERVICE] Title generation service initialized: {_titleGenerationService != null}");
 
                 if (string.IsNullOrEmpty(request.Body))
                 {
@@ -111,8 +112,10 @@ namespace NoteManagementFunction.Handlers
                 }
 
                 // Auto-generate title if not provided or not meaningful
+                _logger.LogInformation($"[TITLE DEBUG] Starting title generation check...");
                 _logger.LogInformation($"[TITLE DEBUG] Original title: '{createRequest.Title}'");
                 _logger.LogInformation($"[TITLE DEBUG] Title is null/empty: {string.IsNullOrWhiteSpace(createRequest.Title)}");
+                _logger.LogInformation($"[TITLE DEBUG] Title generation service available: {_titleGenerationService != null}");
 
                 var isMeaningful = _titleGenerationService.IsMeaningfulTitle(createRequest.Title);
                 _logger.LogInformation($"[TITLE DEBUG] IsMeaningfulTitle result: {isMeaningful}");

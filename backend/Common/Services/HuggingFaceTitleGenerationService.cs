@@ -53,14 +53,14 @@ namespace Common.Services
             // Load configuration
             _isEnabled = _configuration.GetValue<bool>("HuggingFace:EnableTitleGeneration", false);
             _pythonLambdaUrl = _configuration["HuggingFace:PythonLambdaUrl"];
-            _timeoutMs = _configuration.GetValue<int>("HuggingFace:TimeoutMs", 30000); // 30 seconds for Lambda calls
+            _timeoutMs = _configuration.GetValue<int>("HuggingFace:TimeoutMs", 60000); // 60 seconds for Lambda calls
             _useFallbackOnError = _configuration.GetValue<bool>("HuggingFace:UseFallbackOnError", true);
 
             // Configure HTTP client
             _httpClient.Timeout = TimeSpan.FromMilliseconds(_timeoutMs);
             _httpClient.DefaultRequestHeaders.Add("User-Agent", "MicrolearningApp-DotNet/1.0");
 
-            _logger.LogInformation($"HuggingFace service initialized. Enabled: {_isEnabled}, Lambda URL: {!string.IsNullOrEmpty(_pythonLambdaUrl)}");
+            _logger.LogInformation($"HuggingFace service initialized. Enabled: {_isEnabled}, Lambda URL: '{_pythonLambdaUrl}', Timeout: {_timeoutMs}ms, UseFallback: {_useFallbackOnError}");
         }
 
         /// <summary>

@@ -35,7 +35,9 @@ namespace Common.Services
             // Load configuration
             _enableHuggingFace = _configuration.GetValue<bool>("TitleGeneration:EnableHuggingFace", false);
             _enableAnalytics = _configuration.GetValue<bool>("TitleGeneration:EnableAnalytics", true);
-            _aiTimeoutMs = _configuration.GetValue<int>("TitleGeneration:AITimeoutMs", 10000); // Longer timeout for local models
+            _aiTimeoutMs = _configuration.GetValue<int>("TitleGeneration:AITimeoutMs", 60000); // Longer timeout for Lambda calls
+
+            _logger.LogInformation($"HybridTitleGenerationService initialized. EnableHuggingFace: {_enableHuggingFace}, EnableAnalytics: {_enableAnalytics}, AITimeout: {_aiTimeoutMs}ms");
         }
 
         /// <summary>
@@ -44,12 +46,14 @@ namespace Common.Services
         public async Task<string> GenerateTitleAsync(string content, TitleGenerationOptions options = null)
         {
             options ??= new TitleGenerationOptions();
-            
+
+            _logger.LogInformation($"[HYBRID DEBUG] Starting title generation. Content length: {content?.Length ?? 0}");
+            _logger.LogInformation($"[HYBRID DEBUG] Options: ContentType={options.ContentType}, AllowAI={options.AllowAI}, UseHybridApproach={options.UseHybridApproach}");
+
             var startTime = DateTime.UtcNow;
             var strategy = DetermineStrategy(content, options);
-            
-            _logger.LogDebug("Using title generation strategy: {Strategy} for content length: {Length}", 
-                strategy, content?.Length ?? 0);
+
+            _logger.LogInformation($"[HYBRID DEBUG] Using title generation strategy: {strategy} for content length: {content?.Length ?? 0}");
 
             try
             {
