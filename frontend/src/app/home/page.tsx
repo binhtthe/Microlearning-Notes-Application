@@ -12,7 +12,8 @@ import { formatRelativeTime } from "@/utils/timezone";
 import { getCurrentUserId } from "@/utils/auth";
 // components/home/page.tsx - THÊM vào imports
 import { UpgradePopup } from "@/components/notes/UpgradePopup";
-import { useAuthorization } from "@/hooks/useAuthorization";import { useUserContext } from '@/contexts/UserContext'
+import { useAuthorization } from "@/hooks/useAuthorization";
+//import { useUserContext } from '@/contexts/UserContext'
 
 // Import home page components
 import WelcomeSection from "@/components/home/WelcomeSection";
