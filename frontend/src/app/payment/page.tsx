@@ -3,7 +3,12 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
-import { PricingPlan, User, ActivePlan } from "./types/payment";
+import {
+  PricingPlan,
+  User,
+  ActivePlan,
+  UserProfileResponse,
+} from "./types/payment";
 import { getUserFromToken } from "./lib/auth";
 import { PaymentAPI } from "./lib/payment-api";
 import { UserAPI } from "./lib/user-api";
@@ -41,7 +46,9 @@ export default function PaymentPage() {
   const [activePlans, setActivePlans] = useState<ActivePlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-
+  const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(
+    null
+  );
   useEffect(() => {
     const initializeUser = async () => {
       try {
@@ -52,6 +59,7 @@ export default function PaymentPage() {
         }
         setUser(currentUser);
         await loadActivePlans(currentUser);
+        await loadUserProfile(currentUser);
 
         // ✅ THÊM DÒNG NÀY: Check và downgrade nếu cần
         await checkUserStatusAndDowngrade(currentUser);
@@ -62,7 +70,42 @@ export default function PaymentPage() {
       }
     };
     initializeUser();
+   const handlePaymentSuccess = async (event: Event) => {
+      if (user) {
+        console.log("🔄 Payment success detected, refreshing user data...");
+        
+        // Cast event to CustomEvent để access detail
+        const customEvent = event as CustomEvent;
+        if (customEvent?.detail?.transactionId) {
+          console.log("📋 Transaction ID:", customEvent.detail.transactionId);
+        }
+        
+        // Refresh user data
+        await loadUserProfile(user);
+        await loadActivePlans(user);
+        
+        console.log("✅ User data refreshed successfully");
+      }
+    };
+
+    window.addEventListener("paymentSuccess", handlePaymentSuccess);
+
+    return () => {
+      window.removeEventListener("paymentSuccess", handlePaymentSuccess);
+    };
   }, [router]);
+
+  const loadUserProfile = async (currentUser: User) => {
+    try {
+      const userId = currentUser.userid || currentUser.sub;
+      const profile = await UserAPI.getUserProfile(userId);
+      setUserProfile(profile);
+    } catch (error) {
+      console.error("Error loading user profile:", error);
+      // Fallback to token data if API fails
+      setUserProfile(null);
+    }
+  };
 
   const loadActivePlans = async (currentUser: User) => {
     try {
@@ -101,14 +144,16 @@ export default function PaymentPage() {
   };
 
   // Thay vì check user.role, chỉ dựa vào activePlans
+  // Thay vì check user.role, chỉ dựa vào activePlans
   const isPlanActive = (planName: string): boolean => {
     if (!user) return planName.toLowerCase() === "free";
 
     if (planName.toLowerCase() === "free") {
-      // Free active nếu role = basic HOẶC không có premium active
+      // ✅ SỬA: Dựa vào userProfile thay vì user.role
+      const currentRole = userProfile?.role || user.role;
       return (
-        user.role === "basic" ||
-        user.role === "free" ||
+        currentRole === "basic" ||
+        currentRole === "free" ||
         !activePlans.some(
           (plan) =>
             plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
@@ -117,9 +162,10 @@ export default function PaymentPage() {
     }
 
     if (planName.toLowerCase() === "premium") {
-      // Premium active nếu role = premium VÀ có activePlan
+      // ✅ SỬA: Dựa vào userProfile thay vì user.role
+      const currentRole = userProfile?.role || user.role;
       return (
-        user.role === "premium" &&
+        currentRole === "premium" &&
         activePlans.some(
           (plan) =>
             plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
@@ -141,13 +187,16 @@ export default function PaymentPage() {
   const getCurrentPlanName = (): string => {
     if (!user) return "Free";
 
+    // ✅ SỬA: Dựa vào userProfile thay vì user.role
+    const currentRole = userProfile?.role || user.role;
+
     // Nếu role là basic → return Free (override activePlans)
-    if (user.role === "basic" || user.role === "free") {
+    if (currentRole === "basic" || currentRole === "free") {
       return "Free";
     }
 
     // Nếu role là premium → check activePlans để confirm
-    if (user.role === "premium") {
+    if (currentRole === "premium") {
       const premiumPlan = activePlans.find(
         (plan) =>
           plan.subscriptionType.toLowerCase() === "premium" && plan.isActive

@@ -87,10 +87,13 @@ function PaymentSuccessContent() {
   };
 
   const handleContinue = () => {
+    // ✅ THÊM: Dispatch event trước khi redirect
+    window.dispatchEvent(new CustomEvent("paymentSuccess"));
     router.push("/home"); // Redirect to home page or dashboard
   };
-
   const handleViewSubscriptions = () => {
+    // ✅ THÊM: Dispatch event trước khi redirect về payment page
+    window.dispatchEvent(new CustomEvent("paymentSuccess"));
     router.push("/payment");
   };
 
@@ -128,9 +131,12 @@ function PaymentSuccessContent() {
             <div className="mb-2">
               <CheckCircle className="w-10 h-10 sm:w-16 sm:h-16 mx-auto text-white" />
             </div>
-            
+
             {/* Success Text - Compact */}
-            <h2 className="text-xl sm:text-2xl font-bold mb-1 relative z-10" style={{ color: "white" }}>
+            <h2
+              className="text-xl sm:text-2xl font-bold mb-1 relative z-10"
+              style={{ color: "white" }}
+            >
               Payment Successful!
             </h2>
 

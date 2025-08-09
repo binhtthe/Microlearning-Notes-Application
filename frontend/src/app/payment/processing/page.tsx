@@ -12,8 +12,12 @@ import { formatCurrency } from "../lib/utils";
 function PaymentProcessingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [status, setStatus] = useState<"checking" | "success" | "failed">("checking");
-  const [transaction, setTransaction] = useState<PaymentTransaction | null>(null);
+  const [status, setStatus] = useState<"checking" | "success" | "failed">(
+    "checking"
+  );
+  const [transaction, setTransaction] = useState<PaymentTransaction | null>(
+    null
+  );
   const [error, setError] = useState<string>("");
   const [checkCount, setCheckCount] = useState(0);
 
@@ -23,7 +27,8 @@ function PaymentProcessingContent() {
     const checkPaymentStatus = async () => {
       try {
         // ✅ CHỈ SỬ DỤNG TRANSACTIONID CHO STRIPE
-        const transactionId = searchParams.get("transactionId") || 
+        const transactionId =
+          searchParams.get("transactionId") ||
           localStorage.getItem("pendingTransactionId");
 
         if (!transactionId) {
@@ -32,7 +37,10 @@ function PaymentProcessingContent() {
           return;
         }
 
-        console.log('🔍 Checking Stripe payment status by TransactionId:', transactionId);
+        console.log(
+          "🔍 Checking Stripe payment status by TransactionId:",
+          transactionId
+        );
         const result = await PaymentAPI.getPaymentStatus(transactionId);
 
         setTransaction(result);
@@ -45,17 +53,28 @@ function PaymentProcessingContent() {
           localStorage.removeItem("pendingPlan");
 
           // Redirect to success page after 2 seconds
+          window.dispatchEvent(
+            new CustomEvent("paymentSuccess", {
+              detail: { transactionId: result.transactionId },
+            })
+          );
           setTimeout(() => {
-            router.push("/payment/success?transactionId=" + result.transactionId);
+            router.push(
+              "/payment/success?transactionId=" + result.transactionId
+            );
           }, 2000);
         } else if (result.status === PaymentStatus.Failed) {
           setStatus("failed");
           setTimeout(() => {
-            router.push("/payment/failed?transactionId=" + result.transactionId);
+            router.push(
+              "/payment/failed?transactionId=" + result.transactionId
+            );
           }, 2000);
         } else if (checkCount >= 20) {
           // Stop checking after 20 attempts (60 seconds)
-          setError("Payment verification timeout. Please check your payment status later.");
+          setError(
+            "Payment verification timeout. Please check your payment status later."
+          );
           setStatus("failed");
         } else {
           // Still pending, continue polling
@@ -63,7 +82,8 @@ function PaymentProcessingContent() {
         }
       } catch (error: unknown) {
         console.error("Error checking payment status:", error);
-        const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error occurred";
         setError("Failed to check payment status: " + errorMessage);
         setStatus("failed");
       }
@@ -139,11 +159,13 @@ function PaymentProcessingContent() {
                 </div>
                 <div className="flex justify-between">
                   <span className="font-medium">Status:</span>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    transaction.status === "Pending"
-                      ? "bg-yellow-100 text-yellow-800"
-                      : "bg-blue-100 text-blue-800"
-                  }`}>
+                  <span
+                    className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      transaction.status === "Pending"
+                        ? "bg-yellow-100 text-yellow-800"
+                        : "bg-blue-100 text-blue-800"
+                    }`}
+                  >
                     {transaction.status}
                   </span>
                 </div>
@@ -174,8 +196,16 @@ function PaymentProcessingContent() {
         {status === "success" && (
           <>
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+              <svg
+                className="w-8 h-8 text-green-600"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                  clipRule="evenodd"
+                />
               </svg>
             </div>
             <h2 className="text-2xl font-bold text-green-600 mb-2">
@@ -188,7 +218,10 @@ function PaymentProcessingContent() {
               Redirecting to success page...
             </div>
             <div className="w-full bg-green-200 rounded-full h-2">
-              <div className="bg-green-600 h-2 rounded-full animate-pulse" style={{ width: "100%" }}></div>
+              <div
+                className="bg-green-600 h-2 rounded-full animate-pulse"
+                style={{ width: "100%" }}
+              ></div>
             </div>
           </>
         )}
@@ -196,8 +229,16 @@ function PaymentProcessingContent() {
         {status === "failed" && (
           <>
             <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-red-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+              <svg
+                className="w-8 h-8 text-red-600"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                  clipRule="evenodd"
+                />
               </svg>
             </div>
             <h2 className="text-2xl font-bold text-red-600 mb-2">
@@ -247,14 +288,16 @@ function PaymentProcessingContent() {
 
 export default function PaymentProcessingPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
-        </Card>
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
+          <Card className="w-full max-w-md text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading...</p>
+          </Card>
+        </div>
+      }
+    >
       <PaymentProcessingContent />
     </Suspense>
   );

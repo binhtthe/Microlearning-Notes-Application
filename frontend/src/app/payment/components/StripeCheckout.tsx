@@ -188,6 +188,9 @@ const CheckoutForm: React.FC<CheckoutFormProps> = ({
           if (process.env.NODE_ENV === 'development') {
             console.log('✅ Payment confirmed with backend');
           }
+           window.dispatchEvent(new CustomEvent('paymentSuccess', {
+            detail: { transactionId }
+          }));
           
           onSuccess(transactionId);
           // Don't reset paymentProcessed here to prevent double success calls
