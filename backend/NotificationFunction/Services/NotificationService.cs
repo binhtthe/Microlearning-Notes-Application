@@ -67,7 +67,8 @@ namespace NotificationFunction.Services
                     DeliveryChannels = request.DeliveryChannels,
                     ExpiresAt = request.ExpiresAt,
                     TemplateId = request.TemplateId,
-                    TemplateVariables = request.TemplateVariables
+                    TemplateVariables = request.TemplateVariables,
+                    SentAt = DateTime.UtcNow // Set SentAt since default status is now SENT
                 };
 
                 var createdNotification = await _notificationRepository.CreateAsync(notification);
@@ -80,11 +81,11 @@ namespace NotificationFunction.Services
             }
         }
 
-        public async Task<NotificationResponse> CreateFromTemplateAsync(string userId, string type, string subType, Dictionary<string, object> variables, DateTime? scheduledFor = null)
+        public async Task<NotificationResponse> CreateFromTemplateAsync(string userId, string type, string subType, Dictionary<string, object> variables, DateTime? scheduledFor = null, bool sendImmediately = false)
         {
             try
             {
-                Console.WriteLine($"[NotificationService] Creating notification from template {type}:{subType} for user {userId}");
+                Console.WriteLine($"[NotificationService] Creating notification from template {type}:{subType} for user {userId}, sendImmediately: {sendImmediately}");
 
                 // Get the template
                 var template = await _templateRepository.GetByTypeAndSubTypeAsync(type, subType);
@@ -111,7 +112,7 @@ namespace NotificationFunction.Services
                     TemplateVariables = variables
                 };
 
-                return await CreateNotificationAsync(request);
+                return await CreateNotificationAsync(request, sendImmediately);
             }
             catch (Exception ex)
             {

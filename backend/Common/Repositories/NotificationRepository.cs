@@ -698,7 +698,7 @@ namespace Common.Repositories
                 Body = item.ContainsKey("Body") ? item["Body"].S : string.Empty,
                 ActionText = item.ContainsKey("ActionText") ? item["ActionText"].S : string.Empty,
                 ActionUrl = item.ContainsKey("ActionUrl") ? item["ActionUrl"].S : string.Empty,
-                Status = item.ContainsKey("Status") ? item["Status"].S : "PENDING",
+                Status = item.ContainsKey("Status") ? item["Status"].S : "SENT",
                 TemplateId = item.ContainsKey("TemplateId") ? item["TemplateId"].S : string.Empty,
                 ErrorMessage = item.ContainsKey("ErrorMessage") ? item["ErrorMessage"].S : string.Empty
             };

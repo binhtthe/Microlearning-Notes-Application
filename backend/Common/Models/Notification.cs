@@ -50,7 +50,7 @@ namespace Common.Models
         public DateTime? ReadAt { get; set; }
 
         [DynamoDBProperty("Status")]
-        public string Status { get; set; } = "PENDING"; // PENDING, SENT, READ, DISMISSED, FAILED
+        public string Status { get; set; } = "SENT"; // SENT, READ, DISMISSED, FAILED (default: immediately visible to users)
 
         [DynamoDBProperty("DeliveryChannels")]
         public HashSet<string> DeliveryChannels { get; set; } = new HashSet<string> { "IN_APP" };
