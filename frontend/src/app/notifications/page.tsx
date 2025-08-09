@@ -178,7 +178,7 @@ const NotificationsPage: React.FC = () => {
           <div className="bg-[var(--card)] rounded-lg shadow-sm border border-[var(--border)]">
             {/* Results Summary */}
             {(searchTerm || hasActiveFilters) && (
-              <div className="px-6 py-3 border-b border-[var(--border)] bg-[var(--muted)] rounded-t-lg">
+              <div className="px-6 py-3 border-b border-[var(--border)] bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-lg">
                 <div className="flex items-center justify-between">
                   <div className="text-sm text-[var(--muted-foreground)]">
                     {searchTerm && (

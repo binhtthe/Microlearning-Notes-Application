@@ -264,12 +264,12 @@ const NotificationList: React.FC<NotificationListProps> = ({
       {/* System-level statuses (PENDING, FAILED) are filtered out by the backend */}
 
       {safeNotifications.length === 0 ? (
-        <div className="text-center py-16">
+        <div className="text-center py-16 flex flex-col items-center justify-center">
           <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-2xl flex items-center justify-center shadow-sm">
             <Bell className="w-10 h-10 text-blue-500" />
           </div>
-          <h3 className="text-xl font-semibold text-gray-900 mb-3">All caught up!</h3>
-          <p className="text-gray-500 max-w-sm mx-auto leading-relaxed">
+          <h3 className="text-xl font-semibold text-gray-900 mb-3 text-center">All caught up!</h3>
+          <p className="text-gray-500 max-w-sm mx-auto leading-relaxed text-center">
             You have no new notifications. We'll let you know when something important happens.
           </p>
           <div className="mt-6 flex items-center justify-center space-x-2 text-xs text-gray-400">
