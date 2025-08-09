@@ -76,7 +76,8 @@ namespace NoteManagementFunction
             var hybridTitleService = new HybridTitleGenerationService(enhancedTitleService, huggingFaceService, configuration, hybridLogger);
 
             // Initialize CreateNoteHandler with title generation service
-            _createNoteHandler = new CreateNoteHandler(_noteService, _textExtractionService, hybridTitleService);
+            var httpClient = new HttpClient();
+            _createNoteHandler = new CreateNoteHandler(_noteService, _textExtractionService, _authorizationService, hybridTitleService, httpClient, null, _jwtSecret);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
@@ -277,7 +278,7 @@ namespace NoteManagementFunction
                     "POST" when path.EndsWith("/notes/authorization/limits") => await new AuthorizationHandler(_authorizationService, _userRepository, _noteRepository, context, _jwtSecret).GetUserLimitsAsync(request),
 
                     // General patterns last
-                    "POST" when path.EndsWith("/notes") => await new CreateNoteHandler(_noteService, _textExtractionService, _authorizationService, context, _jwtSecret).HandleAsync(request),
+                    "POST" when path.EndsWith("/notes") => await _createNoteHandler.HandleAsync(request, context),
                     "GET" when path.Contains("/notes/") => await new GetNoteByIdHandler(_noteService).HandleAsync(request),
                     "PUT" when path.Contains("/notes/") => await new UpdateNoteHandler(_noteService, context).HandleAsync(request),
                     "DELETE" when path.Contains("/notes/") => await new DeleteNoteHandler(_noteService).HandleAsync(request),

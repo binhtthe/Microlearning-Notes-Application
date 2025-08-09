@@ -27,6 +27,8 @@ namespace NoteManagementFunction.Handlers
             NoteService noteService,
             TextExtractionService textExtractionService,
             AuthorizationService authorizationService,
+            HybridTitleGenerationService titleGenerationService,
+            HttpClient httpClient,
             ILambdaContext context,
             string jwtSecret)
         {

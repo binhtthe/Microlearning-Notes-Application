@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Net.Http;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.TestUtilities;
@@ -9,6 +10,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
+using Common.Services;
 using Moq;
 using NoteManagementFunction.Handlers;
 using NoteManagementFunction.Services;
@@ -21,6 +23,7 @@ namespace NoteManagementFunction.Tests
         private readonly Mock<INoteRepository> _mockNoteRepository;
         private readonly Mock<IAtomRepository> _mockAtomRepository;
         private readonly Mock<INoteCommentRepository> _mockCommentRepository;
+        private readonly Mock<IUserRepository> _mockUserRepository;
         private readonly LuceneSearchService _luceneSearchService;
         private readonly TextExtractionService _textExtractionService;
         private readonly NoteService _noteService;
@@ -45,6 +48,7 @@ namespace NoteManagementFunction.Tests
             _mockNoteRepository = new Mock<INoteRepository>();
             _mockAtomRepository = new Mock<IAtomRepository>();
             _mockCommentRepository = new Mock<INoteCommentRepository>();
+            _mockUserRepository = new Mock<IUserRepository>();
             _luceneSearchService = new LuceneSearchService("/tmp/test-index", "test-bucket", "test-prefix");
             _textExtractionService = new TextExtractionService();
 
@@ -55,7 +59,10 @@ namespace NoteManagementFunction.Tests
             _noteService = new NoteService(_mockNoteRepository.Object, _luceneSearchService, _mockAtomRepository.Object, _mockCommentRepository.Object);
 
             // Initialize handler
-            _createHandler = new CreateNoteHandler(_noteService, _textExtractionService, _lambdaContext);
+            var mockTitleService = new Mock<HybridTitleGenerationService>();
+            var httpClient = new HttpClient();
+            var authService = new AuthorizationService(_mockUserRepository.Object, _mockNoteRepository.Object);
+            _createHandler = new CreateNoteHandler(_noteService, _textExtractionService, authService, mockTitleService.Object, httpClient, _lambdaContext, "test-jwt-secret");
         }
 
         private void SetupDefaultMocks()
@@ -111,7 +118,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -155,7 +162,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -192,7 +199,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -229,7 +236,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -269,7 +276,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -311,7 +318,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -340,7 +347,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -381,7 +388,7 @@ namespace NoteManagementFunction.Tests
                 };
 
                 // Act
-                var response = await _createHandler.HandleAsync(apiRequest);
+                var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
                 // Assert
                 Assert.NotNull(response);
@@ -420,7 +427,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
@@ -461,7 +468,7 @@ namespace NoteManagementFunction.Tests
             };
 
             // Act
-            var response = await _createHandler.HandleAsync(apiRequest);
+            var response = await _createHandler.HandleAsync(apiRequest, _lambdaContext);
 
             // Assert
             Assert.NotNull(response);
