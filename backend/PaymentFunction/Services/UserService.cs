@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace PaymentFunction.Services
 {
-    public class UserService
+    public class UserService : IUserService
     {
         private readonly IUserRepository _userRepository;
 

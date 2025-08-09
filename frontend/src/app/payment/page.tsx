@@ -6,6 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import { PricingPlan, User, ActivePlan } from "./types/payment";
 import { getUserFromToken } from "./lib/auth";
 import { PaymentAPI } from "./lib/payment-api";
+import { UserAPI } from "./lib/user-api";
 
 const PRICING_PLANS: PricingPlan[] = [
   {
@@ -51,6 +52,9 @@ export default function PaymentPage() {
         }
         setUser(currentUser);
         await loadActivePlans(currentUser);
+
+        // ✅ THÊM DÒNG NÀY: Check và downgrade nếu cần
+        await checkUserStatusAndDowngrade(currentUser);
       } catch (error) {
         console.error("Error initializing user:", error);
       } finally {
@@ -70,22 +74,60 @@ export default function PaymentPage() {
     }
   };
 
+  const checkUserStatusAndDowngrade = async (currentUser: User) => {
+    try {
+      const userId = currentUser.userid || currentUser.sub;
+      const profile = await UserAPI.getUserProfile(userId);
+
+      // Check nếu cần downgrade
+      if (
+        profile.daysUntilExpiry !== undefined &&
+        profile.daysUntilExpiry <= 0 &&
+        profile.role === "premium" &&
+        profile.subscriptionTier !== "free"
+      ) {
+        console.log(`Auto-downgrading user ${userId} on payment page`);
+
+        // Call downgrade API
+        await UserAPI.downgradeUser(userId);
+
+        // Reload active plans để update UI
+        await loadActivePlans(currentUser);
+      }
+    } catch (error) {
+      // Silent failure
+      console.error("Auto-downgrade on payment page failed:", error);
+    }
+  };
+
+  // Thay vì check user.role, chỉ dựa vào activePlans
   const isPlanActive = (planName: string): boolean => {
-    // Nếu là Free plan, chỉ active khi không có premium plan nào active
+    if (!user) return planName.toLowerCase() === "free";
+
     if (planName.toLowerCase() === "free") {
-      const hasPremiumPlan = activePlans.some(
-        (plan) =>
-          plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
+      // Free active nếu role = basic HOẶC không có premium active
+      return (
+        user.role === "basic" ||
+        user.role === "free" ||
+        !activePlans.some(
+          (plan) =>
+            plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
+        )
       );
-      return !hasPremiumPlan; // Free chỉ active khi không có premium
     }
 
-    // Với các plan khác, kiểm tra bình thường
-    return activePlans.some(
-      (plan) =>
-        plan.subscriptionType.toLowerCase() === planName.toLowerCase() &&
-        plan.isActive
-    );
+    if (planName.toLowerCase() === "premium") {
+      // Premium active nếu role = premium VÀ có activePlan
+      return (
+        user.role === "premium" &&
+        activePlans.some(
+          (plan) =>
+            plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
+        )
+      );
+    }
+
+    return false;
   };
 
   const getPlanExpiryInfo = (planName: string): ActivePlan | null => {
@@ -97,19 +139,24 @@ export default function PaymentPage() {
   };
 
   const getCurrentPlanName = (): string => {
-    const premiumPlan = activePlans.find(
-      (plan) =>
-        plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
-    );
+    if (!user) return "Free";
 
-    if (premiumPlan) {
-      return "Premium";
+    // Nếu role là basic → return Free (override activePlans)
+    if (user.role === "basic" || user.role === "free") {
+      return "Free";
     }
 
-    // Chỉ return "Free" khi thực sự không có premium plan nào active
+    // Nếu role là premium → check activePlans để confirm
+    if (user.role === "premium") {
+      const premiumPlan = activePlans.find(
+        (plan) =>
+          plan.subscriptionType.toLowerCase() === "premium" && plan.isActive
+      );
+      return premiumPlan ? "Premium" : "Free";
+    }
+
     return "Free";
   };
-
   const handleManagePlan = () => {
     router.push("/payment/history");
   };

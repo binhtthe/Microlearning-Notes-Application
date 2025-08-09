@@ -1,17 +1,21 @@
-'use client';
+"use client";
 
-import { useEffect, useState, useCallback } from 'react';
-import axios from 'axios';
-import { API_URL } from '@/API/URIB';
-import { ChevronLeft, ChevronRight, Search, Plus } from 'lucide-react';
-import NoteCard from '@/components/notes/NoteCard';
-import Notification from '@/components/common/Notification';
-import ArchiveNoteModal from '@/components/notes/ArchiveNoteModal';
-import { toast } from 'react-toastify';
-import Sidebar from '@/components/Sidebar'
-import { NotificationData } from '@/types/notification';
-import React from 'react';
-import DeleteNoteWithAtomsModal from '@/components/notes/DeleteNoteWithAtomsModal';
+import { useEffect, useState, useCallback } from "react";
+import axios from "axios";
+import { API_URL } from "@/API/URIB";
+import { ChevronLeft, ChevronRight, Search, Plus } from "lucide-react";
+import NoteCard from "@/components/notes/NoteCard";
+import Notification from "@/components/common/Notification";
+import ArchiveNoteModal from "@/components/notes/ArchiveNoteModal";
+import { toast } from "react-toastify";
+import Sidebar from "@/components/Sidebar";
+import { NotificationData } from "@/types/notification";
+import React from "react";
+import DeleteNoteWithAtomsModal from "@/components/notes/DeleteNoteWithAtomsModal";
+// import { useRouter } from "next/navigation";
+// import { jwtDecode } from "jwt-decode";
+import { useAuthorization } from "@/hooks/useAuthorization";
+import { UpgradePopup } from "@/components/notes/UpgradePopup";
 
 interface ApiNote {
   noteId: string;
@@ -50,7 +54,7 @@ function AllNotesHeader({
   totalNotes,
   searchTerm,
   onCreateNote,
-  searchMode
+  searchMode,
 }: {
   totalNotes: number;
   searchTerm: string;
@@ -62,12 +66,20 @@ function AllNotesHeader({
       <div className="px-6 py-2">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">All Notes</h1>
+            <h1 className="text-xl font-semibold text-[var(--foreground)] mb-2">
+              All Notes
+            </h1>
             <p className="text-sm text-[var(--foreground-secondary)]">
               {searchMode ? (
                 <>
-                  {totalNotes} search result{totalNotes !== 1 ? 's' : ''} 
-                  {searchTerm && <span> for &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;</span>}
+                  {totalNotes} search result{totalNotes !== 1 ? "s" : ""}
+                  {searchTerm && (
+                    <span>
+                      {" "}
+                      for &ldquo;
+                      <span className="font-medium">{searchTerm}</span>&rdquo;
+                    </span>
+                  )}
                 </>
               ) : (
                 `${totalNotes} notes in your knowledge base`
@@ -84,7 +96,7 @@ function AllNotesHeader({
         </div>
       </div>
     </header>
-  )
+  );
 }
 
 // Custom empty state for All Notes page
@@ -93,83 +105,113 @@ function AllNotesEmptyState() {
     <div className="flex items-center justify-center py-12">
       <div className="text-center">
         <div className="text-[var(--foreground-secondary)] mb-4">
-          <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          <svg
+            className="w-12 h-12 mx-auto"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
+            />
           </svg>
         </div>
-        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No Notes Found</h3>
-        <p className="text-[var(--foreground-secondary)]">Start creating notes for your knowledge base.</p>
+        <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
+          No Notes Found
+        </h3>
+        <p className="text-[var(--foreground-secondary)]">
+          Start creating notes for your knowledge base.
+        </p>
       </div>
     </div>
-  )
+  );
 }
 
 export default function NotesListPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [notesPerPage] = useState(4);
-  const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<string | null>(null);
-  const [notification, setNotification] = useState<NotificationData | null>(null);
-  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [showDeleteNoteWithAtomsModal, setShowDeleteNoteWithAtomsModal] = useState(false);
-  const [pendingDeleteNoteIdForAtoms, setPendingDeleteNoteIdForAtoms] = useState<string | null>(null);
+  const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<
+    string | null
+  >(null);
+  const [notification, setNotification] = useState<NotificationData | null>(
+    null
+  );
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null
+  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [showDeleteNoteWithAtomsModal, setShowDeleteNoteWithAtomsModal] =
+    useState(false);
+  const [pendingDeleteNoteIdForAtoms, setPendingDeleteNoteIdForAtoms] =
+    useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [totalSearchResults, setTotalSearchResults] = useState(0);
+  const { canCreateNote, authState } = useAuthorization();
+  const [showUpgradePopup, setShowUpgradePopup] = useState(false);
 
   const totalNotes = searchMode ? totalSearchResults : filteredNotes.length;
 
   const fetchNotes = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem("token");
       if (!token) {
-        console.warn('No token found');
+        console.warn("No token found");
         return;
       }
 
       // Extract userId from token
-      let userId = '';
+      let userId = "";
       try {
-        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || '';
+        const tokenPayload = JSON.parse(atob(token.split(".")[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || "";
       } catch {
-        console.warn('Could not extract userId from token, using token as userId');
+        console.warn(
+          "Could not extract userId from token, using token as userId"
+        );
         userId = token;
       }
 
       if (!userId) {
-        console.warn('No userId found in token');
+        console.warn("No userId found in token");
         return;
       }
 
-      console.log('🔍 DEBUG: Fetching notes for userId:', userId);
+      console.log("🔍 DEBUG: Fetching notes for userId:", userId);
 
-      const res = await axios.post(`${API_URL}/notes/by-user`, {
-        userId: userId,
-        includeArchived: false
-      }, {
-        headers: {
-          Authorization: `Bearer ${token}`
+      const res = await axios.post(
+        `${API_URL}/notes/by-user`,
+        {
+          userId: userId,
+          includeArchived: false,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
-      });
+      );
 
-      console.log('🔍 DEBUG: API Response:', res.data);
+      console.log("🔍 DEBUG: API Response:", res.data);
 
       // The backend returns data directly as an array, not nested in a Notes property
       const notes = res.data?.data || [];
 
       if (!Array.isArray(notes)) {
-        console.error('Unexpected response format:', res.data);
+        console.error("Unexpected response format:", res.data);
         return;
       }
 
-      console.log('🔍 DEBUG: Raw notes from API:', notes);
-      console.log('🔍 DEBUG: Number of notes:', notes.length);
+      console.log("🔍 DEBUG: Raw notes from API:", notes);
+      console.log("🔍 DEBUG: Number of notes:", notes.length);
 
       // Debug first note's createdAt format
       if (notes.length > 0) {
@@ -177,36 +219,50 @@ export default function NotesListPage() {
         console.log('🔍 DEBUG: First note createdAt parsed:', new Date(notes[0].createdAt));
       }
 
-      const mapped = notes.map((note: ApiNote & { atoms?: Array<{ atomId: string; title: string; content: string }> }) => ({
-        id: note.noteId,
-        title: note.title,
-        preview: htmlToText(note.content),
-        isArchived: note.isArchived,
-        createdAt: note.createdAt,
-        tags: note.tags,
-        atomCount: Array.isArray(note.atoms) ? note.atoms.length : (note.atomCount !== undefined ? note.atomCount : undefined),
-        wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
-      }));
-
-      console.log('🔍 DEBUG: Mapped notes:', mapped);
-
-      const sorted = mapped.sort((a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      const mapped = notes.map(
+        (
+          note: ApiNote & {
+            atoms?: Array<{ atomId: string; title: string; content: string }>;
+          }
+        ) => ({
+          id: note.noteId,
+          title: note.title,
+          preview: htmlToText(note.content),
+          isArchived: note.isArchived,
+          createdAt: note.createdAt,
+          tags: note.tags,
+          atomCount: Array.isArray(note.atoms)
+            ? note.atoms.length
+            : note.atomCount !== undefined
+            ? note.atomCount
+            : undefined,
+          wordCount:
+            note.wordCount !== undefined
+              ? note.wordCount
+              : note.content
+              ? htmlToText(note.content).split(/\s+/).filter(Boolean).length
+              : undefined,
+        })
       );
 
-      console.log('🔍 DEBUG: Final sorted notes:', sorted);
+      console.log("🔍 DEBUG: Mapped notes:", mapped);
+
+      const sorted = mapped.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+      console.log("🔍 DEBUG: Final sorted notes:", sorted);
 
       setNotes(sorted);
       setFilteredNotes(sorted);
     } catch (error) {
-      console.error('Failed to fetch notes', error);
-      toast.error('Failed to fetch notes');
+      console.error("Failed to fetch notes", error);
+      toast.error("Failed to fetch notes");
     } finally {
       setLoading(false);
     }
   }, []);
-
-
 
   useEffect(() => {
     fetchNotes();
@@ -247,51 +303,53 @@ export default function NotesListPage() {
   const handleDeleteNoteWithAtoms = async (selectedAtomIds: string[]) => {
     if (!pendingDeleteNoteIdForAtoms) return;
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem("token");
       if (!token) {
-        console.warn('No token found');
+        console.warn("No token found");
         return;
       }
-      let userId = '';
+      let userId = "";
       try {
-        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || '';
+        const tokenPayload = JSON.parse(atob(token.split(".")[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || "";
       } catch {
         userId = token;
       }
-      await axios.post(`${API_URL}/notes/soft-delete`, {
-        NoteId: pendingDeleteNoteIdForAtoms,
-        UserId: userId,
-        AtomIds: selectedAtomIds // truyền danh sách atomId đã chọn
-      }, {
-        headers: {
-          Authorization: `Bearer ${token}`
+      await axios.post(
+        `${API_URL}/notes/soft-delete`,
+        {
+          NoteId: pendingDeleteNoteIdForAtoms,
+          UserId: userId,
+          AtomIds: selectedAtomIds, // truyền danh sách atomId đã chọn
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
-      });
-      setNotification({
-        title: 'Moved to Recycle Bin',
-        message: 'The note has been moved to the recycle bin successfully!',
-        type: 'success'
-      });
-      setNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
       );
-      setFilteredNotes(prevNotes =>
-        prevNotes.filter(note => note.id !== pendingDeleteNoteIdForAtoms)
+      setNotification({
+        title: "Moved to Recycle Bin",
+        message: "The note has been moved to the recycle bin successfully!",
+        type: "success",
+      });
+      setNotes((prevNotes) =>
+        prevNotes.filter((note) => note.id !== pendingDeleteNoteIdForAtoms)
+      );
+      setFilteredNotes((prevNotes) =>
+        prevNotes.filter((note) => note.id !== pendingDeleteNoteIdForAtoms)
       );
       setPendingDeleteNoteIdForAtoms(null);
       setShowDeleteNoteWithAtomsModal(false);
     } catch (error) {
-      console.error('Error moving note to recycle bin', error);
+      console.error("Error moving note to recycle bin", error);
       setNotification({
-        title: 'Failed',
-        message: 'Failed to move note to recycle bin',
-        type: 'error'
+        title: "Failed",
+        message: "Failed to move note to recycle bin",
+        type: "error",
       });
     }
   };
-
-
 
   // Perform backend search
   const performSearch = async (query: string, page: number = 1) => {
@@ -304,19 +362,21 @@ export default function NotesListPage() {
 
     try {
       setIsSearching(true);
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem("token");
       if (!token) {
-        console.warn('No token found');
+        console.warn("No token found");
         return;
       }
 
       // Extract userId from token (assuming token contains userId)
-      let userId = '';
+      let userId = "";
       try {
-        const tokenPayload = JSON.parse(atob(token.split('.')[1]));
-        userId = tokenPayload.userId || tokenPayload.sub || '';
+        const tokenPayload = JSON.parse(atob(token.split(".")[1]));
+        userId = tokenPayload.userId || tokenPayload.sub || "";
       } catch {
-        console.warn('Could not extract userId from token, using token as userId');
+        console.warn(
+          "Could not extract userId from token, using token as userId"
+        );
         userId = token;
       }
 
@@ -329,24 +389,24 @@ export default function NotesListPage() {
             searchType: searchType,
             page: page,
             pageSize: notesPerPage,
-            includeArchived: false
+            includeArchived: false,
           },
           headers: {
-            Authorization: `Bearer ${token}`
-          }
+            Authorization: `Bearer ${token}`,
+          },
         });
         return response.data?.data?.notes || [];
       };
 
       // 1. Try basic search
-      let searchResults = await searchWithType('basic');
+      let searchResults = await searchWithType("basic");
       if (!searchResults || searchResults.length === 0) {
         // 2. Try fulltext search
-        searchResults = await searchWithType('fulltext');
+        searchResults = await searchWithType("fulltext");
       }
       if (!searchResults || searchResults.length === 0) {
         // 3. Try phonetic search
-        searchResults = await searchWithType('phonetic');
+        searchResults = await searchWithType("phonetic");
       }
 
       const mapped = searchResults.map((note: ApiNote) => ({
@@ -357,31 +417,39 @@ export default function NotesListPage() {
         createdAt: note.createdAt,
         tags: note.tags,
         atomCount: note.atomCount !== undefined ? note.atomCount : undefined,
-        wordCount: note.wordCount !== undefined ? note.wordCount : (note.content ? htmlToText(note.content).split(/\s+/).filter(Boolean).length : undefined),
+        wordCount:
+          note.wordCount !== undefined
+            ? note.wordCount
+            : note.content
+            ? htmlToText(note.content).split(/\s+/).filter(Boolean).length
+            : undefined,
       }));
 
       setSearchMode(true);
       setFilteredNotes(mapped);
       setTotalSearchResults(mapped.length);
     } catch (error: unknown) {
-      console.error('Failed to search notes', error);
+      console.error("Failed to search notes", error);
       // Handle specific error cases
-      if (error && typeof error === 'object' && 'response' in error) {
+      if (error && typeof error === "object" && "response" in error) {
         const axiosError = error as { response?: { status?: number } };
         if (axiosError.response?.status === 503) {
-          toast.error('Search service is temporarily unavailable. Please try again later.');
+          toast.error(
+            "Search service is temporarily unavailable. Please try again later."
+          );
         } else if (axiosError.response?.status === 404) {
-          toast.error('Search endpoint not found. Please contact support.');
+          toast.error("Search endpoint not found. Please contact support.");
         } else {
-          toast.error('Failed to search notes. Please try again.');
+          toast.error("Failed to search notes. Please try again.");
         }
       } else {
-        toast.error('Failed to search notes. Please try again.');
+        toast.error("Failed to search notes. Please try again.");
       }
       // Fallback to local search if API fails
-      const localResults = notes.filter(note =>
-        note.title.toLowerCase().includes(query.toLowerCase()) ||
-        note.preview.toLowerCase().includes(query.toLowerCase())
+      const localResults = notes.filter(
+        (note) =>
+          note.title.toLowerCase().includes(query.toLowerCase()) ||
+          note.preview.toLowerCase().includes(query.toLowerCase())
       );
       setFilteredNotes(localResults);
       setSearchMode(true);
@@ -420,7 +488,7 @@ export default function NotesListPage() {
   // Handle page change for search results
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
-    
+
     if (searchMode && searchTerm.trim()) {
       performSearch(searchTerm, page);
     }
@@ -428,20 +496,34 @@ export default function NotesListPage() {
 
   // Create note handler
   const handleCreateNote = () => {
-    window.location.href = '/notes/create';
+    if (!canCreateNote) {
+      setShowUpgradePopup(true);
+      return;
+    }
+
+    window.location.href = "/notes/create";
   };
 
   // Pagination logic
-  const totalPages = Math.ceil(totalNotes / notesPerPage)
-  const startIndex = (currentPage - 1) * notesPerPage
-  const endIndex = startIndex + notesPerPage
-  
+  const totalPages = Math.ceil(totalNotes / notesPerPage);
+  const startIndex = (currentPage - 1) * notesPerPage;
+  const endIndex = startIndex + notesPerPage;
+
   // For search mode, don't slice since backend already handles pagination
   // For non-search mode, slice the local array
-  const currentNotes = searchMode ? filteredNotes : filteredNotes.slice(startIndex, endIndex)
+  const currentNotes = searchMode
+    ? filteredNotes
+    : filteredNotes.slice(startIndex, endIndex);
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
+      {/* Upgrade Popup */}
+      <UpgradePopup
+        isOpen={showUpgradePopup}
+        onClose={() => setShowUpgradePopup(false)}
+        limits={authState?.limits}
+      />
+
       {/* Sidebar */}
       <Sidebar
         sidebarCollapsed={sidebarCollapsed}
@@ -449,7 +531,11 @@ export default function NotesListPage() {
       />
 
       {/* Main content */}
-      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}>
+      <main
+        className={`${
+          sidebarCollapsed ? "ml-20" : "ml-64"
+        } bg-[var(--background-secondary)] flex flex-col h-full overflow-hidden transition-all duration-300 ease-in-out`}
+      >
         {/* Header */}
         <AllNotesHeader
           totalNotes={totalNotes}
@@ -488,7 +574,9 @@ export default function NotesListPage() {
                 <div className="flex items-center justify-center py-12">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
-                    <p className="text-[var(--foreground-secondary)]">Loading your notes...</p>
+                    <p className="text-[var(--foreground-secondary)]">
+                      Loading your notes...
+                    </p>
                   </div>
                 </div>
               )}
@@ -498,54 +586,77 @@ export default function NotesListPage() {
                 <div className="flex items-center justify-center py-12">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
-                    <p className="text-[var(--foreground-secondary)]">Searching notes...</p>
+                    <p className="text-[var(--foreground-secondary)]">
+                      Searching notes...
+                    </p>
                   </div>
                 </div>
               )}
 
               {/* Empty State */}
-              {!loading && !isSearching && notes.length === 0 && <AllNotesEmptyState />}
+              {!loading && !isSearching && notes.length === 0 && (
+                <AllNotesEmptyState />
+              )}
 
               {/* No Search Results */}
-              {!loading && !isSearching && searchMode && filteredNotes.length === 0 && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="text-center">
-                    <div className="text-[var(--foreground-secondary)] mb-4">
-                      <Search className="w-12 h-12 mx-auto" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
-                    <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms or use different keywords.</p>
-                    {searchTerm && (
-                      <p className="text-sm text-[var(--foreground-secondary)] mt-2">
-                        Searched for: &ldquo;<span className="font-medium">{searchTerm}</span>&rdquo;
+              {!loading &&
+                !isSearching &&
+                searchMode &&
+                filteredNotes.length === 0 && (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="text-center">
+                      <div className="text-[var(--foreground-secondary)] mb-4">
+                        <Search className="w-12 h-12 mx-auto" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
+                        No notes found
+                      </h3>
+                      <p className="text-[var(--foreground-secondary)]">
+                        Try adjusting your search terms or use different
+                        keywords.
                       </p>
-                    )}
+                      {searchTerm && (
+                        <p className="text-sm text-[var(--foreground-secondary)] mt-2">
+                          Searched for: &ldquo;
+                          <span className="font-medium">{searchTerm}</span>
+                          &rdquo;
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* No Local Results (when not searching but have local notes) */}
-              {!loading && !isSearching && !searchMode && notes.length > 0 && filteredNotes.length === 0 && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="text-center">
-                    <div className="text-[var(--foreground-secondary)] mb-4">
-                      <Search className="w-12 h-12 mx-auto" />
+              {!loading &&
+                !isSearching &&
+                !searchMode &&
+                notes.length > 0 &&
+                filteredNotes.length === 0 && (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="text-center">
+                      <div className="text-[var(--foreground-secondary)] mb-4">
+                        <Search className="w-12 h-12 mx-auto" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
+                        No notes found
+                      </h3>
+                      <p className="text-[var(--foreground-secondary)]">
+                        Try adjusting your search terms.
+                      </p>
                     </div>
-                    <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">No notes found</h3>
-                    <p className="text-[var(--foreground-secondary)]">Try adjusting your search terms.</p>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* Notes Grid */}
               {!loading && !isSearching && filteredNotes.length > 0 && (
-                <div className={currentNotes.length <= 2 ? 'flex-1' : ''}>
-                  <div 
+                <div className={currentNotes.length <= 2 ? "flex-1" : ""}>
+                  <div
                     className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 ${
-                      currentNotes.length <= 2 ? 'h-full' : ''
+                      currentNotes.length <= 2 ? "h-full" : ""
                     }`}
                     style={{
-                      gridTemplateRows: currentNotes.length <= 2 ? '1fr' : 'auto'
+                      gridTemplateRows:
+                        currentNotes.length <= 2 ? "1fr" : "auto",
                     }}
                   >
                     {currentNotes.map((note) => (
@@ -566,7 +677,8 @@ export default function NotesListPage() {
               <div className="flex items-center justify-between mt-2.5 flex-shrink-0">
                 {/* Pagination Info */}
                 <div className="text-sm text-[var(--foreground-secondary)]">
-                  Showing {startIndex + 1}-{Math.min(endIndex, totalNotes)} of {totalNotes} notes
+                  Showing {startIndex + 1}-{Math.min(endIndex, totalNotes)} of{" "}
+                  {totalNotes} notes
                 </div>
                 {/* Pagination Controls */}
                 <div className="flex items-center space-x-2">
@@ -576,8 +688,8 @@ export default function NotesListPage() {
                     disabled={currentPage === 1}
                     className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
                       currentPage === 1
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                        ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                        : "hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
                     }`}
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -594,7 +706,11 @@ export default function NotesListPage() {
                       } else if (currentPage >= totalPages - 1) {
                         pages.push(totalPages - 2, totalPages - 1, totalPages);
                       } else {
-                        pages.push(currentPage - 1, currentPage, currentPage + 1);
+                        pages.push(
+                          currentPage - 1,
+                          currentPage,
+                          currentPage + 1
+                        );
                       }
                     }
                     return pages.map((pageNum) => (
@@ -603,8 +719,8 @@ export default function NotesListPage() {
                         onClick={() => handlePageChange(pageNum)}
                         className={`px-3 py-1 text-sm rounded-md border border-[var(--border)] transition-colors ${
                           currentPage === pageNum
-                            ? 'bg-[var(--primary)] text-white'
-                            : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)]'
+                            ? "bg-[var(--primary)] text-white"
+                            : "hover:bg-[var(--accent)] text-[var(--foreground-secondary)]"
                         }`}
                       >
                         {pageNum}
@@ -617,8 +733,8 @@ export default function NotesListPage() {
                     disabled={currentPage === totalPages}
                     className={`p-2 rounded-md border border-[var(--border)] transition-colors ${
                       currentPage === totalPages
-                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        : 'hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
+                        ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                        : "hover:bg-[var(--accent)] text-[var(--foreground-secondary)] hover:text-[var(--foreground)]"
                     }`}
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -631,7 +747,10 @@ export default function NotesListPage() {
             {selectedNoteIdToArchive && (
               <ArchiveNoteModal
                 noteId={selectedNoteIdToArchive}
-                noteTitle={notes.find(n => n.id === selectedNoteIdToArchive)?.title || 'Untitled document'}
+                noteTitle={
+                  notes.find((n) => n.id === selectedNoteIdToArchive)?.title ||
+                  "Untitled document"
+                }
                 onCancel={() => setSelectedNoteIdToArchive(null)}
                 onConfirm={handleArchiveConfirm}
                 setNotification={setNotification}
@@ -641,7 +760,10 @@ export default function NotesListPage() {
             {showDeleteNoteWithAtomsModal && pendingDeleteNoteIdForAtoms && (
               <DeleteNoteWithAtomsModal
                 noteId={pendingDeleteNoteIdForAtoms}
-                onCancel={() => { setShowDeleteNoteWithAtomsModal(false); setPendingDeleteNoteIdForAtoms(null); }}
+                onCancel={() => {
+                  setShowDeleteNoteWithAtomsModal(false);
+                  setPendingDeleteNoteIdForAtoms(null);
+                }}
                 onConfirm={handleDeleteNoteWithAtoms}
               />
             )}

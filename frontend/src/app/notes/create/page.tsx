@@ -1,26 +1,30 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { Editor } from '@tiptap/core';
+import { Editor } from "@tiptap/core";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import LinkExtension from "@tiptap/extension-link";
 import UnderlineExtension from "@tiptap/extension-underline";
 import Placeholder from "@tiptap/extension-placeholder";
-import Image from '@tiptap/extension-image';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
+import Image from "@tiptap/extension-image";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableCell from "@tiptap/extension-table-cell";
+import TableHeader from "@tiptap/extension-table-header";
 import "@/styles/tiptap.css";
 import MarkdownIt from "markdown-it";
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
-import { MoreVertical, Plus, Minus } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { MoreVertical, Plus, Minus } from "lucide-react";
+import { useRouter } from "next/navigation";
+// Thêm vào phần import Components:
 
 // Components
-import { NotificationSystem, useNotifications } from "@/components/notes/NotificationSystem";
+import {
+  NotificationSystem,
+  useNotifications,
+} from "@/components/notes/NotificationSystem";
 import { CreateNoteHeader } from "@/components/notes/CreateNoteHeader";
 import { SlideOutMenu } from "@/components/notes/SlideOutMenu";
 import { EditorToolbar } from "@/components/notes/EditorToolbar";
@@ -29,6 +33,7 @@ import MindmapModal from "@/components/notes/MindmapModal";
 import ImportModal from "@/components/notes/ImportModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
 import { Badge } from "@/components/ui/badge";
+// import { NoteLimitIndicator } from "@/components/notes/NoteLimitIndicator";
 
 // Hooks
 import { useCreateNote } from "@/hooks/useCreateNote";
@@ -37,13 +42,19 @@ import { useAudioRecording } from "@/hooks/useAudioRecording";
 import { useNoteAutoSave } from "@/hooks/useNoteAutoSave";
 
 // Utils and Services
-import { handlePasteAsync, isMarkdown, handleFormatting } from "@/utils/editorUtils";
+import {
+  handlePasteAsync,
+  isMarkdown,
+  handleFormatting,
+} from "@/utils/editorUtils";
 import { noteService } from "@/services/noteService";
 import { getCurrentUserId } from "@/utils/auth";
 
 const md = new MarkdownIt();
 
-const API_URL = process.env.NEXT_PUBLIC_EXPORT_NOTE_API || "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
+const API_URL =
+  process.env.NEXT_PUBLIC_EXPORT_NOTE_API ||
+  "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com";
 const EXPORT_ENDPOINT = API_URL + "/notes/export";
 const EXPORT_GDOCS_ENDPOINT = API_URL + "/notes/export-to-google-docs";
 
@@ -58,10 +69,10 @@ function sanitizeHtmlForTiptap(html: string): string {
   // Remove all class and style attributes
   html = html.replace(/<(\w+)([^>]*)>/g, (match, tag) => `<${tag}>`);
   // Unwrap <span> tags but keep their content
-  html = html.replace(/<span[^>]*>([\s\S]*?)<\/span>/gi, '$1');
+  html = html.replace(/<span[^>]*>([\s\S]*?)<\/span>/gi, "$1");
   // Remove outer <div> if it wraps everything
   html = html.trim();
-  if (html.startsWith('<div>') && html.endsWith('</div>')) {
+  if (html.startsWith("<div>") && html.endsWith("</div>")) {
     html = html.slice(5, -6);
   }
   return html;
@@ -96,10 +107,10 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
       ) {
         return;
       }
-      const cell = target.closest('td,th');
+      const cell = target.closest("td,th");
       if (cell && editor && editor.view.dom.contains(cell)) {
         setHoveredCell(cell as HTMLElement);
-        const table = cell.closest('table');
+        const table = cell.closest("table");
         if (table && cell.parentElement) {
           // Cast for correct types
           const rowElement = cell.parentElement as HTMLTableRowElement;
@@ -133,8 +144,8 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
         setColIconPos(null);
       }
     };
-    document.addEventListener('mousemove', handleMouseMove);
-    return () => document.removeEventListener('mousemove', handleMouseMove);
+    document.addEventListener("mousemove", handleMouseMove);
+    return () => document.removeEventListener("mousemove", handleMouseMove);
   }, [editor]);
 
   // Đóng menu khi hover sang ô khác
@@ -161,7 +172,7 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
     if (colIconRef.current) {
       const rect = colIconRef.current.getBoundingClientRect();
       setColMenuCoords({
-        top: rect.top - 30,
+        top: rect.top -  30,
         left: rect.left + window.scrollX + rect.width / 2 - 60,
       });
       setShowColMenu(true);
@@ -176,7 +187,12 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
 
   // Khi chuột rời khỏi ô và không hover icon, ẩn icon ngay lập tức
   useEffect(() => {
-    if (!hoveredCell && !isHoveringRowIcon && !isHoveringColIcon && !isHoveringMenu) {
+    if (
+      !hoveredCell &&
+      !isHoveringRowIcon &&
+      !isHoveringColIcon &&
+      !isHoveringMenu
+    ) {
       setHoveredCell(null);
       setRowIconPos(null);
       setColIconPos(null);
@@ -190,16 +206,18 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
     if (!showRowMenu && !showColMenu) return;
     const handleClick = (e: MouseEvent) => {
       if (
-        menuRef.current && !menuRef.current.contains(e.target as Node) &&
-        (!rowIconRef.current || !rowIconRef.current.contains(e.target as Node)) &&
+        menuRef.current &&
+        !menuRef.current.contains(e.target as Node) &&
+        (!rowIconRef.current ||
+          !rowIconRef.current.contains(e.target as Node)) &&
         (!colIconRef.current || !colIconRef.current.contains(e.target as Node))
       ) {
         setShowRowMenu(false);
         setShowColMenu(false);
       }
     };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
   }, [showRowMenu, showColMenu]);
 
   return (
@@ -209,18 +227,18 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
         <div
           ref={rowIconRef}
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: rowIconPos.top,
             left: rowIconPos.left,
             zIndex: 200,
-            background: 'transparent',
-            borderRadius: '50%',
+            background: "transparent",
+            borderRadius: "50%",
             width: 50,
             height: 50,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
             marginLeft: -8,
           }}
           onClick={handleRowIconClick}
@@ -235,18 +253,18 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
         <div
           ref={colIconRef}
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: colIconPos.top,
             left: colIconPos.left,
             zIndex: 200,
-            background: 'transparent',
-            borderRadius: '50%',
+            background: "transparent",
+            borderRadius: "50%",
             width: 50,
             height: 50,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
             marginTop: -8,
           }}
           onClick={handleColIconClick}
@@ -261,16 +279,16 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
         <div
           ref={menuRef}
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: rowMenuCoords.top,
             left: rowMenuCoords.left,
             zIndex: 210,
-            background: '#fff',
+            background: "#fff",
             borderRadius: 10,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-            padding: '0 0 8px 0',
-            display: 'flex',
-            flexDirection: 'column',
+            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+            padding: "0 0 8px 0",
+            display: "flex",
+            flexDirection: "column",
             minWidth: 140,
             marginTop: 0,
           }}
@@ -278,11 +296,49 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
           onMouseLeave={() => setIsHoveringMenu(false)}
         >
           {[
-            { onClick: () => { editor?.chain().focus().addRowBefore().run(); setShowRowMenu(false); }, title: 'Add row above', content: (<><Plus size={16} /> Add row above</>) },
-            { onClick: () => { editor?.chain().focus().addRowAfter().run(); setShowRowMenu(false); }, title: 'Add row below', content: (<><Plus size={16} /> Add row below</>) },
-            { onClick: () => { editor?.chain().focus().deleteRow().run(); setShowRowMenu(false); }, title: 'Delete row', content: (<><Minus size={16} /> Delete row</>) },
+            {
+              onClick: () => {
+                editor?.chain().focus().addRowBefore().run();
+                setShowRowMenu(false);
+              },
+              title: "Add row above",
+              content: (
+                <>
+                  <Plus size={16} /> Add row above
+                </>
+              ),
+            },
+            {
+              onClick: () => {
+                editor?.chain().focus().addRowAfter().run();
+                setShowRowMenu(false);
+              },
+              title: "Add row below",
+              content: (
+                <>
+                  <Plus size={16} /> Add row below
+                </>
+              ),
+            },
+            {
+              onClick: () => {
+                editor?.chain().focus().deleteRow().run();
+                setShowRowMenu(false);
+              },
+              title: "Delete row",
+              content: (
+                <>
+                  <Minus size={16} /> Delete row
+                </>
+              ),
+            },
           ].map((item, i, arr) => (
-            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+            <TableMenuButton
+              key={i}
+              onClick={item.onClick}
+              title={item.title}
+              isLast={i === arr.length - 1}
+            >
               {item.content}
             </TableMenuButton>
           ))}
@@ -293,16 +349,16 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
         <div
           ref={menuRef}
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: colMenuCoords.top,
             left: colMenuCoords.left,
             zIndex: 210,
-            background: '#fff',
+            background: "#fff",
             borderRadius: 10,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-            padding: '0 0 8px 0',
-            display: 'flex',
-            flexDirection: 'column',
+            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+            padding: "0 0 8px 0",
+            display: "flex",
+            flexDirection: "column",
             minWidth: 140,
             marginTop: 0,
           }}
@@ -314,7 +370,12 @@ function TableFloatingMenu({ editor }: { editor: Editor | null }) {
             { onClick: () => { editor?.chain().focus().addColumnAfter().run(); setShowColMenu(false); }, title: 'Add column right', content: (<><Plus size={16} /> Add column right</>) },
             { onClick: () => { editor?.chain().focus().deleteColumn().run(); setShowColMenu(false); }, title: 'Delete column', content: (<><Minus size={16} /> Delete column</>) },
           ].map((item, i, arr) => (
-            <TableMenuButton key={i} onClick={item.onClick} title={item.title} isLast={i === arr.length - 1}>
+            <TableMenuButton
+              key={i}
+              onClick={item.onClick}
+              title={item.title}
+              isLast={i === arr.length - 1}
+            >
               {item.content}
             </TableMenuButton>
           ))}
@@ -330,45 +391,52 @@ interface TableMenuButtonProps {
   children: React.ReactNode;
   isLast: boolean;
 }
-function TableMenuButton({ onClick, title, children, isLast }: TableMenuButtonProps) {
+function TableMenuButton({
+  onClick,
+  title,
+  children,
+  isLast,
+}: TableMenuButtonProps) {
   return (
     <>
       <button
         onClick={onClick}
         title={title}
         style={{
-          display: 'flex',
-          alignItems: 'center',
+          display: "flex",
+          alignItems: "center",
           gap: 10,
-          background: 'transparent',
-          border: 'none',
+          background: "transparent",
+          border: "none",
           borderRadius: 6,
-          padding: '10px 18px',
+          padding: "10px 18px",
           fontSize: 15,
           fontWeight: 400,
-          color: '#222',
-          cursor: 'pointer',
-          transition: 'background 0.15s, color 0.15s',
-          justifyContent: 'flex-start',
-          width: '100%',
+          color: "#222",
+          cursor: "pointer",
+          transition: "background 0.15s, color 0.15s",
+          justifyContent: "flex-start",
+          width: "100%",
         }}
-        onMouseOver={e => {
-          e.currentTarget.style.background = '#f3f4f6';
-          e.currentTarget.style.color = '#1e293b';
+        onMouseOver={(e) => {
+          e.currentTarget.style.background = "#f3f4f6";
+          e.currentTarget.style.color = "#1e293b";
         }}
-        onMouseOut={e => {
-          e.currentTarget.style.background = 'transparent';
-          e.currentTarget.style.color = '#222';
+        onMouseOut={(e) => {
+          e.currentTarget.style.background = "transparent";
+          e.currentTarget.style.color = "#222";
         }}
       >
         {children}
       </button>
       {!isLast && (
-        <div style={{
-          height: 1,
-          background: '#eee',
-          margin: '0 10px',
-        }} />
+        <div
+          style={{
+            height: 1,
+            background: "#eee",
+            margin: "0 10px",
+          }}
+        />
       )}
     </>
   );
@@ -408,30 +476,26 @@ function CreateNotePage() {
     resetExtractionState,
   } = useAtomExtraction();
 
-  const {
-    isRecording,
-    toggleRecording,
-  } = useAudioRecording();
+  const { isRecording, toggleRecording } = useAudioRecording();
 
-  const {
-    notifications,
-    showNotification,
-    removeNotification,
-  } = useNotifications();
+  const { notifications, showNotification, removeNotification } =
+    useNotifications();
 
   // Local state
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
   const searchParams = useSearchParams();
-  const initialContent = searchParams.get('content') || '';
+  const initialContent = searchParams.get("content") || "";
   const [editorContent, setEditorContent] = useState(initialContent);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportGdocsUrl, setExportGdocsUrl] = useState("");
   const [googleAccessToken, setGoogleAccessToken] = useState("");
-  const CLIENT_ID = "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
-  const SCOPES = "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
+  const CLIENT_ID =
+    "916500698287-g6987pu1vp5uvi51tklkrukcmn8ets00.apps.googleusercontent.com";
+  const SCOPES =
+    "openid email profile https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file";
   const [showImportModal, setShowImportModal] = useState(false);
   const router = useRouter();
 
@@ -473,13 +537,13 @@ function CreateNotePage() {
       Image,
       Table.configure({
         resizable: true,
-        HTMLAttributes: { class: 'tiptap-table' },
+        HTMLAttributes: { class: "tiptap-table" },
       }),
       TableRow,
       TableCell,
       TableHeader, // Bắt buộc phải có
     ],
-    content: '', // We'll set content below
+    content: "", // We'll set content below
     editorProps: {
       attributes: {
         class:
@@ -496,8 +560,18 @@ function CreateNotePage() {
       const text = editor.getText();
       const html = editor.getHTML();
       setEditorContent(html);
-      setWordCount(text.trim().split(/\s+/).filter((w) => w.length > 0).length);
-      updateContentState(text, isNoteSaved, isAllSaved, hasExtractedCurrentContent); // truyền đúng trạng thái isNoteSaved
+      setWordCount(
+        text
+          .trim()
+          .split(/\s+/)
+          .filter((w) => w.length > 0).length
+      );
+      updateContentState(
+        text,
+        isNoteSaved,
+        isAllSaved,
+        hasExtractedCurrentContent
+      ); // truyền đúng trạng thái isNoteSaved
       setContentChanged(true); // Đảm bảo auto-save luôn kích hoạt khi thay đổi HTML
       // Clear extracted atoms when content changes significantly
       if (contentChanged && extractedAtoms.length > 0) {
@@ -510,12 +584,13 @@ function CreateNotePage() {
   useEffect(() => {
     if (!editor) return;
 
-    if (searchParams.get('imported') === '1') {
-      const importedContent = localStorage.getItem('importedNoteContent') || '';
-      const importedFormat = localStorage.getItem('importedNoteFormat') || 'plain';
+    if (searchParams.get("imported") === "1") {
+      const importedContent = localStorage.getItem("importedNoteContent") || "";
+      const importedFormat =
+        localStorage.getItem("importedNoteFormat") || "plain";
 
       let contentToSet = importedContent;
-      if (importedFormat === 'html') {
+      if (importedFormat === "html") {
         let bodyContent = extractBodyInnerHTML(importedContent);
         bodyContent = sanitizeHtmlForTiptap(bodyContent);
         contentToSet = bodyContent;
@@ -525,8 +600,8 @@ function CreateNotePage() {
           editor.commands.setContent(contentToSet);
         }, 50);
       }
-      localStorage.removeItem('importedNoteContent');
-      localStorage.removeItem('importedNoteFormat');
+      localStorage.removeItem("importedNoteContent");
+      localStorage.removeItem("importedNoteFormat");
     } else if (initialContent) {
       // Fallback: still support legacy query string import
       setTimeout(() => {
@@ -644,13 +719,21 @@ function CreateNotePage() {
     if (!file) return;
     const userId = getCurrentUserId?.() || "anonymous";
     showNotification("Extracting Text", "Processing image...", "info");
-    const extractedText = await noteService.extractTextFromImage(file, userId, documentTitle || "Note from image");
+    const extractedText = await noteService.extractTextFromImage(
+      file,
+      userId,
+      documentTitle || "Note from image"
+    );
     if (extractedText) {
       // Insert text at cursor position instead of replacing all content
       editor?.commands.insertContent(extractedText);
       showNotification("Extracted Text", "Text extracted from image and inserted at cursor position.", "success");
     } else {
-      showNotification("Extraction Failed", "Could not extract text from image.", "error");
+      showNotification(
+        "Extraction Failed",
+        "Could not extract text from image.",
+        "error"
+      );
     }
   };
 
@@ -670,13 +753,28 @@ function CreateNotePage() {
         });
       }
       (window as unknown as { gapi?: unknown }).gapi = gapi;
-      (gapi as { load: (lib: string, cb: () => void) => void }).load("auth2", start);
+      (gapi as { load: (lib: string, cb: () => void) => void }).load(
+        "auth2",
+        start
+      );
     });
   }, []);
 
   const handleGoogleLogin = async () => {
-    if (typeof window === "undefined" || !(window as unknown as { gapi?: unknown }).gapi) return;
-    const gapi = (window as unknown as { gapi: unknown }).gapi as { auth2: { getAuthInstance: () => { signIn: () => Promise<{ getAuthResponse: () => { access_token: string } }> } } };
+    if (
+      typeof window === "undefined" ||
+      !(window as unknown as { gapi?: unknown }).gapi
+    )
+      return;
+    const gapi = (window as unknown as { gapi: unknown }).gapi as {
+      auth2: {
+        getAuthInstance: () => {
+          signIn: () => Promise<{
+            getAuthResponse: () => { access_token: string };
+          }>;
+        };
+      };
+    };
     const auth2 = gapi.auth2.getAuthInstance();
     try {
       const user = await auth2.signIn();
@@ -696,27 +794,37 @@ function CreateNotePage() {
     setExportGdocsUrl("");
     try {
       if (!savedNoteId) throw new Error("Bạn cần lưu note trước khi export!");
-      if (type === 'docx' || type === 'pdf') {
+      if (type === "docx" || type === "pdf") {
         const res = await fetch(EXPORT_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ NoteId: savedNoteId, UserId: getCurrentUserId(), Format: type }),
+          body: JSON.stringify({
+            NoteId: savedNoteId,
+            UserId: getCurrentUserId(),
+            Format: type,
+          }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
-        if (!data.FileBase64 || !data.FileName || !data.ContentType) throw new Error("Export failed: Missing file data from server.");
+        if (!data.FileBase64 || !data.FileName || !data.ContentType)
+          throw new Error("Export failed: Missing file data from server.");
         const link = document.createElement("a");
         link.href = `data:${data.ContentType};base64,${data.FileBase64}`;
         link.download = data.FileName;
         link.click();
-      } else if (type === 'gdocs') {
+      } else if (type === "gdocs") {
         let token: string = googleAccessToken;
         if (!token) token = (await handleGoogleLogin()) || "";
-        if (!token) throw new Error("Bạn cần đăng nhập Google để export Google Docs!");
+        if (!token)
+          throw new Error("Bạn cần đăng nhập Google để export Google Docs!");
         const res = await fetch(EXPORT_GDOCS_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ NoteId: savedNoteId, UserId: getCurrentUserId(), AccessToken: token }),
+          body: JSON.stringify({
+            NoteId: savedNoteId,
+            UserId: getCurrentUserId(),
+            AccessToken: token,
+          }),
         });
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
@@ -740,23 +848,45 @@ function CreateNotePage() {
           Export Note
         </h2>
         <div className="flex flex-col gap-4 w-full">
-          <button className="mt-6 flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group" onClick={() => handleExport('docx')} disabled={exportLoading}>
+          <button
+            className="mt-6 flex items-center gap-3 px-5 py-3 rounded-lg border border-blue-500 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 transition-colors group"
+            onClick={() => handleExport("docx")}
+            disabled={exportLoading}
+          >
             Export Word (.docx)
           </button>
-          <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-green-500 text-green-700 font-medium bg-green-50 hover:bg-green-100 transition-colors group" onClick={() => handleExport('pdf')} disabled={exportLoading}>
+          <button
+            className="flex items-center gap-3 px-5 py-3 rounded-lg border border-green-500 text-green-700 font-medium bg-green-50 hover:bg-green-100 transition-colors group"
+            onClick={() => handleExport("pdf")}
+            disabled={exportLoading}
+          >
             Export PDF (.pdf)
           </button>
-          <button className="flex items-center gap-3 px-5 py-3 rounded-lg border border-yellow-500 text-yellow-700 font-medium bg-yellow-50 hover:bg-yellow-100 transition-colors group" onClick={() => handleExport('gdocs')} disabled={exportLoading}>
+          <button
+            className="flex items-center gap-3 px-5 py-3 rounded-lg border border-yellow-500 text-yellow-700 font-medium bg-yellow-50 hover:bg-yellow-100 transition-colors group"
+            onClick={() => handleExport("gdocs")}
+            disabled={exportLoading}
+          >
             Export Google Docs
           </button>
         </div>
         {exportGdocsUrl && (
           <div className="mt-4">
-            <a href={exportGdocsUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">Open exported Google Doc</a>
+            <a
+              href={exportGdocsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 underline"
+            >
+              Open exported Google Doc
+            </a>
           </div>
         )}
         {exportError && <div className="mt-4 text-red-600">{exportError}</div>}
-        <button className="mt-8 px-5 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold w-full transition-colors" onClick={() => setShowExportModal(false)}>
+        <button
+          className="mt-8 px-5 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold w-full transition-colors"
+          onClick={() => setShowExportModal(false)}
+        >
           Close
         </button>
       </div>
@@ -797,18 +927,32 @@ function CreateNotePage() {
           <div className="bg-green-100 rounded-full p-3 mb-2 shadow">
             <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="green" strokeWidth="2"><circle cx="12" cy="12" r="10" stroke="green" strokeWidth="2" fill="#d1fae5" /><path strokeLinecap="round" strokeLinejoin="round" d="M7 13l3 3 7-7" /></svg>
           </div>
-          <h2 className="text-xl font-bold text-gray-800 text-center">Export to Google Docs successful!</h2>
+          <h2 className="text-xl font-bold text-gray-800 text-center">
+            Export to Google Docs successful!
+          </h2>
         </div>
-        <a href={exportGdocsUrl} target="_blank" rel="noopener noreferrer" className="mb-4 px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow transition-colors text-base">Open exported Google Doc</a>
-        <button className="mt-1 px-5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium w-full transition-colors border border-gray-200" onClick={() => setExportGdocsUrl("")}>Close</button>
+        <a
+          href={exportGdocsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-4 px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow transition-colors text-base"
+        >
+          Open exported Google Doc
+        </a>
+        <button
+          className="mt-1 px-5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium w-full transition-colors border border-gray-200"
+          onClick={() => setExportGdocsUrl("")}
+        >
+          Close
+        </button>
       </div>
     </div>
   );
 
   // Hàm xử lý khi import thành công
   const handleImportSuccess = (content: string, format: string) => {
-    console.log('[IMPORT DEBUG] Imported content:', content);
-    console.log('[IMPORT DEBUG] Imported format:', format);
+    console.log("[IMPORT DEBUG] Imported content:", content);
+    console.log("[IMPORT DEBUG] Imported format:", format);
     if (!editor) return;
     let htmlToSet = content;
     if (format === "html") {
@@ -816,7 +960,9 @@ function CreateNotePage() {
       bodyContent = sanitizeHtmlForTiptap(bodyContent);
       htmlToSet = bodyContent;
     } else if (format === "plain") {
-      const html = content.includes("<br>") ? content : content.replace(/\n/g, "<br>");
+      const html = content.includes("<br>")
+        ? content
+        : content.replace(/\n/g, "<br>");
       htmlToSet = `<div>${html}</div>`;
     }
     editor.commands.setContent(htmlToSet);
@@ -830,7 +976,7 @@ function CreateNotePage() {
       const selectedText = editor.state.doc.textBetween(
         editor.state.selection.from,
         editor.state.selection.to,
-        '\n'
+        "\n"
       );
       if (selectedText) {
         navigator.clipboard.writeText(selectedText);
@@ -841,7 +987,7 @@ function CreateNotePage() {
   const handleCut = () => {
     if (editor) {
       const { from, to } = editor.state.selection;
-      const selectedText = editor.state.doc.textBetween(from, to, '\n');
+      const selectedText = editor.state.doc.textBetween(from, to, "\n");
       if (selectedText) {
         navigator.clipboard.writeText(selectedText).then(() => {
           editor.chain().focus().deleteSelection().run();
@@ -858,7 +1004,9 @@ function CreateNotePage() {
           editor.chain().focus().insertContent(text).run();
         }
       } catch {
-        alert('Trình duyệt không cho phép dán nội dung qua menu. Hãy dùng Ctrl+V.');
+        alert(
+          "Trình duyệt không cho phép dán nội dung qua menu. Hãy dùng Ctrl+V."
+        );
       }
     }
   };
@@ -870,10 +1018,13 @@ function CreateNotePage() {
   };
 
   const handleNewDocumentClick = () => {
-    if (typeof window !== 'undefined' && window.location.pathname === '/notes/create') {
+    if (
+      typeof window !== "undefined" &&
+      window.location.pathname === "/notes/create"
+    ) {
       window.location.reload();
     } else {
-      router.push('/notes/create');
+      router.push("/notes/create");
     }
   };
 
@@ -907,6 +1058,11 @@ function CreateNotePage() {
           isEditMode={false}
         />
 
+        {/* Note Limit Indicator */}
+        {/* <div className="px-6 py-2 bg-gray-50 border-b border-gray-200">
+          <NoteLimitIndicator showUpgradeButton={true} />
+        </div> */}
+
         {/* Slide-out Menu */}
         <SlideOutMenu
           isOpen={isMenuOpen}
@@ -919,8 +1075,12 @@ function CreateNotePage() {
             setShowImportModal(false); // Đóng import nếu đang mở
             setShowExportModal(true);
           }}
-          onUndoClick={() => editor && editor.can().undo() && editor.chain().focus().undo().run()}
-          onRedoClick={() => editor && editor.can().redo() && editor.chain().focus().redo().run()}
+          onUndoClick={() =>
+            editor && editor.can().undo() && editor.chain().focus().undo().run()
+          }
+          onRedoClick={() =>
+            editor && editor.can().redo() && editor.chain().focus().redo().run()
+          }
           canUndo={!!editor?.can().undo()}
           canRedo={!!editor?.can().redo()}
           onCutClick={handleCut}
@@ -1045,8 +1205,14 @@ function CreateNotePage() {
       {showExportModal && renderExportModal()}
       {exportGdocsUrl && renderGdocsSuccessModal()}
       {showImportModal && (
-        <ImportModal open={showImportModal} onClose={() => setShowImportModal(false)} onImportSuccess={handleImportSuccess} />
+        <ImportModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImportSuccess={handleImportSuccess}
+        />
       )}
+
+    
     </div>
   );
 }

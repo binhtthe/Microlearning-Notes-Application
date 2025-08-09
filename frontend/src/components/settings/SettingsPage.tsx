@@ -25,6 +25,10 @@ interface DecodedToken {
   lastname?: string;
 }
 
+interface SettingsPageProps {
+  onClose?: () => void;
+}
+
 export function getPopupTitle(showEditProfile: boolean, showProfile: boolean, activeMenu: MenuItem) {
   if (showProfile || showEditProfile) return 'Profile';
   switch (activeMenu) {
@@ -35,7 +39,7 @@ export function getPopupTitle(showEditProfile: boolean, showProfile: boolean, ac
   }
 }
 
-const SettingsPage: React.FC = () => {
+const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
   const [activeMenu, setActiveMenu] = useState<MenuItem>('preference');
   const [userInfo, setUserInfo] = useState<DecodedToken | null>(null);
   const [showProfile, setShowProfile] = useState(false);
@@ -124,7 +128,7 @@ const SettingsPage: React.FC = () => {
       case 'changepass':
         return <ChangePasswordSection />;
       case 'language':
-        return <LanguageSection />;
+        return <LanguageSection onClose={onClose} />;
       default:
         return null;
     }

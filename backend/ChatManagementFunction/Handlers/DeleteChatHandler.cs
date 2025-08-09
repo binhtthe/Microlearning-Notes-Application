@@ -14,7 +14,10 @@ namespace ChatManagementFunction.Handlers
             IChatRepository repository = new ChatRepository();
             _chatService = new ChatService(repository);
         }
-
+        public DeleteChatHandler(ChatService chatService)
+        {
+            _chatService = chatService;
+        }
         public async Task<APIGatewayHttpApiV2ProxyResponse> Handle(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             if (request.PathParameters == null || !request.PathParameters.TryGetValue("chatId", out var chatId) || string.IsNullOrEmpty(chatId))

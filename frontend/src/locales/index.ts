@@ -20,10 +20,7 @@ export const translations: Record<Language, Translations> = {
 export const languages: LanguageInfo[] = [
   { code: 'en', name: 'English', nativeName: 'English' },
   { code: 'vi', name: 'Vietnamese', nativeName: 'Tiếng Việt' },
-  { code: 'ja', name: 'Japanese', nativeName: '日本語' },
-  { code: 'ko', name: 'Korean', nativeName: '한국어' },
-  { code: 'zh-CN', name: 'Chinese (Simplified)', nativeName: '简体中文' },
-  { code: 'zh-TW', name: 'Chinese (Traditional)', nativeName: '繁體中文' },
+  
 ];
 
 // Function để lấy ngôn ngữ mặc định

@@ -23,20 +23,63 @@ export const UserStatusCard: React.FC<UserStatusCardProps> = ({
   const [error, setError] = useState<string>('');
   const [refreshing, setRefreshing] = useState(false);
 
+  const checkAndAutoDowngrade = useCallback(async (profile: UserProfileResponse) => {
+  try {
+    // Chỉ downgrade nếu:
+    // 1. User có premium/teams role
+    // 2. Subscription đã hết hạn (daysUntilExpiry <= 0)
+    // 3. Không phải free tier
+    const shouldDowngrade = (
+      profile.daysUntilExpiry !== undefined && 
+      profile.daysUntilExpiry <= 0 &&
+      (profile.role === UserRoles.Premium) &&
+      profile.subscriptionTier !== SubscriptionTiers.Free
+    );
+
+    if (shouldDowngrade) {
+      console.log(`Auto-downgrading user ${profile.userId} - expired ${Math.abs(profile.daysUntilExpiry || 0)} days ago`);
+      
+      // Call downgrade API
+      const downgradeResult = await UserAPI.downgradeUser(profile.userId);
+      
+      console.log('Downgrade successful:', downgradeResult);
+      
+      // Reload user profile để get updated data
+      const updatedProfile = await UserAPI.getUserProfile(profile.userId);
+      setUserProfile(updatedProfile);
+      
+      // Callback để parent component biết có update
+      onRefresh?.();
+    }
+  } catch (error) {
+    // Silent failure - không show error cho user
+    console.error('Auto-downgrade failed:', error);
+    // Không setError() vì muốn silent
+  }
+}, [onRefresh]);
+
   // ✅ Use useCallback to memoize loadUserProfile
   const loadUserProfile = useCallback(async () => {
-    try {
-      setError('');
-      const profile = await UserAPI.getUserProfile(userId);
-      setUserProfile(profile);
-      onRefresh?.(); // Callback cho parent component
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load user profile');
-      console.error('Error loading user profile:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, onRefresh]); // ✅ Dependencies are stable
+  try {
+    setError('');
+    const profile = await UserAPI.getUserProfile(userId);
+    setUserProfile(profile);
+    
+    // ✅ THÊM DÒNG NÀY:
+    await checkAndAutoDowngrade(profile);
+    
+    onRefresh?.(); 
+  } catch (err) {
+    setError(err instanceof Error ? err.message : 'Failed to load user profile');
+    console.error('Error loading user profile:', err);
+  } finally {
+    setLoading(false);
+  }
+}, [userId, onRefresh, checkAndAutoDowngrade]); 
+
+  // Tìm dòng kết thúc của loadUserProfile (khoảng dòng 45), thêm function mới:
+
+
 
   // ✅ Now useEffect has proper dependency
   useEffect(() => {

@@ -7,7 +7,11 @@ import { toast } from 'react-toastify';
 import LanguageSelector from '../../LanguageSelector';
 import type { Language } from '../../../types/language';
 
-const LanguageSection = () => {
+interface LanguageSectionProps {
+  onClose?: () => void;
+}
+
+const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
   const { t, language, setLanguage } = useTranslation();
   
   // State to store temporarily selected language (not saved yet)
@@ -49,7 +53,7 @@ const LanguageSection = () => {
       // await saveLanguageSettings(selectedLanguage);
       
       // Only use toast notification
-      toast.success('Settings saved successfully!', {
+      toast.success('Language updated successfully!', {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,
@@ -62,6 +66,13 @@ const LanguageSection = () => {
           border: '1px solid var(--border)'
         }
       });
+
+      // Close popup after successful language update
+      if (onClose) {
+        setTimeout(() => {
+          onClose();
+        }, 1000); // Delay 1 second to show toast before closing
+      }
       
     } catch (error) {
       console.error('Error saving language settings:', error);
@@ -86,31 +97,28 @@ const LanguageSection = () => {
   };
 
   // Handler for Cancel button - reset to current language
-  const handleCancel = () => {
-    if (selectedLanguage !== language) {
-      setSelectedLanguage(language); // Reset to current language
+  // const handleCancel = () => {
+  //   if (selectedLanguage !== language) {
+  //     setSelectedLanguage(language); // Reset to current language
       
-      // Cancel toast notification
-      toast.info('Changes cancelled', {
-        position: "top-right",
-        autoClose: 2000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        style: {
-          background: 'var(--card)',
-          color: 'var(--foreground)',
-          border: '1px solid var(--border)'
-        }
-      });
-    }
+  //     // Cancel toast notification
+  //     toast.info('Changes cancelled', {
+  //       position: "top-right",
+  //       autoClose: 2000,
+  //       hideProgressBar: false,
+  //       closeOnClick: true,
+  //       pauseOnHover: true,
+  //       draggable: true,
+  //       style: {
+  //         background: 'var(--card)',
+  //         color: 'var(--foreground)',
+  //         border: '1px solid var(--border)'
+  //       }
+  //     });
+  //   }
     
-    // Navigate back if possible
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-    }
-  };
+  //   // Navigate back if possible
+  // };
 
   // Check if there are any changes
   const hasChanges = selectedLanguage !== language;
@@ -152,15 +160,7 @@ const LanguageSection = () => {
           )}
 
           {/* Action Buttons */}
-          <div className="flex justify-end space-x-3 pt-4 border-t border-[var(--border)]">
-            <button 
-              type="button"
-              className="px-6 py-2 text-sm font-medium text-[var(--foreground)] bg-[var(--accent)] rounded-lg hover:bg-[var(--accent)]/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              onClick={handleCancel}
-              disabled={isSaving}
-            >
-              Cancel
-            </button>
+          <div className="flex justify-end space-x-3 pt-4 border-t border-[var(--border)]">          
             <button 
               type="button"
               className={`px-6 py-2 text-sm font-medium text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${

@@ -83,7 +83,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           value={currentLanguage}
           onChange={handleLanguageChange}
           disabled={disabled}
-          className={`w-full px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent text-[var(--foreground)] appearance-none ${
+          className={`w-full px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg  focus:ring-[var(--primary)] focus:border-transparent text-[var(--foreground)] appearance-none ${
             disabled 
               ? 'cursor-not-allowed opacity-50' 
               : 'cursor-pointer hover:border-[var(--primary)]/50'

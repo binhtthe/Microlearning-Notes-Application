@@ -23,7 +23,7 @@ const SettingsPopup: React.FC<SettingsPopupProps> = ({ isOpen, onClose }) => {
       >
         {/* Header đã bị xóa hoàn toàn, chỉ giữ lại nội dung bên dưới */}
         <div className="flex-1 h-full overflow-auto" style={{ maxHeight: '90vh' }}>
-          <SettingsPage />
+          <SettingsPage onClose={onClose} />
         </div>
       </div>
     </div>

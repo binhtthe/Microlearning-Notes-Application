@@ -41,10 +41,10 @@ namespace AuthenticationFunction.Handlers
             {
                 return BuildResponse(400, corsHeaders, "Email and code are required.");
             }
-
+            var normalizedEmail = EmailHelper.NormalizeEmail(verifyRequest.Email);
             var users = await _dbContext.ScanAsync<User>(new[]
             {
-                new ScanCondition(nameof(User.Email), ScanOperator.Equal, verifyRequest.Email)
+                new ScanCondition(nameof(User.Email), ScanOperator.Equal, normalizedEmail)
             }).GetRemainingAsync();
 
             var user = users.FirstOrDefault();

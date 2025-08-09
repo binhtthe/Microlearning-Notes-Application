@@ -192,6 +192,11 @@ export const noteService = {
       })
 
       if (!response.ok) {
+        // Handle specific authorization errors
+        if (response.status === 403) {
+          const errorData = await response.json().catch(() => ({}))
+          throw new Error(errorData.message || "Note creation limit exceeded")
+        }
         throw new Error(`HTTP error! status: ${response.status}`)
       }
 

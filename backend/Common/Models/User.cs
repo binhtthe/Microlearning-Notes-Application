@@ -61,7 +61,15 @@ namespace Common.Models
 
         [DynamoDBProperty("role")]
         public string Role { get; set; } = "basic";
+
+        [DynamoDBProperty("TotalNotesCreated")]
+        public int TotalNotesCreated { get; set; } = 0;
+
+        [DynamoDBProperty("QuotaResetAt")]
+        public DateTime? QuotaResetAt { get; set; } = null;
+
         public UserProfile Profile { get; set; }
+
 
     }
 }

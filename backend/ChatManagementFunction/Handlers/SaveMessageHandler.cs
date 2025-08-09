@@ -17,7 +17,10 @@ namespace ChatManagementFunction.Handlers
             IChatRepository repository = new ChatRepository();
             _chatService = new ChatService(repository);
         }
-
+        public SaveMessageHandler(ChatService chatService)
+        {
+            _chatService = chatService;
+        }
         public async Task<APIGatewayHttpApiV2ProxyResponse> Handle(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)
         {
             try

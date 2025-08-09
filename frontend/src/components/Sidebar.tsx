@@ -6,11 +6,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SettingsPopup from "./settings/SettingsPopup";
 import { useTranslation } from "../hooks/useTranslation";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { userProfileService } from "@/services/userProfileService";
 // Thêm import ở đầu file
 import UserDropdownPopup from "./ui/UserDropdownPopup";
-import { useUserContext } from '@/contexts/UserContext';
+import { useUserContext } from "@/contexts/UserContext";
+// components/Sidebar.tsx - THÊM vào đầu file
+import { useAuthorization } from "@/hooks/useAuthorization";
+import { UpgradePopup } from "@/components/notes/UpgradePopup";
 
 import {
   Plus,
@@ -23,7 +27,6 @@ import {
   ChevronLeft,
   Trash2,
   BookOpen,
-
 } from "lucide-react";
 
 interface JwtPayload {
@@ -43,12 +46,26 @@ export default function Sidebar({
   sidebarCollapsed: externalSidebarCollapsed,
   setSidebarCollapsed: externalSetSidebarCollapsed,
 }: SidebarProps) {
+  const router = useRouter();
   const { t } = useTranslation();
   const pathname = usePathname();
   const [showSettings, setShowSettings] = useState(false);
-  const [internalSidebarCollapsed, setInternalSidebarCollapsed] = useState(false);
+  const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
+    useState(false);
   const { avatar, setAvatar, userName, setUserName } = useUserContext();
-  
+  const { canCreateNote, authState } = useAuthorization();
+  const [showUpgradePopupSidebar, setShowUpgradePopupSidebar] = useState(false);
+
+  const handleSidebarNewNoteClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+
+    if (!canCreateNote) {
+      setShowUpgradePopupSidebar(true);
+      return;
+    }
+
+    router.push("/notes/create");
+  };
 
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [userId, setUserId] = useState("");
@@ -94,11 +111,13 @@ export default function Sidebar({
         setUserId(decoded.sub || decoded.userId || "");
         // Chỉ fetch avatar từ server nếu UserContext chưa có avatar
         if (!avatar && (decoded.sub || decoded.userId)) {
-          userProfileService.getUserProfile(String((decoded.sub || decoded.userId) ?? '')).then((res) => {
-            if (res.success && res.data && res.data.avatar) {
-              setAvatar(res.data.avatar);
-            }
-          });
+          userProfileService
+            .getUserProfile(String((decoded.sub || decoded.userId) ?? ""))
+            .then((res) => {
+              if (res.success && res.data && res.data.avatar) {
+                setAvatar(res.data.avatar);
+              }
+            });
         }
       }
     } catch (error) {
@@ -156,7 +175,15 @@ export default function Sidebar({
           {sidebarCollapsed ? (
             <div className="flex justify-center">
               {avatar && !avatarLoadError ? (
-                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" onError={handleAvatarError} unoptimized={true} />
+                <Image
+                  src={avatar}
+                  alt="Avatar"
+                  width={36}
+                  height={36}
+                  className="rounded-lg object-cover w-9 h-9"
+                  onError={handleAvatarError}
+                  unoptimized={true}
+                />
               ) : (
                 <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer">
                   <span className="text-white font-semibold text-sm">
@@ -169,7 +196,15 @@ export default function Sidebar({
           ) : (
             <div className="w-full flex items-center space-x-3 p-2 hover:bg-[var(--accent)] rounded-lg transition-all duration-200 group">
               {avatar && !avatarLoadError ? (
-                <Image src={avatar} alt="Avatar" width={36} height={36} className="rounded-lg object-cover w-9 h-9" onError={handleAvatarError} unoptimized={true} />
+                <Image
+                  src={avatar}
+                  alt="Avatar"
+                  width={36}
+                  height={36}
+                  className="rounded-lg object-cover w-9 h-9"
+                  onError={handleAvatarError}
+                  unoptimized={true}
+                />
               ) : (
                 <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
                   <span className="text-white font-semibold text-sm">
@@ -179,8 +214,8 @@ export default function Sidebar({
               )}
               <UserDropdownPopup
                 userName={userName}
-                userEmail={userEmail ? String(userEmail) : ''}
-                userId={userId ? String(userId) : ''}
+                userEmail={userEmail ? String(userEmail) : ""}
+                userId={userId ? String(userId) : ""}
                 onSettingsClick={() => setShowSettings(true)}
               />
             </div>
@@ -205,21 +240,21 @@ export default function Sidebar({
         {/* New Note Button */}
         <div className="p-4">
           {sidebarCollapsed ? (
-            <Link href="/notes/create">
-              <button
-                className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
-                title={t("ui.newNote")}
-              >
-                <Plus className="w-7 h-7" />
-              </button>
-            </Link>
+            <button
+              onClick={handleSidebarNewNoteClick}
+              className="w-12 h-12 mx-auto flex items-center justify-center bg-[var(--primary)] text-white rounded-xl hover:bg-[var(--primary-hover)] transition-colors shadow-md"
+              title={t("ui.newNote")}
+            >
+              <Plus className="w-7 h-7" />
+            </button>
           ) : (
-            <Link href="/notes/create">
-              <button className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors">
-                <Plus className="w-4 h-4" />
-                <span>{t("ui.newNote")}</span>
-              </button>
-            </Link>
+            <button
+              onClick={handleSidebarNewNoteClick}
+              className="w-full flex items-center justify-center space-x-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg hover:bg-[var(--primary-hover)] transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t("ui.newNote")}</span>
+            </button>
           )}
         </div>
 
@@ -241,14 +276,18 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/home" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.home') : ""}
+                } ${
+                  pathname === "/home"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.home") : ""}
               >
                 <HomeIcon
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
                 />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.home')}</span>
+                  <span className="text-sm">{t("nav.home")}</span>
                 )}
               </Link>
               <Link
@@ -257,8 +296,12 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/payment" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.pricing') : ""}
+                } ${
+                  pathname === "/payment"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.pricing") : ""}
               >
                 <DollarSign
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
@@ -273,8 +316,12 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/notes/by-user" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.allNotes') : ""}
+                } ${
+                  pathname === "/notes/by-user"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.allNotes") : ""}
               >
                 <FileText
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
@@ -289,8 +336,12 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/atoms/all" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.allAtoms') : ""}
+                } ${
+                  pathname === "/atoms/all"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.allAtoms") : ""}
               >
                 <BookOpen
                   className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"}
@@ -334,32 +385,38 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/reviews/unified/atomDueReview" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.recallStudio') : ""}
+                } ${
+                  pathname === "/reviews/unified/atomDueReview"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.recallStudio") : ""}
               >
                 <Target className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
                   <span className="text-sm">{t("nav.recallStudio")}</span>
                 )}
               </Link>
-             
+
               <Link
                 href="/notes/recyclebin"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } ${pathname === "/notes/recyclebin" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
-                title={sidebarCollapsed ? t('nav.recycleBin') : ""}
+                } ${
+                  pathname === "/notes/recyclebin"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.recycleBin") : ""}
               >
                 <Trash2 className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t('nav.recycleBin')}</span>
+                  <span className="text-sm">{t("nav.recycleBin")}</span>
                 )}
               </Link>
-              
             </div>
-
           </div>
 
           {/* Bottom section - Settings and other options */}
@@ -369,6 +426,12 @@ export default function Sidebar({
       <SettingsPopup
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
+      />
+
+      <UpgradePopup
+        isOpen={showUpgradePopupSidebar}
+        onClose={() => setShowUpgradePopupSidebar(false)}
+        limits={authState?.limits}
       />
     </>
   );

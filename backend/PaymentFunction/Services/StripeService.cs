@@ -7,7 +7,7 @@ using System;
 
 namespace PaymentFunction.Services
 {
-    public class StripeService
+    public class StripeService : IStripeService
     {
         private readonly string _secretKey;
         private readonly string _webhookSecret;

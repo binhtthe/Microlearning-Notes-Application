@@ -34,7 +34,7 @@ namespace AuthenticationFunction.Handlers
                 {
                     return BuildResponse(400, corsHeaders, validationResult.ErrorMessage);
                 }
-
+                var normalizedEmail = EmailHelper.NormalizeEmail(registerRequest.Email);
                 // Check if email already exists
                 var existingUsers = await _dbContext.ScanAsync<User>(new[]
                 {
@@ -52,13 +52,13 @@ namespace AuthenticationFunction.Handlers
                 var user = new User
                 {
                     UserId = Guid.NewGuid().ToString(),
-                    Email = registerRequest.Email,
+                    Email = normalizedEmail,
                     FirstName = registerRequest.FirstName,
                     LastName = registerRequest.LastName,
                     PasswordHash = PasswordHelper.HashPassword(registerRequest.Password),
                     CreatedAt = DateTime.UtcNow.AddHours(7),
                     IsVerified = false,
-                    Role = "Basic",
+                    Role = "basic",
                     VerificationCode = verificationCode,
                     VerificationExpiry = verificationExpiry
                 };

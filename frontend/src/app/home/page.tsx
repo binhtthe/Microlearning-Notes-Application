@@ -1,92 +1,107 @@
-'use client'
-import { jwtDecode } from 'jwt-decode'
-import { useEffect, useState } from 'react'
-import Sidebar from '@/components/Sidebar'
-import { reviewService, type GetDueReviewsResponse } from '@/services/unifiedReviewService'
-import { UIReviewAtom, convertToUIAtom } from '@/utils/unifiedReviewUtils'
-import { noteService, type Note } from '@/services/noteService'
-import { formatRelativeTime } from '@/utils/timezone'
-import { getCurrentUserId } from '@/utils/auth'
-import { useUserContext } from '@/contexts/UserContext'
+"use client";
+import { jwtDecode } from "jwt-decode";
+import { useEffect, useState } from "react";
+import Sidebar from "@/components/Sidebar";
+import {
+  reviewService,
+  type GetDueReviewsResponse,
+} from "@/services/unifiedReviewService";
+import { UIReviewAtom, convertToUIAtom } from "@/utils/unifiedReviewUtils";
+import { noteService, type Note } from "@/services/noteService";
+import { formatRelativeTime } from "@/utils/timezone";
+import { getCurrentUserId } from "@/utils/auth";
+// components/home/page.tsx - THÊM vào imports
+import { UpgradePopup } from "@/components/notes/UpgradePopup";
+import { useAuthorization } from "@/hooks/useAuthorization";import { useUserContext } from '@/contexts/UserContext'
 
 // Import home page components
-import WelcomeSection from '@/components/home/WelcomeSection'
-import StatsGrid from '@/components/home/StatsGrid'
-import TodayReviewSection from '@/components/home/TodayReviewSection'
-import RecentNotesSection from '@/components/home/RecentNotesSection'
-import QuickActionsSection from '@/components/home/QuickActionsSection'
-import LearningActivitySection from '@/components/home/LearningActivitySection'
-import LearningInsightsSection from '@/components/home/LearningInsightsSection'
+import WelcomeSection from "@/components/home/WelcomeSection";
+import StatsGrid from "@/components/home/StatsGrid";
+import TodayReviewSection from "@/components/home/TodayReviewSection";
+import RecentNotesSection from "@/components/home/RecentNotesSection";
+import QuickActionsSection from "@/components/home/QuickActionsSection";
+import LearningActivitySection from "@/components/home/LearningActivitySection";
+import LearningInsightsSection from "@/components/home/LearningInsightsSection";
 
 interface JwtPayload {
-  email: string
-  firstname?: string
-  lastname?: string
+  email: string;
+  firstname?: string;
+  lastname?: string;
 }
 
 export default function Dashboard() {
-  const [todayReviewAtoms, setTodayReviewAtoms] = useState<UIReviewAtom[]>([])
-  const [isLoadingReviews, setIsLoadingReviews] = useState(true)
-  const [reviewError, setReviewError] = useState<string | null>(null)
-  const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [recentNotes, setRecentNotes] = useState<{
-    id: string
-    title: string
-    atoms: number
-    created: string
-  }[]>([])
-  const { userName, setUserName } = useUserContext();
+  const [userName, setUserName] = useState("");
+  const [todayReviewAtoms, setTodayReviewAtoms] = useState<UIReviewAtom[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewMetadata, setReviewMetadata] =
+    useState<GetDueReviewsResponse | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [recentNotes, setRecentNotes] = useState<
+    {
+      id: string;
+      title: string;
+      atoms: number;
+      created: string;
+    }[]
+  >([]);
+  const { authState } = useAuthorization();
+  const [showGlobalUpgradePopup, setShowGlobalUpgradePopup] = useState(false);
 
-// Fetch review data on component mount
+  // Fetch review data on component mount
   useEffect(() => {
     const fetchReviewData = async () => {
       try {
-        setIsLoadingReviews(true)
-        setReviewError(null)
+        setIsLoadingReviews(true);
+        setReviewError(null);
 
         // Get the current user ID
-        const userId = getCurrentUserId()
+        const userId = getCurrentUserId();
 
         // Get today's review atoms (read-only, no session creation), limited to 15 atoms for daily session
-        const metadata = await reviewService.getTodayReviewAtoms(userId, 15)
+        const metadata = await reviewService.getTodayReviewAtoms(userId, 15);
 
         if (metadata) {
-          setReviewMetadata(metadata)
-          const uiAtoms = metadata.dueAtoms.map(convertToUIAtom)
-          setTodayReviewAtoms(uiAtoms)
+          setReviewMetadata(metadata);
+          const uiAtoms = metadata.dueAtoms.map(convertToUIAtom);
+          setTodayReviewAtoms(uiAtoms);
         } else {
-          setTodayReviewAtoms([])
+          setTodayReviewAtoms([]);
         }
-             } catch {
-         setReviewError('Failed to load review data')
-         setTodayReviewAtoms([])
-       } finally {
-        setIsLoadingReviews(false)
+      } catch (error) {
+        console.error("Error fetching review data:", error);
+        setReviewError("Failed to load review data");
+        setTodayReviewAtoms([]);
+      } finally {
+        setIsLoadingReviews(false);
       }
-    }
+    };
 
-    fetchReviewData()
-  }, [])
+    fetchReviewData();
+  }, []);
 
-// Get user name from JWT token
+  // Get user name from JWT token
   useEffect(() => {
     try {
-      const token = localStorage.getItem("token")
+      const token = localStorage.getItem("token");
+      console.log("Token in localStorage:", token);
 
       if (token) {
-        const decoded = jwtDecode<JwtPayload>(token)
+        const decoded = jwtDecode<JwtPayload>(token);
+        console.log("Decoded token:", decoded);
 
-        const firstName = decoded.firstname ?? ""
-        const lastName = decoded.lastname ?? ""
-        const fullName = `${firstName} ${lastName}`.trim()
+        const firstName = decoded.firstname ?? "";
+        const lastName = decoded.lastname ?? "";
+        const fullName = `${firstName} ${lastName}`.trim();
 
-        setUserName(fullName)
+        setUserName(fullName);
+
+        console.log("Set userName:", firstName);
       }
-         } catch {
-       // Handle error silently
-     }
-  }, [setUserName])
+    } catch (error) {
+      console.error("Failed to decode token:", error);
+    }
+  }, []);
 
     useEffect(() => {
     const fetchRecentNotes = async () => {
@@ -138,8 +153,8 @@ export default function Dashboard() {
     knowledgeHealth: 88,
     totalAtoms: 234,
     reviewStreak: 12,
-    weeklyProgress: 85
-  }
+    weeklyProgress: 85,
+  };
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
@@ -150,7 +165,11 @@ export default function Dashboard() {
       />
 
       {/* Main Content with left margin to account for fixed sidebar */}
-      <main className={`${sidebarCollapsed ? 'ml-20' : 'ml-64'} p-6 bg-[var(--background-secondary)] min-h-screen transition-all duration-300 ease-in-out`}>
+      <main
+        className={`${
+          sidebarCollapsed ? "ml-20" : "ml-64"
+        } p-6 bg-[var(--background-secondary)] min-h-screen transition-all duration-300 ease-in-out`}
+      >
         <div className="max-w-7xl mx-auto">
           {/* Welcome Section */}
           <WelcomeSection
@@ -186,6 +205,12 @@ export default function Dashboard() {
           <LearningInsightsSection />
         </div>
       </main>
+
+      <UpgradePopup
+        isOpen={showGlobalUpgradePopup}
+        onClose={() => setShowGlobalUpgradePopup(false)}
+        limits={authState?.limits}
+      />
     </div>
-  )
+  );
 }
