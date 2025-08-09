@@ -81,11 +81,11 @@ namespace NotificationFunction.Services
             }
         }
 
-        public async Task<NotificationResponse> CreateFromTemplateAsync(string userId, string type, string subType, Dictionary<string, object> variables, DateTime? scheduledFor = null, bool sendImmediately = false)
+        public async Task<NotificationResponse> CreateFromTemplateAsync(string userId, string type, string subType, Dictionary<string, object> variables, DateTime? scheduledFor = null)
         {
             try
             {
-                Console.WriteLine($"[NotificationService] Creating notification from template {type}:{subType} for user {userId}, sendImmediately: {sendImmediately}");
+                Console.WriteLine($"[NotificationService] Creating notification from template {type}:{subType} for user {userId}");
 
                 // Get the template
                 var template = await _templateRepository.GetByTypeAndSubTypeAsync(type, subType);
@@ -112,7 +112,7 @@ namespace NotificationFunction.Services
                     TemplateVariables = variables
                 };
 
-                return await CreateNotificationAsync(request, sendImmediately);
+                return await CreateNotificationAsync(request);
             }
             catch (Exception ex)
             {
