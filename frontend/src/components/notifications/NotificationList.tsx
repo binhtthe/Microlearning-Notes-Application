@@ -71,11 +71,12 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
       // Only allow user-visible status filters
       if (statusFilter !== 'ALL') {
-        // Ensure we only filter by user-visible statuses
+        // Ensure we only filter by user-visible statuses (backend uses uppercase)
         const userVisibleStatuses = ['SENT', 'READ', 'DISMISSED'];
         if (userVisibleStatuses.includes(statusFilter)) {
           params.status = [statusFilter];
         }
+
       }
 
       if (typeFilter !== 'ALL') {

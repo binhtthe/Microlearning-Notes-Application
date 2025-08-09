@@ -162,7 +162,7 @@ namespace NotificationFunction.Services
                 // Apply additional filters
                 if (!request.IncludeRead)
                 {
-                    notifications = notifications.Where(n => n.Status != "READ").ToList();
+                    notifications = notifications.Where(n => n.Status != "READ" && n.Status != "read").ToList();
                 }
 
                 if (!request.IncludeDismissed)
@@ -384,7 +384,8 @@ namespace NotificationFunction.Services
             return status switch
             {
                 "SENT" => true,      // Successfully delivered to user
-                "READ" => true,      // User has read the notification
+                "READ" => true,      // User has read the notification (uppercase)
+                "read" => true,      // User has read the notification (lowercase - legacy)
                 "DISMISSED" => true, // User has dismissed the notification
                 "PENDING" => false,  // System-level: not yet delivered
                 "FAILED" => false,   // System-level: delivery failed

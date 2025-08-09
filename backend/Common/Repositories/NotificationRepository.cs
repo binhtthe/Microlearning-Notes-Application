@@ -369,7 +369,7 @@ namespace Common.Repositories
                     TableName = _tableName,
                     IndexName = "UserNotificationsIndex",
                     KeyConditionExpression = "UserId = :userId",
-                    FilterExpression = "#status IN (:sent, :read, :dismissed)", // Only count user-visible notifications
+                    FilterExpression = "#status IN (:sent, :read, :readLower, :dismissed)", // Only count user-visible notifications (handle case variations)
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -379,6 +379,7 @@ namespace Common.Repositories
                         [":userId"] = new AttributeValue { S = userId },
                         [":sent"] = new AttributeValue { S = "SENT" },
                         [":read"] = new AttributeValue { S = "READ" },
+                        [":readLower"] = new AttributeValue { S = "read" }, // Handle legacy lowercase
                         [":dismissed"] = new AttributeValue { S = "DISMISSED" }
                     },
                     Select = Select.COUNT
@@ -405,7 +406,7 @@ namespace Common.Repositories
                     TableName = _tableName,
                     IndexName = "UserNotificationsIndex",
                     KeyConditionExpression = "UserId = :userId",
-                    FilterExpression = "#status IN (:sent, :read, :dismissed)", // Only return user-visible notifications
+                    FilterExpression = "#status IN (:sent, :read, :readLower, :dismissed)", // Only return user-visible notifications (handle case variations)
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#status"] = "Status"
@@ -415,6 +416,7 @@ namespace Common.Repositories
                         [":userId"] = new AttributeValue { S = userId },
                         [":sent"] = new AttributeValue { S = "SENT" },
                         [":read"] = new AttributeValue { S = "READ" },
+                        [":readLower"] = new AttributeValue { S = "read" }, // Handle legacy lowercase
                         [":dismissed"] = new AttributeValue { S = "DISMISSED" }
                     },
                     ScanIndexForward = false, // Most recent first
