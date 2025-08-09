@@ -29,7 +29,9 @@ function RootLayoutNav() {
       <Stack.Screen name="notes" options={{ headerShown: false }} />
       <Stack.Screen name="atoms" options={{ headerShown: false }} />
       <Stack.Screen name="review" options={{ headerShown: false }} />
+      <Stack.Screen name="unifiedReview" options={{ headerShown: false }} />
       <Stack.Screen name="profile" options={{ headerShown: false }} />
+      <Stack.Screen name="payment" options={{ headerShown: false }} />
 
       {/* Modal screens */}
       <Stack.Screen name="(modals)" options={{ presentation: 'modal', headerShown: false }} />

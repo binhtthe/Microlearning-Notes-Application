@@ -961,6 +961,14 @@ export default function ProfessionalAtomDetailPage() {
                   <div className="text-xs text-gray-500 mt-0.5">
                     {atomData.totalAttempts} attempts
                   </div>
+
+                  {/* Skip failure indicator */}
+                  {atomData.reviewStatus === 'failed' &&
+                   atomData.failureDetails?.reason === "Atom was skipped by user" && (
+                    <div className="mt-2 text-xs text-orange-600 bg-orange-50 px-2 py-1 rounded-md border border-orange-200">
+                      <span className="font-medium">⚠️ Skipped:</span> Failed due to skipping at level {atomData.failureDetails.level}
+                    </div>
+                  )}
                 </div>
 
                 {/* Level Progress */}
@@ -1043,10 +1051,20 @@ export default function ProfessionalAtomDetailPage() {
                   const isCurrent = level === atomData.currentLevel && !isCompleted;
 
                   const LevelIcon = levelConfig.icon;
-                  // For Level 3, check if all attempts have score < 50, otherwise use isCorrect
-                  const allFailed = attempts.length > 0 && (level === 3
+
+                  // Determine if level has failed by checking:
+                  // 1. If atom overall status is 'failed' and this is the failure level
+                  // 2. If there are attempts and they all failed
+                  const isFailureLevel = atomData.reviewStatus === 'failed' &&
+                                        atomData.failureDetails &&
+                                        atomData.failureDetails.level === level;
+
+                  const allAttemptsFailedInDisplay = attempts.length > 0 && (level === 3
                     ? attempts.every(a => a.score < 50)
                     : attempts.every(a => !a.isCorrect));
+
+                  // A level has failed if it's the failure level OR all displayed attempts failed
+                  const allFailed = isFailureLevel || allAttemptsFailedInDisplay;
 
                   // Debug logging for all levels to understand the issue
                   console.log(`Level ${level} Debug:`, {
@@ -1060,6 +1078,9 @@ export default function ProfessionalAtomDetailPage() {
                     isCompleted,
                     isCurrent,
                     allFailed,
+                    isFailureLevel,
+                    allAttemptsFailedInDisplay,
+                    failureDetails: atomData.failureDetails,
                     condition1: level < atomData.currentLevel,
                     condition2: level === atomData.currentLevel,
                     condition3: atomData.reviewStatus === 'completed',
@@ -1133,9 +1154,16 @@ export default function ProfessionalAtomDetailPage() {
                       {/* Status Badge */}
                       <div className="mb-2">
                         {allFailed && (
-                          <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-md text-xs font-medium">
-                            FAILED
-                          </span>
+                          <div className="space-y-1">
+                            <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-md text-xs font-medium">
+                              FAILED
+                            </span>
+                            {isFailureLevel && atomData.failureDetails?.reason === "Atom was skipped by user" && (
+                              <div className="text-xs text-orange-600 bg-orange-50 px-2 py-1 rounded-md border border-orange-200">
+                                <span className="font-medium">⚠️ Skipped:</span> This level failed because the atom was skipped
+                              </div>
+                            )}
+                          </div>
                         )}
                         {isCompleted && !allFailed && (
                           <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded-md text-xs font-medium">
@@ -1154,8 +1182,8 @@ export default function ProfessionalAtomDetailPage() {
                         )}
                       </div>
 
-                      {/* Performance Metrics */}
-                      {attempts.length > 0 && (
+                      {/* Performance Metrics or Skip Message */}
+                      {attempts.length > 0 ? (
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs">
                             <span className="text-gray-600">Success Rate:</span>
@@ -1175,6 +1203,20 @@ export default function ProfessionalAtomDetailPage() {
                               {formatTime(Math.round(attempts.reduce((sum, a) => sum + a.responseTimeMs, 0) / attempts.length))}
                             </span>
                           </div>
+                        </div>
+                      ) : (
+                        // Show message when no attempts are displayed
+                        <div className="space-y-1.5">
+                          {isFailureLevel && atomData.failureDetails?.reason === "Atom was skipped by user" ? (
+                            <div className="text-xs text-gray-600 bg-gray-50 px-2 py-2 rounded-md border border-gray-200">
+                              <div className="font-medium text-gray-700 mb-1">No attempt details to show</div>
+                              <div className="text-gray-600">This level failed because the atom was skipped. Skipped attempts are not displayed in the detailed history.</div>
+                            </div>
+                          ) : (
+                            <div className="text-xs text-gray-500 text-center py-2">
+                              No attempts yet
+                            </div>
+                          )}
                         </div>
                       )}
 

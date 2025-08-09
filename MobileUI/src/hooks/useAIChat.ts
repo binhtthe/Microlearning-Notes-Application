@@ -21,6 +21,7 @@ import {
   ApprovalRequest,
   MemoryContext,
   PersonalizedSuggestion,
+  SmartSuggestion,
   QuickReply,
   LangGraphResponse,
 } from '@/src/types/aiChat';
@@ -57,7 +58,16 @@ export const useAIChat = (): UseChatReturn => {
   const [stats, setStats] = useState<ChatStats | null>(null);
   const [capabilities] = useState<AgentCapabilities>(DEFAULT_AGENT_CAPABILITIES);
   const [lastError, setLastError] = useState<ChatError | null>(null);
+
+  // Track whether general follow-up suggestions have been shown to avoid repetition
+  const [hasShownGeneralSuggestions, setHasShownGeneralSuggestions] = useState(false);
   const [isConnected, setIsConnected] = useState<boolean>(true);
+
+  // Track whether initial mode-specific suggestions have been shown/used in current session
+  const [hasShownInitialSuggestions, setHasShownInitialSuggestions] = useState(false);
+
+  // Track if user has interacted (sent message or clicked suggestion)
+  const [hasUserInteracted, setHasUserInteracted] = useState(false);
 
   // Session state management
   useEffect(() => {
@@ -86,6 +96,8 @@ export const useAIChat = (): UseChatReturn => {
     setChatState(prev => ({
       ...prev,
       isVisible: true,
+      // Set default mode to 'ask' if no mode is set
+      chatMode: prev.chatMode || 'ask',
     }));
 
     // Initialize with welcome message if no messages exist
@@ -133,6 +145,53 @@ export const useAIChat = (): UseChatReturn => {
       }));
     }
 
+    // Extract and combine smart suggestions like web frontend
+    let allSmartSuggestions: SmartSuggestion[] = [];
+
+    // Always include content-specific smart suggestions (create_note, extract_atoms, show_details)
+    if (tool_results.smart_suggestions) {
+      allSmartSuggestions = [...tool_results.smart_suggestions];
+      if (__DEV__) console.log('🎯 Smart suggestions found:', allSmartSuggestions.length);
+    }
+
+    // Include direct follow-up suggestions
+    if (tool_results.follow_up_suggestions) {
+      allSmartSuggestions = [...allSmartSuggestions, ...tool_results.follow_up_suggestions];
+      if (__DEV__) console.log('🔄 Follow-up suggestions found:', tool_results.follow_up_suggestions.length);
+    }
+
+    // Handle memory_context follow-up suggestions with filtering for general ones
+    if (tool_results.memory_context?.follow_up_suggestions) {
+      const memoryFollowUps = tool_results.memory_context.follow_up_suggestions;
+
+      // Define general suggestions that should only appear once for new users
+      const generalSuggestionActions = ['research_new', 'find_sources', 'summarize'];
+
+      let filteredMemoryFollowUps = memoryFollowUps;
+
+      // If general suggestions have been shown before, filter them out
+      if (hasShownGeneralSuggestions) {
+        filteredMemoryFollowUps = memoryFollowUps.filter(
+          suggestion => !generalSuggestionActions.includes(suggestion.action)
+        );
+        if (__DEV__) console.log('🔄 Filtered out general suggestions (already shown)');
+      } else {
+        // Mark that we've now shown general suggestions
+        const hasGeneralSuggestions = memoryFollowUps.some(
+          suggestion => generalSuggestionActions.includes(suggestion.action)
+        );
+        if (hasGeneralSuggestions) {
+          setHasShownGeneralSuggestions(true);
+          if (__DEV__) console.log('🔄 First time showing general suggestions');
+        }
+      }
+
+      allSmartSuggestions = [...allSmartSuggestions, ...filteredMemoryFollowUps];
+      if (__DEV__) console.log('🔄 Memory context follow-up suggestions found:', filteredMemoryFollowUps.length);
+    }
+
+    if (__DEV__) console.log('✨ Total suggestions:', allSmartSuggestions.length);
+
     // Handle approval requests
     if (tool_results.requires_approval && tool_results.approval_request) {
       const approvalMessage: ChatMessage = {
@@ -160,6 +219,7 @@ export const useAIChat = (): UseChatReturn => {
       role: 'agent',
       content: replyContent,
       memory_context: tool_results.memory_context || undefined,
+      smart_suggestions: allSmartSuggestions.length > 0 ? allSmartSuggestions : undefined,
       timestamp: new Date(),
       message_id: `agent_${Date.now()}`,
     };
@@ -266,6 +326,16 @@ export const useAIChat = (): UseChatReturn => {
       content: message.trim(),
       timestamp: new Date(),
     };
+
+    // Mark initial suggestions as used when user sends first message
+    if (!hasShownInitialSuggestions) {
+      setHasShownInitialSuggestions(true);
+    }
+
+    // Mark user as having interacted
+    if (!hasUserInteracted) {
+      setHasUserInteracted(true);
+    }
 
     // Add user message to chat
     setChatState(prev => ({
@@ -388,12 +458,131 @@ export const useAIChat = (): UseChatReturn => {
   }, [sendMessage]);
 
   /**
+   * Handle smart suggestion click - matching web frontend functionality
+   */
+  const handleSmartSuggestion = useCallback(async (suggestion: SmartSuggestion) => {
+    try {
+      // Mark initial suggestions as used when user clicks any suggestion
+      if (!hasShownInitialSuggestions) {
+        setHasShownInitialSuggestions(true);
+      }
+
+      // Mark user as having interacted
+      if (!hasUserInteracted) {
+        setHasUserInteracted(true);
+      }
+
+      // Get current state
+      const currentConversationId = chatState.currentSessionId;
+      const currentChatMode = chatState.chatMode;
+      const currentMessages = chatState.messages || [];
+
+      if (!userId || !currentConversationId || !currentChatMode) {
+        console.error('[useAIChat] Missing required data for smart suggestion', {
+          userId: !!userId,
+          conversationId: !!currentConversationId,
+          chatMode: !!currentChatMode,
+        });
+        return;
+      }
+
+      // Add user message to show what action was requested
+      const userMessage: ChatMessage = {
+        id: aiChatService.generateMessageId(),
+        role: 'user',
+        content: suggestion.text,
+        timestamp: new Date(),
+      };
+
+      setChatState(prev => ({
+        ...prev,
+        messages: [...(prev.messages || []), userMessage],
+        isLoading: true,
+        error: null,
+      }));
+
+      // Send smart suggestion request using the new service method
+      const response = await aiChatService.sendSmartSuggestion(
+        suggestion,
+        userId,
+        currentConversationId,
+        currentChatMode,
+        currentMessages
+      );
+
+      if (response.success && response.data) {
+        await handleAgentResponse(response.data, suggestion.text);
+      } else {
+        // Handle error
+        const errorMessage: ChatMessage = {
+          id: aiChatService.generateMessageId(),
+          role: 'agent',
+          content: `❌ Error executing ${suggestion.action}: ${response.error || 'Unknown error'}`,
+          timestamp: new Date(),
+        };
+
+        setChatState(prev => ({
+          ...prev,
+          messages: [...(prev.messages || []), errorMessage],
+          isLoading: false,
+          error: response.error || 'Unknown error',
+        }));
+      }
+    } catch (error) {
+      console.error('[useAIChat] Error handling smart suggestion:', error);
+
+      // Add error message
+      const errorMessage: ChatMessage = {
+        id: aiChatService.generateMessageId(),
+        role: 'agent',
+        content: `❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        timestamp: new Date(),
+      };
+
+      setChatState(prev => ({
+        ...prev,
+        messages: [...(prev.messages || []), errorMessage],
+        isLoading: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      }));
+    }
+  }, [chatState, hasShownInitialSuggestions, hasUserInteracted, handleAgentResponse]);
+
+  /**
    * Handle quick reply selection
    */
   const handleQuickReply = useCallback((text: string, action: string) => {
     // Send the quick reply text as a message
     sendMessage(text);
   }, [sendMessage]);
+
+  /**
+   * Get initial mode-specific suggestions for new chat sessions
+   */
+  const getInitialSuggestions = useCallback((mode: ChatMode): SmartSuggestion[] => {
+    if (mode === 'ask') {
+      return [
+        { text: 'Search my notes', action: 'search_notes', icon: 'search' },
+        { text: 'Browse my atoms', action: 'browse_atoms', icon: 'atoms' },
+        { text: 'Show learning stats', action: 'show_stats', icon: 'analytics' },
+        { text: 'Recent Note', action: 'recent_note', icon: 'note' },
+      ];
+    } else if (mode === 'research') {
+      return [
+        { text: 'Research new topic', action: 'research_new', icon: 'search' },
+        { text: 'Find external sources', action: 'find_sources', icon: 'search' },
+        { text: 'Summarize content', action: 'summarize', icon: 'summary' },
+      ];
+    }
+    return [];
+  }, []);
+
+  /**
+   * Mark initial suggestions as used (hide them)
+   */
+  const markInitialSuggestionsUsed = useCallback(() => {
+    setHasShownInitialSuggestions(true);
+  }, []);
 
   /**
    * Change chat mode (ask vs research)
@@ -421,12 +610,22 @@ export const useAIChat = (): UseChatReturn => {
   const startNewSession = useCallback(() => {
     conversationIdRef.current = aiChatService.generateConversationId();
     chatIdRef.current = null; // Reset chatId for new session
+
+    // Reset general suggestions flag for new session
+    setHasShownGeneralSuggestions(false);
+    // Reset initial suggestions flag for new session
+    setHasShownInitialSuggestions(false);
+    // Reset user interaction flag for new session
+    setHasUserInteracted(false);
+
     setChatState(prev => ({
       ...prev,
       currentSessionId: null,
       messages: [getWelcomeMessage()],
       inputText: '',
       error: null,
+      // Set default mode to 'ask' for new sessions
+      chatMode: 'ask',
     }));
   }, [getWelcomeMessage]);
 
@@ -435,8 +634,6 @@ export const useAIChat = (): UseChatReturn => {
    */
   const loadSession = useCallback(async (sessionId: string) => {
     if (!userId) return;
-
-    setChatState(prev => ({ ...prev, isLoading: true }));
 
     try {
       const messages = await aiChatService.getHistory(sessionId);
@@ -478,6 +675,13 @@ export const useAIChat = (): UseChatReturn => {
    * Clear all messages in current session
    */
   const clearMessages = useCallback(() => {
+    // Reset general suggestions flag when clearing messages
+    setHasShownGeneralSuggestions(false);
+    // Reset initial suggestions flag when clearing messages
+    setHasShownInitialSuggestions(false);
+    // Reset user interaction flag when clearing messages
+    setHasUserInteracted(false);
+
     setChatState(prev => ({
       ...prev,
       messages: [getWelcomeMessage()],
@@ -570,7 +774,14 @@ export const useAIChat = (): UseChatReturn => {
     // New approval and memory features
     handleApprovalResponse,
     handlePersonalizedSuggestion,
+    handleSmartSuggestion,
     handleQuickReply,
+
+    // Initial suggestions features
+    getInitialSuggestions,
+    markInitialSuggestionsUsed,
+    hasShownInitialSuggestions,
+    hasUserInteracted,
 
     // Utilities
     isConnected,

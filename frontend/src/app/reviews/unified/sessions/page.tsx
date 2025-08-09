@@ -213,7 +213,7 @@ function UnifiedSessionPageContent() {
 
       // Show success notification with clear report ID display
       showNotification(
-        'Report Submitted Successfully! 🎉',
+        'Report Submitted Successfully!',
         `Thank you for your feedback!`,
         'success'
       );
@@ -846,38 +846,11 @@ function UnifiedSessionPageContent() {
             onPauseSession={pauseSession}
             onCloseCompletionChoice={() => setLevel2PopupClosed(true)}
             level2PopupClosed={level2PopupClosed}
+            onResetCurrentAction={resetCurrentAction}
           />
         )}
 
-        {/* Continue and Pause buttons for Level 2 when popup is closed but failure action is still active */}
-        {Boolean(currentAction === 'show_level2_failure_feedback' && level2PopupClosed) && (
-          <div className="max-w-7xl mx-auto px-4 pt-4">
-            <div className="flex justify-center space-x-3">
-              <button
-                onClick={() => {
-                  resetCurrentAction();
-                  continueToNextAtom();
-                }}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <ArrowRight className="w-4 h-4" />
-                <span>Continue Learning</span>
-              </button>
-              <button
-                onClick={() => {
-                  resetCurrentAction();
-                  pauseSession();
-                }}
-                disabled={isPausing}
-                className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-              >
-                <Pause className="w-4 h-4" />
-                <span>Take a Break</span>
-              </button>
-            </div>
-          </div>
-        )}
+
 
 
 

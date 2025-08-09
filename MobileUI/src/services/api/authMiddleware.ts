@@ -12,24 +12,36 @@ const TOKEN_KEY = 'notesprint_auth_token';
 
 /**
  * Middleware to inject authentication token into request headers
- * 
+ *
  * @param headers - The current request headers
  * @returns Promise with updated headers including auth token if available
  */
 export async function withAuthToken(headers: Record<string, string> = {}): Promise<Record<string, string>> {
   try {
+    // Add a small delay to ensure SecureStore is ready
+    await new Promise(resolve => setTimeout(resolve, 10));
+
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
-    
+
     if (token) {
       return {
         ...headers,
         'Authorization': `Bearer ${token}`,
       };
     }
-    
+
     return headers;
   } catch (error) {
     console.error('Error retrieving auth token for MicroNotes request:', error);
+    // Check if the error is related to NativeModule
+    if (error && typeof error === 'object' && 'message' in error) {
+      const errorMessage = (error as Error).message;
+      if (errorMessage.includes('NativeModule') || errorMessage.includes('undefined')) {
+        console.warn('SecureStore NativeModule not available, using fallback');
+        // Return headers without token - the app should handle this gracefully
+        return headers;
+      }
+    }
     return headers;
   }
 }

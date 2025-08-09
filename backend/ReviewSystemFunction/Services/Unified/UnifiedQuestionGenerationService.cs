@@ -2,6 +2,7 @@ using Amazon.Lambda.Core;
 using Common.Models;
 using Common.Responses;
 using Common.Helpers;
+using Common.Repositories;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
@@ -24,12 +25,14 @@ namespace ReviewSystemFunction.Services.Unified
     public class UnifiedQuestionGenerationService : IUnifiedQuestionGenerationService
     {
         private readonly HttpClient _httpClient;
+        private readonly INoteRepository _noteRepository;
         private readonly string _level1QuestionGenerationApiUrl;
         private readonly string _level3QuestionGenerationApiUrl;
 
-        public UnifiedQuestionGenerationService(HttpClient httpClient)
+        public UnifiedQuestionGenerationService(HttpClient httpClient, INoteRepository noteRepository = null)
         {
             _httpClient = httpClient;
+            _noteRepository = noteRepository ?? new NoteRepository(new Amazon.DynamoDBv2.AmazonDynamoDBClient());
             _level1QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL1_QUESTION_GENERATION_API_URL");
             _level3QuestionGenerationApiUrl = Environment.GetEnvironmentVariable("LEVEL3_QUESTION_GENERATION_API_URL");
         }
@@ -157,7 +160,7 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate Level 3 question (Application) - calls Python Lambda function with enhanced RAG context, parallel processing, and ultra-quality prompting
+        /// Generate Level 3 question (Application) - calls simplified Python Lambda function
         /// </summary>
         public async Task<UnifiedQuestionData> GenerateLevel3QuestionAsync(
             string atomId,
@@ -175,44 +178,30 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
-                // Step 1: Parallel RAG context retrieval and content analysis
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Starting parallel RAG context retrieval and content analysis for atom: {atomId}");
+                // Step 1: Retrieve note content for better context
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieving note content for noteId: {noteId}");
 
-                var ragContextTask = RetrieveRAGContextAsync(atomContent, noteId, context);
-                var contentAnalysisTask = AnalyzeContentForOptimization(atomContent, difficultyLevel, context);
-
-                // Wait for both tasks to complete in parallel
-                var ragContext = await ragContextTask;
-                var contentAnalysis = await contentAnalysisTask;
-
-                // Step 2: Enhanced content source determination with quality scoring
-                string contentSource;
-                string ragContextToSend = "";
-                double contextQualityScore = 0.0;
-
-                if (!string.IsNullOrEmpty(ragContext.CombinedContext) &&
-                    ragContext.RelevanceScore > 0.3 &&
-                    !ragContext.Metadata.ContainsKey("fallback"))
+                string noteContent = "";
+                try
                 {
-                    // Enhanced RAG context available - use both atom content and RAG context
-                    ragContextToSend = ragContext.CombinedContext;
-                    contentSource = "enhanced_rag_context";
-                    contextQualityScore = ragContext.RelevanceScore * ragContext.QualityScore;
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using enhanced RAG context: atom ({atomContent.Length} chars) + RAG ({ragContextToSend.Length} chars), quality: {contextQualityScore:F2}");
+                    var note = await _noteRepository.GetByIdAsync(noteId);
+                    noteContent = note?.Content ?? "";
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieved note content: {noteContent.Length} chars");
                 }
-                else
+                catch (Exception ex)
                 {
-                    // Use atom content with simulated enhanced context
-                    ragContextToSend = GenerateEnhancedContextFallback(atomContent, contentAnalysis);
-                    contentSource = "enhanced_atom_context";
-                    contextQualityScore = 0.7; // Good quality for enhanced atom context
-                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using enhanced atom context: {atomContent.Length} chars + enhanced context {ragContextToSend.Length} chars");
+                    context.Logger.LogWarning($"[UnifiedQuestionGen] Could not retrieve note content: {ex.Message}");
                 }
 
-                // Step 3: Send both atom content and RAG context to Level3QuestionGenerationFunction with uniqueness parameters
+                // Step 2: Simple content source determination (no complex analysis needed)
+                string contentSource = string.IsNullOrEmpty(noteContent) ? "atom_content_only" : "atom_with_note_context";
+
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Using content source: {contentSource}, atom: {atomContent.Length} chars, note: {noteContent.Length} chars");
+
+                // Step 3: Call simplified Python Lambda function
                 var pythonResult = await CallLevel3QuestionGenerationApiAsync(
-                    atomContent, // Always send atom content
-                    ragContextToSend, // Send RAG context if available
+                    atomContent, // Primary atom content
+                    noteContent, // Full note content for context
                     contentSource,
                     questionType,
                     difficultyLevel,
@@ -223,7 +212,7 @@ namespace ReviewSystemFunction.Services.Unified
                     variationSeed);
 
                 // Step 4: Convert Python response to UnifiedQuestionData
-                var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, ragContext, difficultyLevel, context);
+                var questionData = ConvertPythonResponseToUnifiedQuestion(pythonResult, atomId, null, difficultyLevel, context);
 
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Successfully generated Level 3 question using {contentSource}: {questionData.QuestionType}");
                 return questionData;
@@ -242,7 +231,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private async Task<JsonElement> CallLevel3QuestionGenerationApiAsync(
             string atomContent,
-            string ragContext,
+            string noteContent,
             string contentSource,
             string questionType,
             string difficultyLevel,
@@ -257,39 +246,17 @@ namespace ReviewSystemFunction.Services.Unified
                 throw new InvalidOperationException("Level 3 question generation API URL not configured");
             }
 
-            // Send both atom content and RAG context to Level3QuestionGenerationFunction
-            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: atom content {atomContent.Length} chars, RAG context {ragContext.Length} chars");
+            // Send both atom content and note content to Level3QuestionGenerationFunction
+            context.Logger.LogInformation($"[UnifiedQuestionGen] Sending {contentSource} to Level3QuestionGenerationFunction: atom content {atomContent.Length} chars, note content {noteContent.Length} chars");
 
-            // Prepare request data for Python Lambda function (using camelCase for consistency)
+            // Prepare simplified request data for Python Lambda function
             var requestData = new
             {
-                // Separate atom content and RAG context
-                content = atomContent, // The atom content itself
-                context = ragContext, // RAG-retrieved context from the note
-                contentSource = contentSource, // Indicates whether RAG context is available
-
-                // Question generation parameters
-                questionType = questionType,
-                difficultyLevel = difficultyLevel,
-                industryFocus = "auto", // Let Python function determine from content
-                includeRealWorld = includeRealWorld,
-                multiStep = false,
-
-                // NEW: Uniqueness parameters for ultra-fast generation
-                previousQuestion = previousQuestion ?? "",
-                forceUnique = forceUnique,
-                variationSeed = variationSeed ?? $"cs_{DateTime.UtcNow.Ticks}_{Guid.NewGuid().ToString("N")[..8]}",
-
-                // Backward compatibility - send content as multiple parameter names
+                // Simplified input parameters as specified
                 atomContent = atomContent,
-                atom_content = atomContent,
-                ragContext = ragContext,
-                rag_context = ragContext,
-                difficulty_level = difficultyLevel,
-                question_type = questionType,
-                industry_focus = "auto",
-                include_real_world = includeRealWorld,
-                multi_step = false
+                noteContent = noteContent,
+                difficultyLevel = difficultyLevel,
+                questionType = questionType
             };
 
             var jsonContent = JsonConvert.SerializeObject(requestData);
@@ -304,7 +271,28 @@ namespace ReviewSystemFunction.Services.Unified
             if (!response.IsSuccessStatusCode)
             {
                 context.Logger.LogError($"[UnifiedQuestionGen] Level 3 API error: {response.StatusCode} - {responseContent}");
-                throw new HttpRequestException($"Level 3 API call failed: {response.StatusCode}");
+
+                // Try to parse error details from Python Lambda response
+                try
+                {
+                    var errorResult = JsonHelper.Deserialize<JsonElement>(responseContent);
+                    if (errorResult.TryGetProperty("errorMessage", out var errorMessageElement))
+                    {
+                        var errorMessage = errorMessageElement.GetString();
+                        throw new HttpRequestException($"Level 3 question generation failed: {errorMessage}");
+                    }
+                    else if (errorResult.TryGetProperty("message", out var messageElement))
+                    {
+                        var message = messageElement.GetString();
+                        throw new HttpRequestException($"Level 3 question generation failed: {message}");
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // If we can't parse the error, fall back to generic message
+                }
+
+                throw new HttpRequestException($"Level 3 API call failed: {response.StatusCode} - {responseContent}");
             }
 
             // Parse the JSON response
@@ -313,32 +301,76 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Convert Python Lambda response to UnifiedQuestionData
+        /// Convert Python Lambda response to UnifiedQuestionData (simplified structure)
         /// </summary>
         private UnifiedQuestionData ConvertPythonResponseToUnifiedQuestion(JsonElement pythonResult, string atomId, RAGContextResult ragContext, string difficultyLevel, ILambdaContext context)
         {
             try
             {
-                // Extract streamlined fields from Python Lambda response
-                var questionId = GetStringProperty(pythonResult, "questionId") ?? Guid.NewGuid().ToString();
+                // Extract fields from new simplified response structure
+                var meaningSummary = GetStringProperty(pythonResult, "meaningSummary") ?? "";
+                var question = GetStringProperty(pythonResult, "question") ?? "";
                 var scenario = GetStringProperty(pythonResult, "scenario") ?? "";
-                var primaryQuestion = GetStringProperty(pythonResult, "primaryQuestion") ?? "";
-                var hints = GetStringArrayProperty(pythonResult, "hints") ?? new List<string>();
+                var expectedApproach = GetStringProperty(pythonResult, "expectedApproach") ?? "";
 
-                // Build the main question text - use primaryQuestion or fallback to scenario
-                var mainQuestionText = !string.IsNullOrEmpty(primaryQuestion) ? primaryQuestion : scenario;
+                // Debug logging for scenario extraction
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Python response scenario: '{scenario}'");
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Python response question: '{question}'");
+                context.Logger.LogInformation($"[Level3Generation] DEBUG: Full Python response: {pythonResult.GetRawText()}");
+
+                // Extract hints array
+                var hints = new List<string>();
+                if (pythonResult.TryGetProperty("hints", out var hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var hint in hintsElement.EnumerateArray())
+                    {
+                        var hintText = hint.GetString();
+                        if (!string.IsNullOrEmpty(hintText))
+                        {
+                            hints.Add(hintText);
+                        }
+                    }
+                }
+
+                // Extract evaluation points array
+                var evaluationPoints = new List<string>();
+                if (pythonResult.TryGetProperty("evaluationPoints", out var evalPointsElement) && evalPointsElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var point in evalPointsElement.EnumerateArray())
+                    {
+                        var pointText = point.GetString();
+                        if (!string.IsNullOrEmpty(pointText))
+                        {
+                            evaluationPoints.Add(pointText);
+                        }
+                    }
+                }
+
+                // Create evaluation data from the simplified response
+                var evaluationData = new Level3EvaluationData
+                {
+                    ExpectedApproach = expectedApproach,
+                    EvaluationPoints = evaluationPoints,
+                    Context = scenario,
+                    DifficultyLevel = difficultyLevel,
+                    QuestionType = "application",
+                    GenerationTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                };
 
                 var questionData = new UnifiedQuestionData
                 {
-                    QuestionId = questionId,
+                    QuestionId = Guid.NewGuid().ToString(),
                     AtomId = atomId,
                     Level = 3,
-                    QuestionType = GetStringProperty(pythonResult, "questionType") ?? "application",
-                    Question = mainQuestionText,
+                    QuestionType = "application",
+                    Question = question,
 
                     // Level 3 specific fields
                     Scenario = scenario,
                     Hints = hints,
+
+                    // Level 3 evaluation data for improved assessment accuracy
+                    EvaluationData = evaluationData,
 
                     // Common fields
                     GeneratedAt = DateTime.UtcNow,
@@ -347,21 +379,20 @@ namespace ReviewSystemFunction.Services.Unified
                     {
                         ["source"] = "Level3QuestionGenerationFunction",
                         ["generation_timestamp"] = DateTime.UtcNow.ToString("O"),
-                        ["rag_context_relevance"] = ragContext?.RelevanceScore ?? 0.0,
-                        ["rag_context_quality"] = ragContext?.QualityScore ?? 0.0,
-                        ["rag_source_note"] = ragContext?.SourceNoteId ?? "",
-                        ["rag_context_length"] = ragContext?.CombinedContext?.Length ?? 0,
-                        ["difficultyLevel"] = difficultyLevel, // Store difficulty level for evaluation
-                        ["selectedDifficulty"] = difficultyLevel, // Alternative key for compatibility
+                        ["difficultyLevel"] = difficultyLevel,
+                        ["meaningSummary"] = meaningSummary,
+                        ["expectedApproach"] = expectedApproach,
+                        ["evaluationPoints"] = evaluationPoints,
                         ["pythonLambdaResponse"] = pythonResult
                     }
                 };
 
                 // Simple validation
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Converted Python response to UnifiedQuestionData: {questionData.QuestionType}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Converted simplified Python response to UnifiedQuestionData: {questionData.QuestionType}");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Question ID: {questionData.QuestionId}");
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Primary question: {primaryQuestion?.Substring(0, Math.Min(100, primaryQuestion?.Length ?? 0))}...");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Question: {question?.Substring(0, Math.Min(100, question?.Length ?? 0))}...");
                 context.Logger.LogInformation($"[UnifiedQuestionGen] Hints provided: {hints.Count}");
+                context.Logger.LogInformation($"[UnifiedQuestionGen] Evaluation points: {evaluationPoints.Count}");
 
                 return questionData;
             }
@@ -369,6 +400,57 @@ namespace ReviewSystemFunction.Services.Unified
             {
                 context.Logger.LogError($"[UnifiedQuestionGen] Error converting Python response: {ex.Message}");
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Extract evaluation data from Python Lambda response for improved assessment accuracy
+        /// </summary>
+        private Level3EvaluationData ExtractEvaluationData(JsonElement pythonResult, string difficultyLevel, ILambdaContext context)
+        {
+            try
+            {
+                // Check if evaluationData exists in the response
+                if (pythonResult.TryGetProperty("evaluationData", out var evaluationDataElement))
+                {
+                    var evaluationData = new Level3EvaluationData
+                    {
+                        ExpectedApproach = GetStringProperty(evaluationDataElement, "expected_approach") ?? "",
+                        EvaluationPoints = GetStringArrayProperty(evaluationDataElement, "evaluation_points") ?? new List<string>(),
+                        KeyChallenges = GetStringArrayProperty(evaluationDataElement, "key_challenges") ?? new List<string>(),
+                        RealWorldRelevance = GetStringProperty(evaluationDataElement, "real_world_relevance") ?? "",
+                        Context = GetStringProperty(evaluationDataElement, "context") ?? "",
+                        DifficultyLevel = GetStringProperty(evaluationDataElement, "difficulty_level") ?? difficultyLevel,
+                        QuestionType = GetStringProperty(evaluationDataElement, "question_type") ?? "application",
+                        GenerationTimestamp = GetLongProperty(evaluationDataElement, "generation_timestamp") ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    };
+
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Extracted evaluation data: {evaluationData.EvaluationPoints.Count} evaluation points, {evaluationData.KeyChallenges.Count} challenges");
+                    return evaluationData;
+                }
+                else
+                {
+                    // Fallback: try to extract from top-level properties for backward compatibility
+                    var fallbackData = new Level3EvaluationData
+                    {
+                        ExpectedApproach = GetStringProperty(pythonResult, "expected_approach") ?? GetStringProperty(pythonResult, "expectedAnswer") ?? "",
+                        EvaluationPoints = GetStringArrayProperty(pythonResult, "evaluation_points") ?? GetStringArrayProperty(pythonResult, "evaluationCriteria") ?? new List<string>(),
+                        KeyChallenges = GetStringArrayProperty(pythonResult, "key_challenges") ?? new List<string>(),
+                        RealWorldRelevance = GetStringProperty(pythonResult, "real_world_relevance") ?? GetStringProperty(pythonResult, "educationalValue") ?? "",
+                        Context = GetStringProperty(pythonResult, "context") ?? GetStringProperty(pythonResult, "scenario") ?? "",
+                        DifficultyLevel = difficultyLevel,
+                        QuestionType = "application",
+                        GenerationTimestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    };
+
+                    context.Logger.LogInformation($"[UnifiedQuestionGen] Using fallback evaluation data extraction");
+                    return fallbackData;
+                }
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogWarning($"[UnifiedQuestionGen] Error extracting evaluation data: {ex.Message}");
+                return null;
             }
         }
 
@@ -452,49 +534,7 @@ namespace ReviewSystemFunction.Services.Unified
             };
         }
 
-        /// <summary>
-        /// Retrieve RAG context for Level 3 question generation
-        /// </summary>
-        private async Task<RAGContextResult> RetrieveRAGContextForAtom(string atomId, string atomContent, string noteId, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Retrieving RAG context for atom: {atomId} from note: {noteId}");
 
-                // Use the existing RAG context retrieval method
-                var ragContext = await RetrieveRAGContextAsync(atomContent, noteId, context);
-
-                // Enhance the context with additional metadata for Level 3
-                ragContext.Metadata["atom_id"] = atomId;
-                ragContext.Metadata["retrieval_purpose"] = "level3_question_generation";
-                ragContext.Metadata["enhanced_for_application"] = true;
-
-                context.Logger.LogInformation($"[UnifiedQuestionGen] RAG context retrieved: {ragContext.CombinedContext.Length} chars, relevance: {ragContext.RelevanceScore}");
-
-                return ragContext;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[UnifiedQuestionGen] Error retrieving RAG context: {ex.Message}");
-
-                // Return fallback context
-                return new RAGContextResult
-                {
-                    CombinedContext = $"Atom Content: {atomContent}",
-                    SourceNoteId = noteId,
-                    RelevanceScore = 0.3,
-                    QualityScore = 0.3,
-                    RetrievedChunks = new List<ContextChunk>(),
-                    RelatedAtomIds = new List<string>(),
-                    Metadata = new Dictionary<string, object>
-                    {
-                        ["fallback"] = true,
-                        ["atom_id"] = atomId,
-                        ["retrieval_purpose"] = "level3_question_generation"
-                    }
-                };
-            }
-        }
 
         // Private helper methods - copied and embedded from individual level services
 
@@ -531,82 +571,7 @@ namespace ReviewSystemFunction.Services.Unified
             public List<string> PotentialApplicationAreas { get; set; } = new List<string>();
         }
 
-        /// <summary>
-        /// Retrieve enhanced RAG context with semantic matching and quality scoring
-        /// </summary>
-        private async Task<EnhancedRAGContextResult> RetrieveEnhancedRAGContextAsync(
-            string atomContent,
-            string noteId,
-            ILambdaContext context,
-            int maxContextChunks = 3,
-            double minRelevanceScore = 0.6)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Starting enhanced RAG context retrieval for noteId: {noteId}");
 
-                // Step 1: Extract key terms from atom content
-                var keyTerms = ExtractKeyTerms(atomContent);
-
-                // Step 2: Perform semantic search (simplified for now - would use vector embeddings in production)
-                var contextChunks = await PerformSemanticSearch(atomContent, noteId, keyTerms, maxContextChunks, context);
-
-                // Step 3: Rank and filter by relevance
-                var rankedChunks = RankContextChunks(contextChunks, atomContent, minRelevanceScore);
-
-                // Step 4: Determine domain context
-                var domainContext = DetermineDomainContext(atomContent, rankedChunks);
-
-                // Step 5: Calculate quality metrics
-                var qualityScore = CalculateContextQualityScore(rankedChunks, atomContent);
-                var relevanceScore = rankedChunks.Any() ? rankedChunks.Average(c => c.RelevanceScore) : 0.0;
-
-                // Step 6: Build combined context
-                var combinedContext = BuildCombinedContext(rankedChunks, atomContent);
-
-                var result = new EnhancedRAGContextResult
-                {
-                    RetrievedChunks = rankedChunks,
-                    CombinedContext = combinedContext,
-                    QualityScore = qualityScore,
-                    RelevanceScore = relevanceScore,
-                    SourceNoteId = noteId,
-                    DomainContext = domainContext,
-                    KeyTerms = keyTerms,
-                    Metadata = new Dictionary<string, object>
-                    {
-                        ["retrieval_method"] = "enhanced_semantic",
-                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
-                        ["chunks_found"] = contextChunks.Count,
-                        ["chunks_used"] = rankedChunks.Count,
-                        ["min_relevance_threshold"] = minRelevanceScore
-                    }
-                };
-
-                context.Logger.LogInformation($"[UnifiedQuestionGen] Enhanced RAG context retrieved - Quality: {qualityScore:F2}, Relevance: {relevanceScore:F2}, Chunks: {rankedChunks.Count}");
-                return result;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[UnifiedQuestionGen] Error retrieving enhanced RAG context: {ex.Message}");
-
-                // Return basic context on error
-                return new EnhancedRAGContextResult
-                {
-                    CombinedContext = $"Context for atom content: {atomContent}",
-                    QualityScore = 0.3,
-                    RelevanceScore = 0.5,
-                    SourceNoteId = noteId,
-                    DomainContext = "general",
-                    Metadata = new Dictionary<string, object>
-                    {
-                        ["error"] = ex.Message,
-                        ["fallback"] = true,
-                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-                    }
-                };
-            }
-        }
 
         #endregion
 
@@ -1215,144 +1180,11 @@ namespace ReviewSystemFunction.Services.Unified
             return words;
         }
 
-        /// <summary>
-        /// Retrieve RAG context using OpenAI-powered semantic analysis for any field/domain
-        /// </summary>
-        private async Task<RAGContextResult> RetrieveRAGContextAsync(
-            string atomContent,
-            string noteId,
-            ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[RAG] Starting OpenAI-powered context retrieval for noteId: {noteId}");
 
-                // Step 1: Get the full note content from database
-                var noteContent = await GetNoteContentAsync(noteId, context);
-                if (string.IsNullOrEmpty(noteContent))
-                {
-                    context.Logger.LogWarning($"[RAG] No note content found for noteId: {noteId}");
-                    return CreateFallbackRAGContext(atomContent, noteId);
-                }
 
-                // Step 2: Use OpenAI to analyze content and extract relevant context
-                var openAIAnalysis = await PerformOpenAIContextAnalysis(atomContent, noteContent, context);
 
-                if (openAIAnalysis == null)
-                {
-                    context.Logger.LogWarning($"[RAG] OpenAI analysis failed, using fallback");
-                    return await PerformFallbackRAGAnalysis(atomContent, noteContent, noteId, context);
-                }
 
-                // Step 3: Build enhanced context from OpenAI analysis
-                var combinedContext = BuildEnhancedContext(atomContent, openAIAnalysis, noteContent);
 
-                context.Logger.LogInformation($"[RAG] OpenAI-enhanced context: {combinedContext.Length} chars, relevance: {openAIAnalysis.RelevanceScore:F2}");
-
-                return new RAGContextResult
-                {
-                    CombinedContext = combinedContext,
-                    SourceNoteId = noteId,
-                    RelevanceScore = openAIAnalysis.RelevanceScore,
-                    QualityScore = openAIAnalysis.QualityScore,
-                    RetrievedChunks = openAIAnalysis.RelevantChunks,
-                    RelatedAtomIds = new List<string>(),
-                    Metadata = new Dictionary<string, object>
-                    {
-                        ["retrieval_method"] = "openai_semantic",
-                        ["field_detected"] = openAIAnalysis.DetectedField,
-                        ["key_concepts"] = openAIAnalysis.KeyConcepts,
-                        ["relevant_sections"] = openAIAnalysis.RelevantSections?.Count ?? 0,
-                        ["note_content_length"] = noteContent.Length,
-                        ["openai_model"] = "gpt-4",
-                        ["retrieval_timestamp"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-                    }
-                };
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error in OpenAI context retrieval: {ex.Message}");
-                return CreateFallbackRAGContext(atomContent, noteId);
-            }
-        }
-
-        /// <summary>
-        /// Get note content from database
-        /// </summary>
-        private async Task<string> GetNoteContentAsync(string noteId, ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[RAG] Retrieving note content for noteId: {noteId}");
-
-                // Use the existing note repository to get note content
-                var dynamoDbClient = new Amazon.DynamoDBv2.AmazonDynamoDBClient();
-                var noteRepository = new Common.Repositories.NoteRepository(dynamoDbClient);
-                var note = await noteRepository.GetByIdAsync(noteId);
-
-                if (note != null && !string.IsNullOrEmpty(note.Content))
-                {
-                    context.Logger.LogInformation($"[RAG] Retrieved note content: {note.Content.Length} characters");
-                    return note.Content;
-                }
-                else
-                {
-                    context.Logger.LogWarning($"[RAG] Note not found or has no content for noteId: {noteId}");
-                    return "";
-                }
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error retrieving note content: {ex.Message}");
-                return "";
-            }
-        }
-
-        /// <summary>
-        /// Perform OpenAI-powered context analysis for any field/domain
-        /// </summary>
-        private async Task<OpenAIRAGAnalysis> PerformOpenAIContextAnalysis(
-            string atomContent,
-            string noteContent,
-            ILambdaContext context)
-        {
-            try
-            {
-                context.Logger.LogInformation($"[RAG] Starting OpenAI context analysis");
-
-                // Get OpenAI API key from environment
-                var openAIApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
-                if (string.IsNullOrEmpty(openAIApiKey))
-                {
-                    context.Logger.LogWarning($"[RAG] OpenAI API key not configured");
-                    return null;
-                }
-
-                // Prepare OpenAI prompt for context analysis
-                var analysisPrompt = CreateRAGAnalysisPrompt(atomContent, noteContent);
-
-                // Call OpenAI API
-                var openAIResponse = await CallOpenAIForRAGAnalysis(analysisPrompt, openAIApiKey, context);
-
-                if (openAIResponse == null)
-                {
-                    context.Logger.LogWarning($"[RAG] OpenAI API call failed");
-                    return null;
-                }
-
-                // Parse OpenAI response into structured analysis
-                var analysis = ParseOpenAIRAGResponse(openAIResponse, noteContent, context);
-
-                context.Logger.LogInformation($"[RAG] OpenAI detected field: {analysis?.DetectedField}, concepts: {analysis?.KeyConcepts?.Count ?? 0}");
-
-                return analysis;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error in OpenAI context analysis: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Create OpenAI prompt for RAG context analysis
@@ -1442,56 +1274,7 @@ Focus on finding content that would help create better educational questions abo
 
 
 
-        /// <summary>
-        /// Parse OpenAI response into structured RAG analysis
-        /// </summary>
-        private OpenAIRAGAnalysis ParseOpenAIRAGResponse(string openAIResponse, string noteContent, ILambdaContext context)
-        {
-            try
-            {
-                // Extract JSON from OpenAI response (it might be wrapped in markdown)
-                var jsonStart = openAIResponse.IndexOf('{');
-                var jsonEnd = openAIResponse.LastIndexOf('}');
 
-                if (jsonStart == -1 || jsonEnd == -1)
-                {
-                    context.Logger.LogWarning($"[RAG] Could not find JSON in OpenAI response");
-                    return null;
-                }
-
-                var jsonContent = openAIResponse.Substring(jsonStart, jsonEnd - jsonStart + 1);
-                var analysisData = JObject.Parse(jsonContent);
-
-                var analysis = new OpenAIRAGAnalysis
-                {
-                    DetectedField = analysisData["detectedField"]?.ToString() ?? "general",
-                    KeyConcepts = analysisData["keyConcepts"]?.ToObject<List<string>>() ?? new List<string>(),
-                    RelevantSections = analysisData["relevantSections"]?.ToObject<List<string>>() ?? new List<string>(),
-                    RelevanceScore = analysisData["relevanceScore"]?.ToObject<double>() ?? 0.5,
-                    QualityScore = analysisData["qualityScore"]?.ToObject<double>() ?? 0.5,
-                    ContextSummary = analysisData["summary"]?.ToString() ?? "",
-                    ApplicationHints = new List<string>()
-                };
-
-                // Convert relevant sections to context chunks
-                analysis.RelevantChunks = CreateContextChunksFromSections(analysis.RelevantSections, noteContent);
-
-                // Add application hints if available
-                var fieldTerms = analysisData["fieldSpecificTerms"]?.ToObject<List<string>>();
-                if (fieldTerms != null)
-                {
-                    analysis.ApplicationHints = fieldTerms;
-                }
-
-                context.Logger.LogInformation($"[RAG] Parsed OpenAI analysis: {analysis.DetectedField} field, {analysis.KeyConcepts.Count} concepts");
-                return analysis;
-            }
-            catch (Exception ex)
-            {
-                context.Logger.LogError($"[RAG] Error parsing OpenAI response: {ex.Message}");
-                return null;
-            }
-        }
 
         /// <summary>
         /// Create context chunks from relevant sections identified by OpenAI
@@ -1526,54 +1309,7 @@ Focus on finding content that would help create better educational questions abo
             return chunks;
         }
 
-        /// <summary>
-        /// Build enhanced context from OpenAI analysis
-        /// </summary>
-        private string BuildEnhancedContext(string atomContent, OpenAIRAGAnalysis analysis, string noteContent)
-        {
-            var contextBuilder = new List<string>();
 
-            // Start with the atom content
-            contextBuilder.Add($"Primary Concept: {atomContent}");
-
-            // Add field context
-            if (!string.IsNullOrEmpty(analysis.DetectedField))
-            {
-                contextBuilder.Add($"\nField: {analysis.DetectedField}");
-            }
-
-            // Add key concepts
-            if (analysis.KeyConcepts?.Any() == true)
-            {
-                contextBuilder.Add($"\nKey Concepts: {string.Join(", ", analysis.KeyConcepts)}");
-            }
-
-            // Add relevant sections
-            if (analysis.RelevantSections?.Any() == true)
-            {
-                contextBuilder.Add("\nRelevant Context from Note:");
-                for (int i = 0; i < analysis.RelevantSections.Count; i++)
-                {
-                    contextBuilder.Add($"\n{i + 1}. {analysis.RelevantSections[i]}");
-                }
-            }
-
-            // Add summary if available
-            if (!string.IsNullOrEmpty(analysis.ContextSummary))
-            {
-                contextBuilder.Add($"\nContext Summary: {analysis.ContextSummary}");
-            }
-
-            var combinedContext = string.Join("\n", contextBuilder);
-
-            // Ensure context is not too long (limit to ~2500 characters for API efficiency)
-            if (combinedContext.Length > 2500)
-            {
-                combinedContext = combinedContext.Substring(0, 2497) + "...";
-            }
-
-            return combinedContext;
-        }
 
         /// <summary>
         /// Perform fallback RAG analysis when OpenAI is not available
@@ -2718,6 +2454,15 @@ Focus on finding content that would help create better educational questions abo
             return null;
         }
 
+        private static long? GetLongProperty(JsonElement element, string propertyName)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.TryGetInt64(out var value))
+            {
+                return value;
+            }
+            return null;
+        }
+
         private static List<string>? GetStringArrayProperty(JsonElement element, string propertyName)
         {
             if (element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.Array)
@@ -3102,120 +2847,7 @@ This should help solve the issue.";
 
         #endregion
 
-        #region Enhanced Content Analysis and Optimization
 
-        /// <summary>
-        /// Analyze content for optimization opportunities
-        /// </summary>
-        private async Task<ContentOptimizationResult> AnalyzeContentForOptimization(string atomContent, string difficultyLevel, ILambdaContext context)
-        {
-            return await Task.Run(() =>
-            {
-                var words = atomContent.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                var complexity = CalculateContentComplexity(atomContent, words);
-                var domain = DetermineDomainContext(atomContent, new List<ContextChunk>());
-                var keyConcepts = ExtractKeyConcepts(atomContent, words);
-
-                return new ContentOptimizationResult
-                {
-                    Complexity = complexity,
-                    Domain = domain,
-                    KeyConcepts = keyConcepts,
-                    WordCount = words.Length,
-                    RecommendedQuestionType = DetermineOptimalQuestionType(complexity, domain, difficultyLevel),
-                    InterdisciplinaryPotential = CalculateInterdisciplinaryPotential(atomContent, domain)
-                };
-            });
-        }
-
-        /// <summary>
-        /// Generate enhanced context fallback when RAG is not available
-        /// </summary>
-        private string GenerateEnhancedContextFallback(string atomContent, ContentOptimizationResult analysis)
-        {
-            var enhancedContext = $@"
-Enhanced Context Analysis:
-
-Primary Domain: {analysis.Domain}
-Content Complexity: {analysis.Complexity:F2}
-Key Concepts: {string.Join(", ", analysis.KeyConcepts)}
-
-Interdisciplinary Connections:
-- Technology Integration: How this concept applies in digital transformation and automation
-- Business Applications: Strategic implications for organizational decision-making and competitive advantage
-- Social Impact: Broader societal implications, ethical considerations, and community effects
-- Innovation Opportunities: Potential for creative problem-solving and breakthrough solutions
-
-Cross-Domain Thinking Prompts:
-- Systems Perspective: How does this concept interact with larger systems and ecosystems?
-- Stakeholder Analysis: What different perspectives and interests are involved?
-- Future Implications: How might this concept evolve and impact future developments?
-- Scalability Considerations: How does implementation vary across different scales and contexts?
-
-Real-World Application Scenarios:
-- Industry Implementation: Practical applications across different sectors and use cases
-- Problem-Solving Framework: Structured approach to applying this concept to complex challenges
-- Innovation Catalyst: How this concept can drive innovation and creative solutions
-- Strategic Decision-Making: Using this concept to inform high-level strategic choices
-";
-
-            return enhancedContext.Trim();
-        }
-
-        /// <summary>
-        /// Calculate interdisciplinary potential of content
-        /// </summary>
-        private double CalculateInterdisciplinaryPotential(string content, string domain)
-        {
-            var basePotential = 0.5;
-
-            // Check for cross-domain keywords
-            var crossDomainKeywords = new[]
-            {
-                "system", "process", "strategy", "innovation", "analysis", "design", "implementation",
-                "optimization", "integration", "transformation", "collaboration", "communication"
-            };
-
-            var crossDomainScore = crossDomainKeywords.Count(keyword =>
-                content.ToLower().Contains(keyword)) * 0.1;
-
-            // Bonus for interdisciplinary domain
-            var domainBonus = domain == "interdisciplinary" ? 0.3 : 0.0;
-
-            return Math.Min(1.0, basePotential + crossDomainScore + domainBonus);
-        }
-
-        /// <summary>
-        /// Determine optimal question type based on analysis
-        /// </summary>
-        private string DetermineOptimalQuestionType(double complexity, string domain, string difficultyLevel)
-        {
-            if (complexity > 0.7 && difficultyLevel == "hard")
-                return "systems_analysis";
-            else if (domain == "technology" && complexity > 0.5)
-                return "design_challenge";
-            else if (domain == "business")
-                return "strategic_scenario";
-            else if (complexity > 0.6)
-                return "problem_solving";
-            else
-                return "application";
-        }
-
-        /// <summary>
-        /// Content optimization result
-        /// </summary>
-        public class ContentOptimizationResult
-        {
-            public double Complexity { get; set; }
-            public string Domain { get; set; }
-            public List<string> KeyConcepts { get; set; } = new List<string>();
-            public int WordCount { get; set; }
-            public string RecommendedQuestionType { get; set; }
-            public double InterdisciplinaryPotential { get; set; }
-        }
-
-        #endregion
 
     }
 }

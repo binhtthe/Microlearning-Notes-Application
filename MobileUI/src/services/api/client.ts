@@ -212,10 +212,10 @@ export async function apiRequest<T>(
     clearTimeout(timeoutId);
     
     // Parse response
-    let data = null;
+    let data: any = null;
     const responseText = await response.text();
     console.log('📄 Raw response text:', responseText.substring(0, 500) + (responseText.length > 500 ? '...' : ''));
-    
+
     try {
       data = responseText ? JSON.parse(responseText) : null;
       console.log('✅ Parsed JSON data:', data);
@@ -225,9 +225,9 @@ export async function apiRequest<T>(
     }
     
     // Check for authentication errors and attempt token refresh
-    if (isAuthError(response.status) && !endpoint.includes('/auth/refresh')) {
+    if (isAuthError(response.status) && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/login')) {
       console.warn('🔒 Authentication error detected, attempting token refresh...');
-      
+
       try {
         const refreshSuccess = await attemptTokenRefresh();
         if (refreshSuccess) {
@@ -238,27 +238,32 @@ export async function apiRequest<T>(
             ...config,
             headers: retryHeaders,
           };
-          
+
           const retryResponse = await fetch(url, retryConfig);
           console.log('🔄 Retry response status:', retryResponse.status);
-          
+
           if (retryResponse.ok) {
             const retryText = await retryResponse.text();
             const retryData = retryText ? JSON.parse(retryText) : null;
-            
+
             return {
               data: retryData,
               error: null,
               status: retryResponse.status,
             };
+          } else {
+            console.log('🔄 Retry also failed with status:', retryResponse.status);
+            // If retry also fails with auth error, don't try again
           }
         } else {
-          console.log('🧹 [API Client] Token refresh failed via AuthContext');
+          console.log('🧹 [API Client] Token refresh failed - request will fail with 401');
           // Don't clear auth data here - let AuthContext handle logout
+          // Return the original 401 error so the app can handle it appropriately
         }
       } catch (refreshError) {
-        console.log('🧹 [API Client] Token refresh error via AuthContext');
+        console.log('🧹 [API Client] Token refresh error - request will fail with 401');
         // Don't clear auth data here - let AuthContext handle logout
+        // Return the original 401 error so the app can handle it appropriately
       }
     }
     
@@ -432,8 +437,8 @@ export const api = {
   patch: <T>(endpoint: string, body: any, headers?: Record<string, string>) =>
     apiRequest<T>(endpoint, { method: 'PATCH', body, headers }),
 
-  delete: <T>(endpoint: string, headers?: Record<string, string>) =>
-    apiRequest<T>(endpoint, { method: 'DELETE', headers }),
+  delete: <T>(endpoint: string, body?: any, headers?: Record<string, string>) =>
+    apiRequest<T>(endpoint, { method: 'DELETE', body, headers }),
 
   postFormData: <T>(endpoint: string, formData: FormData, options?: { headers?: Record<string, string>; timeout?: number }) =>
     apiFormDataRequest<T>(endpoint, formData, options),

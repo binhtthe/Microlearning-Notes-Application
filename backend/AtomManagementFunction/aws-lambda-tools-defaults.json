@@ -4,8 +4,8 @@
     "region"  : "ap-southeast-1",
     "configuration" : "Release",
     "function-runtime" : "dotnet8",
-    "function-memory-size" : 2048,
-    "function-timeout"     : 45,
+    "function-memory-size" : 3008,
+    "function-timeout"     : 900,
     "function-handler"     : "AtomManagementFunction::AtomManagementFunction.Function::FunctionHandler",
     "framework"            : "net8.0",
     "function-name"        : "AtomManagementFunction",
@@ -16,6 +16,6 @@
     "function-subnets"      : "",
     "function-security-groups" : "",
     "tracing-mode"             : "PassThrough",
-    "environment-variables"    : "\"KNOWLEDGE_EXTRACTION_FUNCTION_NAME\"=\"KnowledgeExtractionFunction\"",
+    "environment-variables"    : "\"KNOWLEDGE_EXTRACTION_FUNCTION_NAME\"=\"KnowledgeExtractionFunction\";\"TitleGeneration__EnableHuggingFace\"=\"true\";\"TitleGeneration__EnableAnalytics\"=\"true\";\"TitleGeneration__AITimeoutMs\"=\"10000\";\"TitleGeneration__UseHybridByDefault\"=\"true\";\"HuggingFace__EnableTitleGeneration\"=\"true\";\"HuggingFace__EnglishModel\"=\"sshleifer/distilbart-cnn-12-6\";\"HuggingFace__VietnameseModel\"=\"vinai/bartpho-word\";\"HuggingFace__UseGPU\"=\"false\";\"HuggingFace__MaxTokens\"=\"15\";\"HuggingFace__MinTokens\"=\"3\"",
     "image-tag"                : ""
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Amazon.Lambda.Core;
@@ -7,10 +8,13 @@ using Amazon.Lambda.APIGatewayEvents;
 using Amazon.DynamoDBv2;
 using Common.Repositories;
 using Common.Helpers;
+using Common.Services;
 using NoteManagementFunction.Services;
 using NoteManagementFunction.Handlers;
 using Common.Requests;
 using Amazon.S3;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Common.Services;
 
 
@@ -33,6 +37,7 @@ namespace NoteManagementFunction
         private readonly NoteStatisticsService _noteStatisticsService;
         private readonly AuthorizationService _authorizationService;
         private readonly string _jwtSecret;
+        private readonly CreateNoteHandler _createNoteHandler;
 
         public Function()
         {
@@ -55,6 +60,23 @@ namespace NoteManagementFunction
             _textExtractionService = new TextExtractionService();
             _batchSoftDeleteHandler = new BatchSoftDeleteHandler(_noteService);
             _noteStatisticsService = new NoteStatisticsService(dynamoDb, _atomRepository);
+
+            // Initialize Title Generation Services
+            var configuration = new ConfigurationBuilder()
+                .SetBasePath(Directory.GetCurrentDirectory())
+                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
+                .AddEnvironmentVariables()
+                .Build();
+
+            var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+            var enhancedTitleService = new EnhancedTitleGenerationService();
+            var huggingFaceLogger = loggerFactory.CreateLogger<HuggingFaceTitleGenerationService>();
+            var huggingFaceService = new HuggingFaceTitleGenerationService(configuration, huggingFaceLogger, enhancedTitleService);
+            var hybridLogger = loggerFactory.CreateLogger<HybridTitleGenerationService>();
+            var hybridTitleService = new HybridTitleGenerationService(enhancedTitleService, huggingFaceService, configuration, hybridLogger);
+
+            // Initialize CreateNoteHandler with title generation service
+            _createNoteHandler = new CreateNoteHandler(_noteService, _textExtractionService, hybridTitleService);
         }
 
         public async Task<APIGatewayHttpApiV2ProxyResponse> FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context)

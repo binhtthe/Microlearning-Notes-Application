@@ -13,6 +13,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useThemeColor } from '@/src/hooks';
 import { UIAtom } from '@/src/services/api/atomService';
 import { Shadows } from '@/src/constants';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 interface EnhancedAtomCardProps {
   atom: UIAtom;
@@ -49,6 +50,9 @@ export function EnhancedAtomCard({
   const mutedColor = useThemeColor({}, 'tabIconDefault');
   const primaryColor = useThemeColor({}, 'tint');
   const borderColor = useThemeColor({ light: '#E5E5E7', dark: '#38383A' }, 'border');
+
+  // Toast functions
+  const { error: showError } = useToastContext();
 
   // Score indicator component
   const ScoreIndicator = ({ score, type }: { score: number; type: 'importance' | 'difficulty' }) => {
@@ -103,12 +107,12 @@ export function EnhancedAtomCard({
 
   const handleSave = () => {
     if (!editTitle.trim()) {
-      Alert.alert('Error', 'Title is required');
+      showError('Title is required');
       return;
     }
 
     if (!editContent.trim()) {
-      Alert.alert('Error', 'Content is required');
+      showError('Content is required');
       return;
     }
 
@@ -120,7 +124,7 @@ export function EnhancedAtomCard({
       difficultyScore: editDifficultyScore
     };
 
-    onEdit?.(atom.id, updatedAtom);
+    onEdit?.(atom.atomId, updatedAtom);
     onToggleEdit?.();
   };
 
@@ -140,7 +144,7 @@ export function EnhancedAtomCard({
       'Are you sure you want to delete this atom?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(atom.id) }
+        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(atom.atomId) }
       ]
     );
   };
@@ -166,12 +170,16 @@ export function EnhancedAtomCard({
   return (
     <View style={[
       styles.container,
-      { 
+      {
         backgroundColor: cardColor,
       },
-      isLinkMode && { 
-        borderWidth: 2, 
+      isLinkMode && {
+        borderWidth: 2,
         borderColor: primaryColor,
+      },
+      isEditing && {
+        borderWidth: 2,
+        borderColor: primaryColor + '40',
       }
     ]}>
       {/* Main Content */}
@@ -217,7 +225,7 @@ export function EnhancedAtomCard({
               {editTags.map((tag, index) => (
                 <View key={index} style={styles.editableTag}>
                   <View style={styles.tagContent}>
-                    <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                    <Ionicons name="pricetag-outline" size={10} color="#6b7280" style={styles.tagIcon} />
                     <Text style={styles.tagText}>{tag}</Text>
                   </View>
                   <TouchableOpacity
@@ -263,7 +271,7 @@ export function EnhancedAtomCard({
               {atom.tags.length > 0 ? (
                 atom.tags.map((tag, index) => (
                   <View key={index} style={styles.tag}>
-                    <Ionicons name="pricetag-outline" size={10} color="#3b82f6" style={styles.tagIcon} />
+                    <Ionicons name="pricetag-outline" size={10} color="#6b7280" style={styles.tagIcon} />
                     <Text style={styles.tagText}>{tag}</Text>
                   </View>
                 ))
@@ -288,7 +296,7 @@ export function EnhancedAtomCard({
           <View style={styles.scoreSection}>
             <View style={styles.scoreHeader}>
               <View style={styles.scoreLabel}>
-                <Ionicons name="shield" size={14} color="#8B5CF6" />
+                <MaterialCommunityIcons name="bug" size={14} color="#8B5CF6" />
                 <Text style={[styles.scoreLabelText, { color: textColor }]}>Difficulty</Text>
               </View>
               <Text style={[styles.scoreValue, { color: textColor }]}>{editDifficultyScore.toFixed(1)}/5.0</Text>
@@ -329,72 +337,55 @@ export function EnhancedAtomCard({
           </View>
         </View>
       ) : (
-        <View style={styles.scoresContainer}>
-          <ScoreIndicator score={atom.difficultyScore || 3} type="difficulty" />
-          <ScoreIndicator score={atom.importanceScore || 3} type="importance" />
+        /* View Mode: Show score indicators and action buttons on same line */
+        <View style={styles.bottomSection}>
+          <View style={styles.scoresContainer}>
+            <ScoreIndicator score={atom.difficultyScore || 3} type="difficulty" />
+            <ScoreIndicator score={atom.importanceScore || 3} type="importance" />
+          </View>
+
+          {/* Action Buttons */}
+          <View style={styles.actions}>
+            <TouchableOpacity
+              onPress={onToggleEdit}
+              style={[styles.actionButton, styles.editButton]}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="create" size={14} color="#3b82f6" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleDelete}
+              style={[styles.actionButton, styles.deleteButton]}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="trash" size={14} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
-      {/* Bottom Section with Actions */}
-      <View style={styles.bottomSection}>
-        <View style={styles.scores}>
-          {/* Spacer to maintain layout */}
+      {/* Edit Mode Action Buttons - Only visible when editing */}
+      {isEditing && (
+        <View style={styles.editActionsSection}>
+          <View style={styles.spacer} />
+          <View style={styles.actions}>
+            <TouchableOpacity
+              onPress={handleSave}
+              style={[styles.actionButton, styles.saveButton]}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="checkmark" size={14} color="#10b981" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleCancel}
+              style={[styles.actionButton, styles.cancelButton]}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="close" size={14} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
         </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actions}>
-          {onAddToCollection && (
-            <TouchableOpacity
-              onPress={() => onAddToCollection(atom.id)}
-              style={styles.actionButton}
-            >
-              <Ionicons name="folder-open" size={16} color="#f59e0b" />
-            </TouchableOpacity>
-          )}
-          
-          {onCreateLink && (
-            <TouchableOpacity
-              onPress={() => onCreateLink(atom.id)}
-              style={styles.actionButton}
-            >
-              <Ionicons name="link" size={16} color="#3b82f6" />
-            </TouchableOpacity>
-          )}
-
-          {isEditing ? (
-            <>
-              <TouchableOpacity
-                onPress={handleSave}
-                style={styles.actionButton}
-              >
-                <Ionicons name="checkmark" size={16} color="#10b981" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleCancel}
-                style={styles.actionButton}
-              >
-                <Ionicons name="close" size={16} color="#ef4444" />
-              </TouchableOpacity>
-            </>
-          ) : (
-            <TouchableOpacity
-              onPress={onToggleEdit}
-              style={styles.actionButton}
-            >
-              <Ionicons name="create" size={16} color="#8b5cf6" />
-            </TouchableOpacity>
-          )}
-          
-          {!isEditing && (
-            <TouchableOpacity
-              onPress={handleDelete}
-              style={styles.actionButton}
-            >
-              <Ionicons name="trash" size={16} color="#ef4444" />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
+      )}
     </View>
   );
 }
@@ -449,7 +440,7 @@ const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dbeafe',
+    backgroundColor: '#f3f4f6',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -457,7 +448,7 @@ const styles = StyleSheet.create({
   editableTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#dbeafe',
+    backgroundColor: '#f3f4f6',
     paddingLeft: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -471,7 +462,7 @@ const styles = StyleSheet.create({
   },
   tagText: {
     fontSize: 12,
-    color: '#1e40af',
+    color: '#6b7280',
     fontWeight: '500',
   },
   removeTagButton: {
@@ -533,7 +524,21 @@ const styles = StyleSheet.create({
   actionButton: {
     padding: 8,
     borderRadius: 6,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+    backgroundColor: 'transparent',
+  },
+  editButton: {
+    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+  },
+  deleteButton: {
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  saveButton: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  cancelButton: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
   },
   // Score Indicator Styles (from notes.tsx)
   scoresContainer: {
@@ -601,10 +606,18 @@ const styles = StyleSheet.create({
   scoreValue: {
     fontSize: 14,
     fontWeight: '600',
-    fontFamily: 'monospace',
   },
   slider: {
     width: '100%',
     height: 40,
+  },
+  spacer: {
+    flex: 1,
+  },
+  editActionsSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
   },
 });

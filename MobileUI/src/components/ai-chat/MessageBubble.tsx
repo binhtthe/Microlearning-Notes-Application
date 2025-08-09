@@ -19,17 +19,19 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeColor } from '@/src/hooks';
-import { ChatMessage } from '@/src/types/aiChat';
+import { ChatMessage, SmartSuggestion } from '@/src/types/aiChat';
 import { currentColors, Shadows, Typography } from '@/src/constants/Colors';
+
 
 interface MessageBubbleProps {
   message: ChatMessage;
   isFirst: boolean;
   isLast: boolean;
   onLongPress?: () => void;
+  onSmartSuggestionPress?: (suggestion: SmartSuggestion) => void;
 }
 
-export function MessageBubble({ message, isFirst, isLast, onLongPress }: MessageBubbleProps) {
+export function MessageBubble({ message, isFirst, isLast, onLongPress, onSmartSuggestionPress }: MessageBubbleProps) {
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
   const textColor = useThemeColor({}, 'text');
@@ -44,6 +46,19 @@ export function MessageBubble({ message, isFirst, isLast, onLongPress }: Message
   const isAgent = message.role === 'agent';
   const isError = message.role === 'error';
   const isSystem = message.role === 'system';
+
+  // Debug logging for suggestions (can be removed in production)
+  if (isAgent && __DEV__) {
+    console.log('🔍 MessageBubble Debug:', {
+      messageId: message.message_id,
+      hasSmartSuggestions: !!message.smart_suggestions,
+      smartSuggestionsCount: message.smart_suggestions?.length || 0,
+      hasMemoryContext: !!message.memory_context,
+      hasFollowUpSuggestions: !!message.memory_context?.follow_up_suggestions,
+      followUpCount: message.memory_context?.follow_up_suggestions?.length || 0,
+      hasHandler: !!onSmartSuggestionPress
+    });
+  }
 
   // Entrance animation
   useEffect(() => {
@@ -228,6 +243,8 @@ export function MessageBubble({ message, isFirst, isLast, onLongPress }: Message
           </View>
         )}
       </View>
+
+
     </Animated.View>
   );
 }
@@ -337,5 +354,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
     gap: 4,
+  },
+  suggestionsContainer: {
+    marginTop: 8,
+    marginLeft: 48, // Align with message content (avatar width + margin)
+    marginRight: 16,
   },
 });

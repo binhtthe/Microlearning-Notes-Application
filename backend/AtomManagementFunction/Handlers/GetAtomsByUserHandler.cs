@@ -32,6 +32,12 @@ namespace AtomManagementFunction.Handlers
                     tag = request.QueryStringParameters["tag"];
                 }
 
+                bool includeArchived = false;
+                if (request.QueryStringParameters != null && request.QueryStringParameters.ContainsKey("includeArchived"))
+                {
+                    bool.TryParse(request.QueryStringParameters["includeArchived"], out includeArchived);
+                }
+
                 if (string.IsNullOrEmpty(userId))
                 {
                     return new APIGatewayHttpApiV2ProxyResponse
@@ -42,9 +48,11 @@ namespace AtomManagementFunction.Handlers
                     };
                 }
 
-                context.Logger.LogInformation($"Getting atoms for user: {userId}");
+                context.Logger.LogInformation($"Getting atoms for user: {userId}, includeArchived: {includeArchived}");
 
-                var response = await _atomService.GetAtomsByUserIdAsync(userId, tag);
+                var response = includeArchived
+                    ? await _atomService.GetArchivedAtomsByUserIdAsync(userId, tag)
+                    : await _atomService.GetAtomsByUserIdAsync(userId, tag);
 
                 return new APIGatewayHttpApiV2ProxyResponse
                 {

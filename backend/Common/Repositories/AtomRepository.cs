@@ -36,7 +36,7 @@ public class AtomRepository : IAtomRepository
     public async Task<Atom> GetByIdAsync(string atomId)
     {
         // Log the DynamoDB query for debugging
-        //Console.WriteLine($"AtomRepository: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
+        //Console.WriteLine($"[DEBUG] AtomRepository.GetByIdAsync: Querying DynamoDB for atom ID: '{atomId}' in table: '{_tableName}'");
 
         var request = new GetItemRequest
         {
@@ -44,12 +44,13 @@ public class AtomRepository : IAtomRepository
             Key = new Dictionary<string, AttributeValue>
             {
                 ["AtomId"] = new AttributeValue { S = atomId }
-            }
+            },
+            ConsistentRead = true // Use strong consistency to avoid eventual consistency issues
         };
 
         var response = await _dynamoDb.GetItemAsync(request);
 
-        //Console.WriteLine($"AtomRepository: DynamoDB response - IsItemSet: {response.IsItemSet}");
+        //Console.WriteLine($"[DEBUG] AtomRepository.GetByIdAsync: DynamoDB response - IsItemSet: {response.IsItemSet}");
 
         if (!response.IsItemSet)
         {

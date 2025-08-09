@@ -5,52 +5,38 @@
  * Features: status indicator, better action buttons, and modern design.
  */
 
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ActivityIndicator,
   Animated,
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeColor } from '@/src/hooks';
 import { currentColors, Typography } from '@/src/constants/Colors';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 interface EnhancedChatHeaderProps {
   onClose: () => void;
-  onClearMessages: () => void;
   onChatHistory?: () => void;
   onNewChat?: () => void;
   isLoading: boolean;
-  messageCount: number;
-  isViewingHistory?: boolean;
 }
 
 export function EnhancedChatHeader({
   onClose,
-  onClearMessages,
   onChatHistory,
   onNewChat,
   isLoading,
-  messageCount,
-  isViewingHistory = false,
 }: EnhancedChatHeaderProps) {
   // Theme colors
   const textColor = useThemeColor({}, 'text');
   const mutedColor = useThemeColor({}, 'tabIconDefault');
-  const primaryColor = useThemeColor({}, 'tint');
-  // const aiDotBg = useThemeColor({ light: '#ede9fe', dark: '#a78bfa' }, 'background');
 
   // Animation values
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const statusOpacity = useRef(new Animated.Value(1)).current;
-
-  // State to control status text visibility
-  const [showStatus, setShowStatus] = useState(false);
 
   // Animate AI indicator pulse
   useEffect(() => {
@@ -79,30 +65,7 @@ export function EnhancedChatHeader({
     return () => pulseAnimation.stop();
   }, [isLoading]);
 
-  // Animate status text changes
-  useEffect(() => {
-    Animated.sequence([
-      Animated.timing(statusOpacity, {
-        toValue: 0,
-        duration: 150,
-        useNativeDriver: true,
-      }),
-      Animated.timing(statusOpacity, {
-        toValue: 1,
-        duration: 150,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [isLoading, messageCount]);
 
-  /**
-   * Get status text based on current state
-   */
-  const getStatusText = () => {
-    if (isLoading) return 'Thinking...';
-    if (messageCount > 1) return `${messageCount - 1} messages`;
-    return 'Ask about your notes';
-  };
 
   return (
     <View style={styles.container}>
@@ -134,7 +97,7 @@ export function EnhancedChatHeader({
               { transform: [{ scale: pulseAnim }] }
             ]}>
               <Pressable
-                onPress={() => setShowStatus(true)}
+                onPress={() => {}}
                 hitSlop={10}
                 style={{
                   alignItems: 'center' as const,
@@ -152,11 +115,10 @@ export function EnhancedChatHeader({
 
       {/* Right side - Action buttons and Close button */}
       <View style={styles.rightContainer}>
-        {/* Action button - Shows "New" when viewing history, "Clear" when not */}
-        {messageCount > 1 && (
+        {/* New Chat button - Always visible */}
+        {onNewChat && (
           <Pressable
             style={({ pressed }) => {
-              // ✅ CRITICAL FIX: Return merged object instead of array
               const baseStyle = styles.actionButton || {};
               const pressedStyle = { opacity: pressed ? 0.7 : 1 };
 
@@ -165,13 +127,13 @@ export function EnhancedChatHeader({
                 ...pressedStyle,
               };
             }}
-            onPress={isViewingHistory ? onNewChat : onClearMessages}
+            onPress={onNewChat}
             android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true }}
           >
-            <Ionicons 
-              name={isViewingHistory ? "add-outline" : "trash-outline"} 
-              size={20} 
-              color={mutedColor} 
+            <Ionicons
+              name="add-outline"
+              size={20}
+              color={mutedColor}
             />
           </Pressable>
         )}

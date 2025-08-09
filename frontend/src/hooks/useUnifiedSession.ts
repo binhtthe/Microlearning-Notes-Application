@@ -91,6 +91,7 @@ export interface UnifiedQuestionData {
   questionStyle?: string;
   // Level 3 fields
   scenario?: string;
+  Scenario?: string; // Backend sometimes returns uppercase
   task?: string;
   constraints?: string[];
   expectedOutput?: string;
@@ -106,6 +107,7 @@ export interface UnifiedQuestionData {
   deepeningQuestions?: string[];  // Follow-up questions for deeper learning
   successIndicators?: string;     // What makes a good answer
   challengeLevel?: string;        // Why this question is challenging
+  meaningSummary?: string;        // Core concept summary from AI generation
 
   // Common metadata
   generatedAt: string;

@@ -20,6 +20,7 @@ export const vi: Translations = {
   'nav.settings': 'Cài Đặt',
   'nav.logout': 'Đăng Xuất',
   'nav.addNew': 'Thêm mới',
+  'nav.notifications': 'Thông báo',
   
   // App Info
   'app.title': 'MicroNotes',

@@ -23,13 +23,18 @@ interface QuickRepliesProps {
   onQuickReply: (text: string, action: string) => void;
   chatMode: ChatMode;
   isLoading?: boolean;
+  // New props for controlling initial suggestions display
+  showInitialSuggestions?: boolean;
+  hasUserInteracted?: boolean;
 }
 
-export function QuickReplies({ 
-  quickReplies, 
-  onQuickReply, 
-  chatMode, 
-  isLoading = false 
+export function QuickReplies({
+  quickReplies,
+  onQuickReply,
+  chatMode,
+  isLoading = false,
+  showInitialSuggestions = true,
+  hasUserInteracted = false,
 }: QuickRepliesProps) {
   // Theme colors
   const backgroundColor = useThemeColor({}, 'background');
@@ -156,9 +161,17 @@ export function QuickReplies({
   };
 
   // Combine provided quick replies with defaults
-  const allQuickReplies = quickReplies.length > 0 
-    ? quickReplies 
-    : getDefaultQuickReplies();
+  // Only show default suggestions if:
+  // 1. No specific quick replies are provided
+  // 2. Initial suggestions should be shown
+  // 3. User hasn't interacted yet
+  const shouldShowDefaultSuggestions = quickReplies.length === 0 && showInitialSuggestions && !hasUserInteracted;
+
+  const allQuickReplies = quickReplies.length > 0
+    ? quickReplies
+    : shouldShowDefaultSuggestions
+      ? getDefaultQuickReplies()
+      : [];
 
   // Sort by priority if available
   const sortedQuickReplies = allQuickReplies.sort((a, b) => {

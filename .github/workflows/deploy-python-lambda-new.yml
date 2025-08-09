@@ -90,7 +90,13 @@ jobs:
             elif [[ "$file_path" =~ backend/AI_Agent_Service ]]; then
               lambda_dir="backend/AI_Agent_Service"
             fi
-            
+
+            # Exclude TitleGenerationFunction - it uses Docker deployment
+            if [[ "$lambda_dir" == "backend/TitleGenerationFunction" ]]; then
+              echo "Skipping TitleGenerationFunction - uses Docker deployment workflow"
+              continue
+            fi
+
             if [[ ! " ${LAMBDA_DIRS[@]} " =~ " $lambda_dir " ]] && [[ ! -z "$lambda_dir" ]]; then
               LAMBDA_DIRS+=("$lambda_dir")
               echo "Found Python Lambda project directory: $lambda_dir"

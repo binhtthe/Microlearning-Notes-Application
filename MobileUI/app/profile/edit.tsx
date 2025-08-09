@@ -364,32 +364,56 @@ export default function EditProfileScreen() {
     setIsUploadingAvatar(true);
 
     try {
+      console.log('🖼️ [EDIT_PROFILE] Starting avatar upload for user:', userProfile.userId);
+
       // Upload avatar
       const uploadResponse = await userService.uploadUserAvatar(userProfile.userId, asset.uri);
 
+      console.log('🖼️ [EDIT_PROFILE] Upload response:', {
+        success: uploadResponse.success,
+        hasUrl: !!uploadResponse.data?.url,
+        url: uploadResponse.data?.url,
+        message: uploadResponse.message
+      });
+
       if (uploadResponse.success && uploadResponse.data?.url) {
-        // Update local state
+        const newAvatarUrl = uploadResponse.data.url;
+
+        // Update local state immediately
         setUserProfile({
           ...userProfile,
-          avatar: uploadResponse.data.url
+          avatar: newAvatarUrl
         });
 
-        // Update profile in backend
+        console.log('🖼️ [EDIT_PROFILE] Updating profile with new avatar URL:', newAvatarUrl);
+
+        // Update profile in backend with the new avatar URL
         const updateResponse = await userService.updateUserProfile(userProfile.userId, {
-          ...userProfile,
-          avatar: uploadResponse.data.url
+          firstName: userProfile.firstName,
+          lastName: userProfile.lastName,
+          bio: userProfile.bio,
+          avatar: newAvatarUrl,
+          timezone: userProfile.timezone,
+          language: userProfile.language
+        });
+
+        console.log('🖼️ [EDIT_PROFILE] Profile update response:', {
+          success: updateResponse.success,
+          message: updateResponse.message
         });
 
         if (updateResponse.success) {
           Alert.alert('Success', 'Avatar updated successfully!');
         } else {
+          console.error('❌ [EDIT_PROFILE] Failed to update profile with new avatar');
           Alert.alert('Warning', 'Avatar uploaded but failed to save to profile. Please try saving your profile.');
         }
       } else {
+        console.error('❌ [EDIT_PROFILE] Avatar upload failed:', uploadResponse.message);
         Alert.alert('Error', uploadResponse.message || 'Failed to upload avatar');
       }
     } catch (error) {
-      console.error('Error uploading avatar:', error);
+      console.error('❌ [EDIT_PROFILE] Error uploading avatar:', error);
       Alert.alert('Error', 'An error occurred while uploading your avatar');
     } finally {
       setIsUploadingAvatar(false);

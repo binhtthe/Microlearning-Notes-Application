@@ -20,6 +20,7 @@ export const en: Translations = {
   'nav.settings': 'Settings',
   'nav.logout': 'Logout',
   'nav.addNew': 'Add new',
+  'nav.notifications': 'Notifications',
   
   // App Info
   'app.title': 'MicroNotes',

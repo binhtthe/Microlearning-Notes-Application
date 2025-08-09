@@ -147,9 +147,28 @@ namespace Common.Models
         // Demo answers for testing (Level 3 only) - not stored in database
         public List<DemoAnswer> DemoAnswers { get; set; } = new List<DemoAnswer>();
 
+        // Level 3 evaluation data for improved assessment accuracy
+        public Level3EvaluationData EvaluationData { get; set; }
+
         // Common metadata
         public DateTime GeneratedAt { get; set; }
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+    }
+
+    /// <summary>
+    /// Level 3 evaluation data for improved assessment accuracy
+    /// Contains the expected approach and evaluation criteria generated during question creation
+    /// </summary>
+    public class Level3EvaluationData
+    {
+        public string ExpectedApproach { get; set; }
+        public List<string> EvaluationPoints { get; set; } = new List<string>();
+        public List<string> KeyChallenges { get; set; } = new List<string>();
+        public string RealWorldRelevance { get; set; }
+        public string Context { get; set; }
+        public string DifficultyLevel { get; set; }
+        public string QuestionType { get; set; }
+        public long GenerationTimestamp { get; set; }
     }
 
     /// <summary>

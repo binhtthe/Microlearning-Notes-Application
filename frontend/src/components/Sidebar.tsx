@@ -15,6 +15,8 @@ import { useUserContext } from "@/contexts/UserContext";
 // components/Sidebar.tsx - THÊM vào đầu file
 import { useAuthorization } from "@/hooks/useAuthorization";
 import { UpgradePopup } from "@/components/notes/UpgradePopup";
+import { notificationService } from "@/services/notificationService";
+import { Notification } from "@/types/notification";
 
 import {
   Plus,
@@ -27,6 +29,7 @@ import {
   ChevronLeft,
   Trash2,
   BookOpen,
+  Bell,
 } from "lucide-react";
 
 interface JwtPayload {
@@ -52,6 +55,8 @@ export default function Sidebar({
   const [showSettings, setShowSettings] = useState(false);
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
     useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const { avatar, setAvatar, userName, setUserName } = useUserContext();
   const { canCreateNote, authState } = useAuthorization();
   const [showUpgradePopupSidebar, setShowUpgradePopupSidebar] = useState(false);
@@ -125,6 +130,56 @@ export default function Sidebar({
     }
     setAvatarLoadError(false); // Reset error on mount
   }, [setAvatar, avatar, setUserName]);
+
+  // Fetch notifications and unread count
+  useEffect(() => {
+    const fetchNotifications = async () => {
+      // Skip if notification service is not available
+      if (!notificationService) {
+        console.warn('Notification service not available');
+        return;
+      }
+      try {
+        const response = await notificationService.getNotifications({
+          status: ['PENDING', 'SENT'],
+          limit: 50
+        });
+
+
+
+        if (response.success && response.data) {
+          // Handle both API response formats: data.notifications or data.items
+          const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
+
+          if (Array.isArray(notificationArray)) {
+            setNotifications(notificationArray);
+            const unread = notificationArray.filter(n => n.status === 'PENDING' || n.status === 'SENT').length;
+            setUnreadCount(unread);
+          } else {
+            console.warn('No notifications array found in response:', response);
+            setNotifications([]);
+            setUnreadCount(0);
+          }
+        } else {
+          // Handle case where no data is returned or data is not in expected format
+          console.warn('Unexpected notification response format:', response);
+          setNotifications([]);
+          setUnreadCount(0);
+        }
+      } catch (error) {
+        console.error('Failed to fetch notifications:', error);
+        // Set safe defaults on error
+        setNotifications([]);
+        setUnreadCount(0);
+      }
+    };
+
+    fetchNotifications();
+
+    // Poll for new notifications every 30 seconds
+    const interval = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Google login
   useEffect(() => {
@@ -350,6 +405,30 @@ export default function Sidebar({
                   <span className="text-sm">{t("nav.allAtoms")}</span>
                 )}
               </Link>
+
+              {/* Notifications Link */}
+              <Link
+                href="/notifications"
+                className={`flex items-center ${
+                  sidebarCollapsed
+                    ? "justify-center h-11 rounded-lg"
+                    : "space-x-3 px-2 py-2 rounded-lg"
+                } ${pathname === "/notifications" ? "bg-[var(--accent)] text-[var(--primary)]" : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"}`}
+                title={sidebarCollapsed ? t('nav.notifications') : ""}
+              >
+                <div className="relative">
+                  <Bell className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-4 w-4 flex items-center justify-center min-w-[16px] text-[10px] font-medium">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </div>
+                {!sidebarCollapsed && (
+                  <span className="text-sm">{t("nav.notifications")}</span>
+                )}
+              </Link>
+
               {/* Archive Page Link
               <Link
                 href="/archive"

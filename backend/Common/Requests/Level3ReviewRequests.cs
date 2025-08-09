@@ -5,7 +5,7 @@ namespace Common.Requests;
 
 /// <summary>
 /// Request to start a Level 3 focused review session
-/// Level 3 uses RAG-based context finding and application-level questions
+/// Level 3 uses enhanced content analysis and application-level questions
 /// </summary>
 public class StartLevel3ReviewSessionRequest
 {
@@ -14,7 +14,7 @@ public class StartLevel3ReviewSessionRequest
     public int MaxAtoms { get; set; } = 10; // Fewer atoms for Level 3 due to complexity
     public bool ShuffleOrder { get; set; } = false;
     public bool ShowHints { get; set; } = true;
-    public bool UseRAGContext { get; set; } = true;
+    public bool UseEnhancedAnalysis { get; set; } = true; // Use intelligent content analysis
     public string PreferredQuestionType { get; set; } = "application"; // Only application type for Level 3
     public List<string> DisabledQuestionTypes { get; set; } = new List<string>(); // Not used - kept for compatibility
     public string DifficultyLevel { get; set; } = "intermediate"; // beginner, intermediate, advanced
@@ -28,7 +28,7 @@ public class Level3QuestionPreferencesRequest
 {
     public string SessionId { get; set; }
     public bool ShowHints { get; set; } = true;
-    public bool UseRAGContext { get; set; } = true;
+    public bool UseEnhancedAnalysis { get; set; } = true; // Use intelligent content analysis
     public int MaxCharacters { get; set; } = 2000; // Character limit for application responses
     public int MinWords { get; set; } = 100; // Minimum word count
     public string PreferredQuestionType { get; set; } = "application";
@@ -70,8 +70,8 @@ public class GetLevel3QuestionRequest
     [JsonPropertyName("questionType")]
     public string QuestionType { get; set; } // Optional: specific question type
 
-    [JsonPropertyName("useRAGContext")]
-    public bool UseRAGContext { get; set; } = true;
+    [JsonPropertyName("useEnhancedAnalysis")]
+    public bool UseEnhancedAnalysis { get; set; } = true;
 
     [JsonPropertyName("regenerateQuestion")]
     public bool RegenerateQuestion { get; set; } = false; // Force regeneration
@@ -102,27 +102,11 @@ public class EndLevel3SessionRequest
 }
 
 /// <summary>
-/// Request to update RAG context for a note
+/// Request to analyze content for enhanced question generation
 /// </summary>
-public class UpdateRAGContextRequest
+public class AnalyzeContentRequest
 {
-    public string NoteId { get; set; }
+    public string AtomContent { get; set; }
     public string UserId { get; set; }
-    public string NoteContent { get; set; }
-    public List<string> AtomIds { get; set; } = new List<string>();
-    public bool ForceReindex { get; set; } = false;
-}
 
-/// <summary>
-/// Request to search RAG context
-/// </summary>
-public class SearchRAGContextRequest
-{
-    public string Query { get; set; }
-    public string UserId { get; set; }
-    public string QueryType { get; set; } = "application"; // direct, application, examples, scenarios, problems
-    public int MaxResults { get; set; } = 5;
-    public double MinRelevanceScore { get; set; } = 0.3;
-    public List<string> FilterNoteIds { get; set; } = new List<string>();
-    public List<string> FilterAtomIds { get; set; } = new List<string>();
 }

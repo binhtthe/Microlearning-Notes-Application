@@ -195,8 +195,8 @@ export const atomService = {
    * Save extracted atoms to the knowledge base
    */
   saveExtractedAtoms: async (
-    atoms: UIAtom[], 
-    userId: string, 
+    atoms: UIAtom[],
+    userId: string,
     noteId?: string
   ): Promise<boolean> => {
     try {
@@ -205,7 +205,7 @@ export const atomService = {
         userId,
         noteId
       });
-      
+
       const saveRequest: SaveExtractedAtomsRequest = {
         userId,
         noteId,
@@ -220,9 +220,9 @@ export const atomService = {
           tags: atom.tags
         }))
       };
-      
+
       const response = await api.post<SaveExtractedAtomsResponse>(`${ATOMS_ENDPOINT}/save-extracted`, saveRequest);
-      
+
       if (response.error) {
         console.error('[API] Error saving atoms:', response.error.message);
         console.error('[API] Status code:', response.status);
@@ -234,13 +234,123 @@ export const atomService = {
         console.error('[API] API returned unsuccessful response:', response.data.message);
         return false;
       }
-      
+
       console.log('[API] Atoms saved successfully:', response.data.totalSaved);
       return true;
     } catch (error) {
       console.error('[API] Exception in saveExtractedAtoms:', error);
       return false;
     }
+  },
+
+  /**
+   * Calculate optimal chunk size based on content length (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkSize(contentLength: number): number {
+    return contentLength < 2000 ? 400 :   // Short note
+           contentLength < 5000 ? 600 :   // Medium note
+           contentLength < 10000 ? 800 :  // Long note
+           1000;                          // Very long note
+  },
+
+  /**
+   * Calculate optimal chunk overlap based on chunk size (mirrors backend logic)
+   * This is for display/debugging purposes only - the backend will do the actual calculation
+   */
+  calculateOptimalChunkOverlap(chunkSize: number): number {
+    return Math.max(50, Math.floor(chunkSize / 8)); // 12.5% overlap, minimum 50
+  },
+
+  /**
+   * Get extraction parameters that would be used for given content
+   * This is for display/debugging purposes only
+   */
+  getExtractionParameters(content: string): { chunkSize: number; chunkOverlap: number } {
+    const chunkSize = this.calculateOptimalChunkSize(content.length);
+    const chunkOverlap = this.calculateOptimalChunkOverlap(chunkSize);
+    return { chunkSize, chunkOverlap };
+  },
+
+  /**
+   * Generate fallback atoms from text content (for when API fails)
+   */
+  generateFallbackAtoms(textContent: string): UIAtom[] {
+    const paragraphs = textContent
+      .split('\n\n')
+      .filter((p: string) => p.trim().length > 0);
+
+    return paragraphs.map((content: string, index: number) => ({
+      atomId: `atom-${Date.now()}-${index}`,
+      title: this.generateTitleFromContent(content),
+      content,
+      tags: this.generateTagsFromContent(content),
+      type: 'concept', // Default type for fallback atoms
+      importanceScore: Math.floor(Math.random() * 3) + 3, // 3-5
+      difficultyScore: Math.floor(Math.random() * 3) + 2, // 2-4
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+  },
+
+  /**
+   * Generate title from content
+   */
+  generateTitleFromContent(content: string): string {
+    // Try to extract the first meaningful phrase or sentence
+    const firstSentence = content.split(/[.!?]\s+/)[0].trim();
+
+    if (firstSentence.length > 60) {
+      // If first sentence is too long, try to find a shorter meaningful phrase
+      const words = firstSentence.split(' ');
+      let title = '';
+      for (const word of words) {
+        if ((title + ' ' + word).length > 50) break;
+        title += (title ? ' ' : '') + word;
+      }
+      return title + '...';
+    }
+
+    return firstSentence || content.substring(0, 50) + '...';
+  },
+
+  /**
+   * Generate tags based on content keywords
+   */
+  generateTagsFromContent(content: string): string[] {
+    const tags: string[] = [];
+
+    // Simple keyword extraction
+    const keywords = [
+      { word: 'machine learning', tag: 'machine-learning' },
+      { word: 'neural network', tag: 'neural-networks' },
+      { word: 'deep learning', tag: 'deep-learning' },
+      { word: 'supervised learning', tag: 'supervised-learning' },
+      { word: 'unsupervised learning', tag: 'unsupervised-learning' },
+      { word: 'reinforcement learning', tag: 'reinforcement-learning' },
+      { word: 'AI', tag: 'AI' },
+      { word: 'algorithm', tag: 'algorithm' },
+      { word: 'data', tag: 'data' },
+      { word: 'model', tag: 'model' },
+      { word: 'training', tag: 'training' },
+      { word: 'example', tag: 'example' },
+      { word: 'concept', tag: 'concept' },
+      { word: 'definition', tag: 'definition' },
+    ];
+
+    const contentLower = content.toLowerCase();
+    keywords.forEach(({ word, tag }) => {
+      if (contentLower.includes(word.toLowerCase()) && !tags.includes(tag)) {
+        tags.push(tag);
+      }
+    });
+
+    // Add a default tag if none found
+    if (tags.length === 0) {
+      tags.push('general');
+    }
+
+    return tags.slice(0, 3); // Limit to 3 tags
   },
 
   /**
@@ -303,7 +413,7 @@ export const atomService = {
     try {
       console.log(`[API] ${isArchived ? 'Archiving' : 'Unarchiving'} atom:`, atomId);
       
-      const response = await api.put<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}/archive`, { isArchived });
+      const response = await api.put<ApiResponse<any>>(`${ATOMS_ENDPOINT}/${atomId}/archive`, { archive: isArchived });
       
       if (response.error) {
         console.error('[API] Error archiving atom:', response.error.message);
@@ -456,7 +566,7 @@ export const atomService = {
   /**
    * Create a new atom
    */
-  createAtom: async (request: CreateAtomRequest): Promise<{ id: string } | null> => {
+  createAtom: async (request: CreateAtomRequest): Promise<{ id: string; title: string } | null> => {
     try {
       console.log('[API] Creating new atom:', {
         title: request.title,
@@ -476,7 +586,10 @@ export const atomService = {
         return null;
       }
 
-      return { id: response.data.atomId };
+      return {
+        id: response.data.atomId,
+        title: response.data.title // Return the title (may be auto-generated by server)
+      };
     } catch (error) {
       console.error('[API] Exception in createAtom:', error);
       return null;
@@ -486,7 +599,7 @@ export const atomService = {
   /**
    * Update an existing atom
    */
-  updateAtom: async (atomId: string, request: UpdateAtomRequest): Promise<boolean> => {
+  updateAtom: async (atomId: string, request: UpdateAtomRequest): Promise<{ title: string } | boolean> => {
     try {
       console.log('[API] Updating atom:', atomId, {
         title: request.title,
@@ -510,7 +623,13 @@ export const atomService = {
         return false;
       }
 
-      return response.data != null;
+      if (!response.data) {
+        return false;
+      }
+
+      return {
+        title: response.data.title // Return the title (may be auto-generated by server)
+      };
     } catch (error) {
       console.error('[API] Exception in updateAtom:', error);
       return false;
@@ -641,7 +760,22 @@ export const atomService = {
       console.log('[API] Permanently deleting atom:', atomId, userId);
       const request = { AtomId: atomId, UserId: userId };
       // Lấy token nếu có
-      const token = await SecureStore.getItemAsync('notesprint_auth_token');
+      let token: string | null = null;
+      try {
+        // Add a small delay to ensure SecureStore is ready
+        await new Promise(resolve => setTimeout(resolve, 10));
+        token = await SecureStore.getItemAsync('notesprint_auth_token');
+      } catch (error) {
+        console.warn('Error getting token from SecureStore:', error);
+        // Check if the error is related to NativeModule
+        if (error && typeof error === 'object' && 'message' in error) {
+          const errorMessage = (error as Error).message;
+          if (errorMessage.includes('NativeModule') || errorMessage.includes('undefined')) {
+            console.warn('SecureStore NativeModule not available in atomService');
+          }
+        }
+      }
+
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -682,6 +816,248 @@ export const atomService = {
     } catch (error) {
       console.error('[API] Exception in emptyTrash:', error);
       return false;
+    }
+  },
+
+  /**
+   * Get atoms that belong to a specific note and are currently in trash
+   */
+  getTrashedAtomsByNoteId: async (noteId: string): Promise<UIAtom[]> => {
+    try {
+      console.log('[API] Getting trashed atoms for note:', noteId);
+      const queryParams = new URLSearchParams({ noteId });
+      const response = await api.get<any>(`${ATOMS_ENDPOINT}/trashed-by-note?${queryParams}`);
+
+      if (response.error) {
+        console.error('[API] Error getting trashed atoms by note:', response.error.message);
+        return [];
+      }
+
+      if (!response.data || !response.data.success) {
+        console.error('[API] API returned unsuccessful response for getTrashedAtomsByNoteId');
+        return [];
+      }
+
+      // Handle different response formats
+      let atomsRaw = [];
+      if (response.data.data && Array.isArray(response.data.data.atoms)) {
+        atomsRaw = response.data.data.atoms;
+      } else if (Array.isArray(response.data.atoms)) {
+        atomsRaw = response.data.atoms;
+      } else {
+        console.error('[API] Trashed atoms by note response format not recognized:', response.data);
+        return [];
+      }
+
+      console.log('[API] Trashed atoms by note fetched successfully:', atomsRaw.length);
+      return atomService.transformAtomsForUI(atomsRaw);
+    } catch (error) {
+      console.error('[API] Exception in getTrashedAtomsByNoteId:', error);
+      return [];
+    }
+  },
+
+  /**
+   * Permanently delete multiple atoms in a batch operation
+   */
+  batchPermanentlyDeleteAtoms: async (atomIds: string[], userId: string): Promise<{ success: boolean; deletedCount: number; errors: string[] }> => {
+    try {
+      console.log('[API] Batch permanently deleting atoms:', atomIds.length, 'atoms for user:', userId);
+      console.log('[API] Atom IDs:', atomIds);
+      console.log('[API] Request payload:', { AtomIds: atomIds, UserId: userId });
+
+      // Validate atom IDs format
+      const invalidIds = atomIds.filter(id => !id || typeof id !== 'string' || id.trim().length === 0);
+      if (invalidIds.length > 0) {
+        console.error('[API] Invalid atom IDs detected:', invalidIds);
+        return { success: false, deletedCount: 0, errors: ['Invalid atom IDs provided'] };
+      }
+
+      const request = { AtomIds: atomIds, UserId: userId };
+      const response = await api.delete<any>(`${ATOMS_ENDPOINT}/batch-permanent-delete`, request);
+
+      if (response.error) {
+        console.error('[API] Error batch permanently deleting atoms:', response.error.message);
+        return { success: false, deletedCount: 0, errors: [response.error.message] };
+      }
+
+      if (!response.data) {
+        console.error('[API] No response data for batch permanent delete');
+        return { success: false, deletedCount: 0, errors: ['No response data'] };
+      }
+
+      // Handle response format
+      const success = response.data.success === true;
+      const deletedCount = response.data.data?.deletedCount || 0;
+      const errors = response.data.data?.errors || [];
+
+      // Filter out "Atom not found" errors if some atoms were successfully deleted
+      // This handles the case where atoms might have been deleted by another process
+      const filteredErrors = errors.filter((error: string) => !error.includes('not found'));
+      const hasOnlyNotFoundErrors = errors.length > 0 && filteredErrors.length === 0 && deletedCount === 0;
+
+      console.log('[API] Batch permanent delete result:', {
+        success,
+        deletedCount,
+        originalErrors: errors.length,
+        filteredErrors: filteredErrors.length,
+        hasOnlyNotFoundErrors
+      });
+
+      return {
+        success: hasOnlyNotFoundErrors ? true : (filteredErrors.length === 0),
+        deletedCount,
+        errors: hasOnlyNotFoundErrors ? [] : filteredErrors
+      };
+    } catch (error) {
+      console.error('[API] Exception in batchPermanentlyDeleteAtoms:', error);
+      return {
+        success: false,
+        deletedCount: 0,
+        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+      };
+    }
+  },
+
+  /**
+   * Restore multiple atoms from trash in a batch operation
+   */
+  batchRestoreAtomsFromTrash: async (atomIds: string[], userId: string): Promise<{ success: boolean; restoredCount: number; errors: string[] }> => {
+    try {
+      console.log('[API] Batch restoring atoms from trash:', atomIds.length, 'atoms for user:', userId);
+      console.log('[API] Atom IDs:', atomIds);
+
+      const request = { AtomIds: atomIds, UserId: userId };
+      const response = await api.post<any>(`${ATOMS_ENDPOINT}/batch-restore-from-trash`, request);
+
+      if (response.error) {
+        console.error('[API] Error batch restoring atoms from trash:', response.error.message);
+        return { success: false, restoredCount: 0, errors: [response.error.message] };
+      }
+
+      if (!response.data) {
+        console.error('[API] No response data for batch restore from trash');
+        return { success: false, restoredCount: 0, errors: ['No response data'] };
+      }
+
+      // Handle response format
+      const success = response.data.success === true;
+      const restoredCount = response.data.data?.restoredCount || 0;
+      const errors = response.data.data?.errors || [];
+
+      console.log('[API] Batch restore from trash result:', { success, restoredCount, errors: errors.length });
+      return { success, restoredCount, errors };
+    } catch (error) {
+      console.error('[API] Exception in batchRestoreAtomsFromTrash:', error);
+      return {
+        success: false,
+        restoredCount: 0,
+        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+      };
+    }
+  },
+
+  /**
+   * Get comprehensive atom details including review data
+   * Combines basic atom data with review statistics from note statistics
+   * (Matching web frontend functionality)
+   */
+  getAtomDetailWithReviewData: async (atomId: string): Promise<{
+    atom: UIAtom | null;
+    reviewData: {
+      currentLevel: number;
+      reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed';
+      totalAttempts: number;
+      successfulAttempts: number;
+      lastReviewDate?: string;
+      nextReviewLevel: number;
+      scores: {
+        level1: number[];
+        level2: number[];
+        level3: number[];
+      };
+      failureDetails?: {
+        level: number;
+        reason: string;
+        timestamp: string;
+      };
+      recentSessions: Array<{
+        sessionId: string;
+        startTime: string;
+        endTime?: string;
+        status: string;
+        totalQuestions: number;
+        correctAnswers: number;
+        averageScore: number;
+        totalResponseTime: number;
+      }>;
+      detailedAttempts: any[];
+      performance: {
+        averageResponseTime: number;
+        accuracyRate: number;
+        totalReviewSessions: number;
+        firstReviewDate: string;
+        lastReviewDate: string;
+        consecutiveCorrectAnswers: number;
+        longestStreak: number;
+        levelPerformance: Record<number, number>;
+      };
+      questionHistory: any[];
+    } | null;
+  }> => {
+    try {
+      // Get basic atom data
+      const atomResponse = await atomService.getAtomById(atomId);
+      if (atomResponse.error || !atomResponse.data) {
+        console.error(`Atom not found: ${atomId}`);
+        return { atom: null, reviewData: null };
+      }
+
+      const atom = atomResponse.data;
+
+      // Get note statistics to find this atom's review data
+      if (!atom.noteId) {
+        console.warn(`Atom ${atomId} has no noteId, cannot fetch review data`);
+        return { atom, reviewData: null };
+      }
+
+      // Import notesService dynamically to avoid circular dependencies
+      const { notesService } = await import('./notesService');
+      const noteStats = await notesService.getNoteStatistics(atom.noteId);
+
+      if (!noteStats || !noteStats.atoms) {
+        console.warn(`No note statistics found for noteId: ${atom.noteId}`);
+        return { atom, reviewData: null };
+      }
+
+      // Find this atom's statistics in the note statistics
+      const atomStats = noteStats.atoms.find(a => a.atomId === atomId);
+      if (!atomStats) {
+        console.warn(`Atom ${atomId} not found in note statistics`);
+        return { atom, reviewData: null };
+      }
+
+      // Return combined data
+      return {
+        atom,
+        reviewData: {
+          currentLevel: atomStats.currentLevel,
+          reviewStatus: atomStats.reviewStatus,
+          totalAttempts: atomStats.totalAttempts,
+          successfulAttempts: atomStats.successfulAttempts,
+          lastReviewDate: atomStats.lastReviewDate,
+          nextReviewLevel: atomStats.nextReviewLevel,
+          scores: atomStats.scores,
+          failureDetails: atomStats.failureDetails,
+          recentSessions: atomStats.recentSessions,
+          detailedAttempts: atomStats.detailedAttempts,
+          performance: atomStats.performance,
+          questionHistory: atomStats.questionHistory
+        }
+      };
+    } catch (error) {
+      console.error('Error fetching atom detail with review data:', error);
+      return { atom: null, reviewData: null };
     }
   },
 };

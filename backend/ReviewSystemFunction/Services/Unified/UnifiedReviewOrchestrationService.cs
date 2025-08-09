@@ -110,40 +110,47 @@ namespace ReviewSystemFunction.Services.Unified
                     // Validate existing session is still valid (active or paused)
                     if ((existingSession.Status == "active" || existingSession.Status == "paused") && existingSession.AtomProgresses?.Count > 0)
                     {
-                        context.Logger.LogInformation($"[UnifiedReview] Reusing existing session: {existingSession.SessionId} (status: {existingSession.Status})");
+                        context.Logger.LogInformation($"[UnifiedReview] Validating atoms in existing session: {existingSession.SessionId}");
 
-                        // If session was paused, resume it
-                        if (existingSession.Status == "paused")
+                        // IMPORTANT: Validate and filter atoms in existing session to remove archived/deleted atoms
+                        var validatedSession = await ValidateAndFilterSessionAtomsAsync(existingSession, context);
+
+                        if (validatedSession.AtomProgresses?.Count > 0)
                         {
-                            existingSession.Status = "active";
-                            context.Logger.LogInformation($"[UnifiedReview] Resuming paused session: {existingSession.SessionId}");
-                        }
+                            context.Logger.LogInformation($"[UnifiedReview] Reusing existing session: {validatedSession.SessionId} (status: {validatedSession.Status}) with {validatedSession.AtomProgresses.Count} valid atoms");
 
-                        // Update last activity time to show session is being accessed
-                        existingSession.LastActivityTime = DateTime.UtcNow;
-                        await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
-
-                        // Return existing session data in the expected format
-                        // Check if current atom at CurrentAtomIndex is completed and failed
-                        UnifiedAtomProgress currentAtom = null;
-
-                        if (existingSession.CurrentAtomIndex < existingSession.AtomProgresses.Count)
-                        {
-                            var atomAtCurrentIndex = existingSession.AtomProgresses[existingSession.CurrentAtomIndex];
-
-                            // If current atom is completed and failed, move to next atom
-                            if (atomAtCurrentIndex.IsCompleted && atomAtCurrentIndex.CompletionStatus == "failed")
+                            // If session was paused, resume it
+                            if (validatedSession.Status == "paused")
                             {
-                                context.Logger.LogInformation($"[UnifiedReview] Current atom {atomAtCurrentIndex.AtomId} is completed and failed, moving to next atom");
-                                existingSession.CurrentAtomIndex++;
-
-                                // Update session with new index
-                                await _sessionDataService.UpdateUnifiedSessionAsync(existingSession, context);
+                                validatedSession.Status = "active";
+                                context.Logger.LogInformation($"[UnifiedReview] Resuming paused session: {validatedSession.SessionId}");
                             }
-                        }
 
-                        // Get the current atom (either the original one or the next one after failed atom)
-                        currentAtom = existingSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
+                            // Update last activity time to show session is being accessed
+                            validatedSession.LastActivityTime = DateTime.UtcNow;
+                            await _sessionDataService.UpdateUnifiedSessionAsync(validatedSession, context);
+
+                            // Return validated session data in the expected format
+                            // Check if current atom at CurrentAtomIndex is completed and failed
+                            UnifiedAtomProgress currentAtom = null;
+
+                            if (validatedSession.CurrentAtomIndex < validatedSession.AtomProgresses.Count)
+                            {
+                                var atomAtCurrentIndex = validatedSession.AtomProgresses[validatedSession.CurrentAtomIndex];
+
+                                // If current atom is completed and failed, move to next atom
+                                if (atomAtCurrentIndex.IsCompleted && atomAtCurrentIndex.CompletionStatus == "failed")
+                                {
+                                    context.Logger.LogInformation($"[UnifiedReview] Current atom {atomAtCurrentIndex.AtomId} is completed and failed, moving to next atom");
+                                    validatedSession.CurrentAtomIndex++;
+
+                                    // Update session with new index
+                                    await _sessionDataService.UpdateUnifiedSessionAsync(validatedSession, context);
+                                }
+                            }
+
+                            // Get the current atom (either the original one or the next one after failed atom)
+                            currentAtom = validatedSession.AtomProgresses?.FirstOrDefault(a => !a.IsCompleted);
 
                         // PRESERVE EXISTING SESSION STATE - Don't clear questions when resuming
                         // This ensures the user sees exactly the same state as before pausing
@@ -185,23 +192,28 @@ namespace ReviewSystemFunction.Services.Unified
                             existingStatusMessage = "Resuming session - question ready for answer";
                         }
 
-                        return new UnifiedSessionResponse
+                            return new UnifiedSessionResponse
+                            {
+                                SessionId = validatedSession.SessionId,
+                                Status = validatedSession.Status,
+                                CurrentAtom = currentAtom,
+                                CurrentQuestion = currentAtom?.CurrentQuestion, // Use actual question state
+                                Metrics = validatedSession.Metrics,
+                                IsSessionComplete = currentAtom == null,
+                                NextAction = existingNextAction,
+                                Messages = new List<string> { existingStatusMessage },
+                                // Include complete atom progression data for segmented progress bar
+                                AllAtoms = validatedSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                                CurrentAtomIndex = validatedSession.CurrentAtomIndex,
+                                // Include session type and note ID for navigation
+                                SessionType = validatedSession.SessionType ?? "daily",
+                                NoteId = validatedSession.NoteId
+                            };
+                        }
+                        else
                         {
-                            SessionId = existingSession.SessionId,
-                            Status = existingSession.Status,
-                            CurrentAtom = currentAtom,
-                            CurrentQuestion = currentAtom?.CurrentQuestion, // Use actual question state
-                            Metrics = existingSession.Metrics,
-                            IsSessionComplete = currentAtom == null,
-                            NextAction = existingNextAction,
-                            Messages = new List<string> { existingStatusMessage },
-                            // Include complete atom progression data for segmented progress bar
-                            AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                            CurrentAtomIndex = existingSession.CurrentAtomIndex,
-                            // Include session type and note ID for navigation
-                            SessionType = existingSession.SessionType ?? "daily",
-                            NoteId = existingSession.NoteId
-                        };
+                            context.Logger.LogWarning($"[UnifiedReview] Existing session {existingSession.SessionId} has no valid atoms after validation, creating new session");
+                        }
                     }
                     else
                     {
@@ -355,27 +367,39 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     context.Logger.LogInformation($"[UnifiedReview] Found existing note-specific session: {existingSession.SessionId}");
 
-                    // Resume existing session
-                    var currentAtom = GetCurrentAtomFromSession(existingSession, context);
-                    var nextAction = DetermineNextAction(existingSession, currentAtom, context);
-                    var statusMessage = $"Resuming note-specific review session for note {request.NoteId}";
+                    // IMPORTANT: Validate and filter atoms in existing note-specific session to remove archived/deleted atoms
+                    context.Logger.LogInformation($"[UnifiedReview] Validating atoms in existing note-specific session: {existingSession.SessionId}");
+                    var validatedSession = await ValidateAndFilterSessionAtomsAsync(existingSession, context);
 
-                    return new UnifiedSessionResponse
+                    if (validatedSession.AtomProgresses?.Count > 0)
                     {
-                        SessionId = existingSession.SessionId,
-                        Status = existingSession.Status,
-                        CurrentAtom = currentAtom,
-                        CurrentQuestion = null,
-                        Metrics = existingSession.Metrics,
-                        IsSessionComplete = existingSession.Status == "completed",
-                        NextAction = nextAction,
-                        Messages = new List<string> { statusMessage },
-                        AllAtoms = existingSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
-                        CurrentAtomIndex = existingSession.CurrentAtomIndex,
-                        // Include session type and note ID for navigation
-                        SessionType = existingSession.SessionType ?? "note-specific",
-                        NoteId = existingSession.NoteId
-                    };
+                        // Resume validated session
+                        var currentAtom = GetCurrentAtomFromSession(validatedSession, context);
+                        var nextAction = DetermineNextAction(validatedSession, currentAtom, context);
+                        var statusMessage = $"Resuming note-specific review session for note {request.NoteId} with {validatedSession.AtomProgresses.Count} valid atoms";
+
+                        return new UnifiedSessionResponse
+                        {
+                            SessionId = validatedSession.SessionId,
+                            Status = validatedSession.Status,
+                            CurrentAtom = currentAtom,
+                            CurrentQuestion = null,
+                            Metrics = validatedSession.Metrics,
+                            IsSessionComplete = validatedSession.Status == "completed",
+                            NextAction = nextAction,
+                            Messages = new List<string> { statusMessage },
+                            AllAtoms = validatedSession.AtomProgresses ?? new List<UnifiedAtomProgress>(),
+                            CurrentAtomIndex = validatedSession.CurrentAtomIndex,
+                            // Include session type and note ID for navigation
+                            SessionType = validatedSession.SessionType ?? "note-specific",
+                            NoteId = validatedSession.NoteId
+                        };
+                    }
+                    else
+                    {
+                        context.Logger.LogWarning($"[UnifiedReview] Existing note-specific session {existingSession.SessionId} has no valid atoms after validation, creating new session");
+                        // Continue to create a new session since the existing one has no valid atoms
+                    }
                 }
 
                 // Step 2: Load ALL atoms from the specified note
@@ -1285,7 +1309,7 @@ namespace ReviewSystemFunction.Services.Unified
                             {
                                 atomId = atomId,
                                 level = 3,
-                                scenario = level3Question.Question,
+                                scenario = level3Question.Scenario,
                                 metadata = level3Question.Metadata,
                                 generatedAt = level3Question.GeneratedAt
                             },
@@ -1352,18 +1376,129 @@ namespace ReviewSystemFunction.Services.Unified
                     }
                 }
 
-                // Extract Level 3 specific data from Python response (including note_paragraph)
-                if (level == 3 && pythonResponse.QuestionData is JsonElement jsonElement3 &&
-                    jsonElement3.ValueKind == JsonValueKind.Object)
+                // Extract Level 3 specific data from Python response (including note_paragraph, context, and hints)
+                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Level = {level}, pythonResponse.QuestionData type = {pythonResponse.QuestionData?.GetType().Name}");
+
+                // Convert anonymous type to JsonElement for processing
+                JsonElement jsonElement3;
+                if (level == 3 && pythonResponse.QuestionData != null)
                 {
                     try
                     {
+                        // Serialize the anonymous type to JSON string, then deserialize to JsonElement
+                        var jsonString = System.Text.Json.JsonSerializer.Serialize(pythonResponse.QuestionData);
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: Serialized QuestionData JSON: {jsonString}");
+                        jsonElement3 = System.Text.Json.JsonSerializer.Deserialize<JsonElement>(jsonString);
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: Successfully converted to JsonElement, ValueKind = {jsonElement3.ValueKind}");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogError($"[UnifiedReview] ERROR: Failed to convert QuestionData to JsonElement: {ex.Message}");
+                        jsonElement3 = default;
+                    }
+                }
+                else
+                {
+                    jsonElement3 = default;
+                }
+
+                if (level == 3 && jsonElement3.ValueKind == JsonValueKind.Object)
+                {
+                    try
+                    {
+                        // Debug log the full JSON structure
+                        context.Logger.LogInformation($"[UnifiedReview] DEBUG: pythonResponse.QuestionData JSON: {jsonElement3.GetRawText()}");
+
+                        // Extract note_paragraph
                         if (jsonElement3.TryGetProperty("note_paragraph", out var noteParagraphElement))
                         {
                             unifiedQuestion.NoteParagraph = noteParagraphElement.GetString();
                         }
 
-                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 data - NoteParagraph: {unifiedQuestion.NoteParagraph?.Length ?? 0} chars");
+                        // Extract scenario as Scenario (Python Lambda returns scenario from CONTEXT)
+                        if (jsonElement3.TryGetProperty("scenario", out var scenarioElement))
+                        {
+                            unifiedQuestion.Scenario = scenarioElement.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 scenario as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+                        // Also try CONTEXT for backward compatibility
+                        else if (jsonElement3.TryGetProperty("CONTEXT", out var contextElement))
+                        {
+                            unifiedQuestion.Scenario = contextElement.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 CONTEXT as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+                        // Also try lowercase context for backward compatibility
+                        else if (jsonElement3.TryGetProperty("context", out var contextElementLower))
+                        {
+                            unifiedQuestion.Scenario = contextElementLower.GetString();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 context as Scenario: '{unifiedQuestion.Scenario}'");
+                        }
+
+                        // Extract hints from Python response - check multiple paths
+                        JsonElement hintsElement;
+                        bool hintsFound = false;
+
+                        // First try hints (lowercase - Python Lambda returns this)
+                        if (jsonElement3.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            hintsFound = true;
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in direct path");
+                        }
+                        // Then try HINTS (uppercase for backward compatibility)
+                        else if (jsonElement3.TryGetProperty("HINTS", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                        {
+                            hintsFound = true;
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found HINTS in direct path");
+                        }
+                        // Then try nested path: pythonResponse.QuestionData.pythonLambdaResponse.hints
+                        else if (jsonElement3.TryGetProperty("pythonLambdaResponse", out var pythonLambdaElement))
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found pythonLambdaResponse, checking for hints...");
+                            if (pythonLambdaElement.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                            {
+                                hintsFound = true;
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in nested pythonLambdaResponse path");
+                            }
+                            else
+                            {
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints not found in pythonLambdaResponse or not array");
+                            }
+                        }
+                        // Try metadata path: pythonResponse.QuestionData.metadata.pythonLambdaResponse.hints
+                        else if (jsonElement3.TryGetProperty("metadata", out var metadataElement) &&
+                                 metadataElement.TryGetProperty("pythonLambdaResponse", out var metadataPythonLambdaElement))
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found metadata.pythonLambdaResponse, checking for hints...");
+                            if (metadataPythonLambdaElement.TryGetProperty("hints", out hintsElement) && hintsElement.ValueKind == JsonValueKind.Array)
+                            {
+                                hintsFound = true;
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: Found hints in metadata.pythonLambdaResponse path");
+                            }
+                            else
+                            {
+                                context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints not found in metadata.pythonLambdaResponse or not array");
+                            }
+                        }
+                        else
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: pythonLambdaResponse not found in any path");
+                        }
+
+                        if (hintsFound)
+                        {
+                            unifiedQuestion.Hints = hintsElement.EnumerateArray()
+                                .Where(x => x.ValueKind == JsonValueKind.String)
+                                .Select(x => x.GetString())
+                                .Where(x => !string.IsNullOrEmpty(x))
+                                .ToList();
+                            context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 hints: {unifiedQuestion.Hints.Count} hints");
+                        }
+                        else
+                        {
+                            context.Logger.LogInformation($"[UnifiedReview] DEBUG: hints property not found in any path");
+                        }
+
+                        context.Logger.LogInformation($"[UnifiedReview] Extracted Level 3 data - NoteParagraph: {unifiedQuestion.NoteParagraph?.Length ?? 0} chars, Context: {unifiedQuestion.Scenario?.Length ?? 0} chars, Hints: {unifiedQuestion.Hints?.Count ?? 0}");
                     }
                     catch (Exception ex)
                     {
@@ -3183,7 +3318,124 @@ namespace ReviewSystemFunction.Services.Unified
             };
         }
 
+        /// <summary>
+        /// Validate and filter atoms in existing session to remove archived/deleted atoms
+        /// This ensures that when resuming sessions, we don't include atoms that have been archived or deleted since the session was created
+        /// </summary>
+        private async Task<UnifiedReviewSession> ValidateAndFilterSessionAtomsAsync(UnifiedReviewSession session, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] Validating {session.AtomProgresses?.Count ?? 0} atoms in session {session.SessionId}");
 
+            if (session.AtomProgresses == null || !session.AtomProgresses.Any())
+            {
+                context.Logger.LogWarning($"[UnifiedReview] Session {session.SessionId} has no atoms to validate");
+                return session;
+            }
+
+            var validAtomProgresses = new List<UnifiedAtomProgress>();
+            var removedAtomIds = new List<string>();
+
+            foreach (var atomProgress in session.AtomProgresses)
+            {
+                try
+                {
+                    // Check if the atom still exists and is not archived/deleted
+                    var atomStillValid = await IsAtomValidForReviewAsync(atomProgress.AtomId, session.UserId, context);
+
+                    if (atomStillValid)
+                    {
+                        validAtomProgresses.Add(atomProgress);
+                    }
+                    else
+                    {
+                        removedAtomIds.Add(atomProgress.AtomId);
+                        context.Logger.LogInformation($"[UnifiedReview] Removed archived/deleted atom {atomProgress.AtomId} from session");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[UnifiedReview] Error validating atom {atomProgress.AtomId}: {ex.Message}");
+                    // On error, assume atom is invalid and remove it
+                    removedAtomIds.Add(atomProgress.AtomId);
+                }
+            }
+
+            // Update session with valid atoms
+            session.AtomProgresses = validAtomProgresses;
+
+            // Adjust CurrentAtomIndex if necessary
+            if (session.CurrentAtomIndex >= validAtomProgresses.Count)
+            {
+                session.CurrentAtomIndex = Math.Max(0, validAtomProgresses.Count - 1);
+                context.Logger.LogInformation($"[UnifiedReview] Adjusted CurrentAtomIndex to {session.CurrentAtomIndex}");
+            }
+
+            context.Logger.LogInformation($"[UnifiedReview] Session validation complete: {validAtomProgresses.Count} valid atoms, {removedAtomIds.Count} removed atoms");
+
+            if (removedAtomIds.Any())
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Removed atoms: {string.Join(", ", removedAtomIds)}");
+                // Save the updated session to persist the changes
+                await _sessionDataService.UpdateUnifiedSessionAsync(session, context);
+            }
+
+            return session;
+        }
+
+        /// <summary>
+        /// Check if an atom is still valid for review (not archived, not deleted)
+        /// </summary>
+        private async Task<bool> IsAtomValidForReviewAsync(string atomId, string userId, ILambdaContext context)
+        {
+            try
+            {
+                var getItemRequest = new GetItemRequest
+                {
+                    TableName = Environment.GetEnvironmentVariable("ATOMS_TABLE_NAME") ?? "Atoms",
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["AtomId"] = new AttributeValue { S = atomId }
+                    },
+                    ProjectionExpression = "AtomId, UserId, IsArchived, IsDeleted"
+                };
+
+                var response = await _dynamoDbClient.GetItemAsync(getItemRequest);
+
+                if (!response.Item.Any())
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} not found in database");
+                    return false;
+                }
+
+                // Check if atom belongs to the user
+                if (!response.Item.ContainsKey("UserId") || response.Item["UserId"].S != userId)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} does not belong to user {userId}");
+                    return false;
+                }
+
+                // Check if atom is archived
+                if (response.Item.ContainsKey("IsArchived") && response.Item["IsArchived"].BOOL == true)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} is archived");
+                    return false;
+                }
+
+                // Check if atom is deleted
+                if (response.Item.ContainsKey("IsDeleted") && response.Item["IsDeleted"].BOOL == true)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} is deleted");
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error checking atom validity for {atomId}: {ex.Message}");
+                return false;
+            }
+        }
     }
 
     /// <summary>

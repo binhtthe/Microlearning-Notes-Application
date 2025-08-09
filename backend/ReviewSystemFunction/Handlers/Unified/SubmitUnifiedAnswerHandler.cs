@@ -5,9 +5,11 @@ using Common.Requests;
 using Common.Responses;
 using Common.Helpers;
 using ReviewSystemFunction.Services.Unified;
+using ReviewSystemFunction.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 
 namespace ReviewSystemFunction.Handlers.Unified
@@ -20,10 +22,12 @@ namespace ReviewSystemFunction.Handlers.Unified
     public class SubmitUnifiedAnswerHandler
     {
         private readonly IUnifiedReviewOrchestrationService _unifiedReviewService;
+        private readonly HttpClient _httpClient;
 
-        public SubmitUnifiedAnswerHandler(IUnifiedReviewOrchestrationService unifiedReviewService)
+        public SubmitUnifiedAnswerHandler(IUnifiedReviewOrchestrationService unifiedReviewService, HttpClient httpClient = null)
         {
             _unifiedReviewService = unifiedReviewService;
+            _httpClient = httpClient ?? new HttpClient();
         }
 
         /// <summary>
@@ -62,6 +66,26 @@ namespace ReviewSystemFunction.Handlers.Unified
 
                 // Submit the answer
                 var sessionResponse = await _unifiedReviewService.SubmitUnifiedAnswerAsync(submitRequest, context);
+
+                // Check for achievements (async, don't wait for completion)
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var achievementService = new AchievementTrackingService(
+                            new Amazon.DynamoDBv2.AmazonDynamoDBClient(),
+                            _httpClient,
+                            context.Logger);
+
+                        await achievementService.CheckAndCreateAchievementNotificationsAsync(
+                            submitRequest.UserId,
+                            sessionId);
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger.LogWarning($"[SubmitUnifiedAnswer] Failed to check achievements: {ex.Message}");
+                    }
+                });
 
                 // Return success response
                 var apiResponse = new ApiResponse<UnifiedSessionResponse>

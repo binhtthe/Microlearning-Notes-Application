@@ -2,6 +2,7 @@ import { useRouter } from 'next/navigation'
 import { BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 import { atomService } from '@/services/atomService'
+import { API_URL } from '@/API/URIB'
 import { useState } from 'react'
 // Helper to convert HTML to plain text
 function htmlToText(html: string) {
@@ -111,7 +112,8 @@ function capitalizeFirstLetter(str: string): string {
 
 export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
   const router = useRouter()
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(false)
+  const [archiving, setArchiving] = useState(false);
 
   const handleCardClick = () => {
     router.push(`/atoms/${atom.id}`)
@@ -122,10 +124,44 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
     router.push(`/atoms/edit/${atom.id}`)
   }
 
-  const handleArchiveClick = (e: React.MouseEvent) => {
+  const handleArchiveClick = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    // TODO: Implement archive functionality
-    console.log('Archive atom:', atom.id)
+
+    if (archiving) return
+
+    try {
+      setArchiving(true)
+      console.log('📚 [ALL ATOMS] Archiving atom:', atom.id)
+
+      // Use the single atom archive API endpoint
+      const response = await fetch(`${API_URL}/atoms/${atom.id}/archive`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          archive: true
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Archive failed: ${response.status}`)
+      }
+
+      const result = await response.json()
+      console.log('✅ [ALL ATOMS] Atom archived successfully:', result)
+
+      // Call the onArchive callback if provided
+      if (onArchive) {
+        onArchive(atom.id)
+      }
+
+    } catch (error) {
+      console.error('❌ [ALL ATOMS] Error archiving atom:', error)
+      alert('Failed to archive atom. Please try again.')
+    } finally {
+      setArchiving(false)
+    }
   }
 
   const handleDeleteClick = async (e: React.MouseEvent) => {
@@ -213,16 +249,25 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
           </button>
           <button
             onClick={handleArchiveClick}
-            className="p-1.5 rounded-md hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600 transition-colors"
-            title="Archive atom"
+            disabled={archiving || deleting}
+            className={`p-1.5 rounded-md transition-colors ${
+              archiving || deleting
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-orange-50 text-[var(--muted)] hover:text-orange-600'
+            }`}
+            title={archiving ? "Archiving..." : "Archive atom"}
           >
             <Archive className="w-4 h-4" />
           </button>
           <button
             onClick={handleDeleteClick}
-            className="p-1.5 rounded-md hover:bg-red-50 text-[var(--muted)] hover:text-red-600 transition-colors"
-            title="Delete atom"
-            disabled={deleting}
+            disabled={deleting || archiving}
+            className={`p-1.5 rounded-md transition-colors ${
+              deleting || archiving
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-red-50 text-[var(--muted)] hover:text-red-600'
+            }`}
+            title={deleting ? "Deleting..." : "Delete atom"}
           >
             <Trash2 className="w-4 h-4" />
           </button>

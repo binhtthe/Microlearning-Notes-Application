@@ -12,11 +12,16 @@ export type ChatMessageRole = 'user' | 'agent' | 'approval' | 'memory' | 'system
 // Chat modes available to users
 export type ChatMode = 'ask' | 'research' | null;
 
-// Smart suggestion for quick actions
+// Smart suggestion for quick actions - enhanced to match web frontend
 export interface SmartSuggestion {
   text: string;
-  action: string;
+  action: "create_note" | "extract_atoms" | "show_details" | string;
   icon: string;
+  data?: {
+    content?: string;
+    title?: string;
+    original_query?: string;
+  };
 }
 
 // Approval request for research workflow - enhanced with Research mode support
@@ -54,7 +59,7 @@ export interface UserInsight {
   confidence: number;
 }
 
-// Memory context with user insights and suggestions
+// Memory context with user insights and suggestions - enhanced to match web frontend
 export interface MemoryContext {
   context_notes_count: number;
   personalized_suggestions: PersonalizedSuggestion[];
@@ -64,6 +69,8 @@ export interface MemoryContext {
     favorite_topics?: Record<string, number>;
     peak_time?: string;
   };
+  smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
 }
 
 // Individual chat message structure - enhanced with approval and memory support
@@ -77,6 +84,7 @@ export interface ChatMessage {
   approval_data?: ApprovalRequest;
   memory_context?: MemoryContext;
   message_id?: string;
+  smart_suggestions?: SmartSuggestion[];
 }
 
 // Chat session metadata
@@ -158,6 +166,10 @@ export interface LangGraphToolResults {
   internal_found?: boolean;
   has_more_content?: boolean;
   full_content?: string;
+  // Smart suggestions support - matching web frontend
+  smart_suggestions?: SmartSuggestion[];
+  follow_up_suggestions?: SmartSuggestion[];
+  requires_user_input?: boolean;
   [key: string]: any;
 }
 
@@ -283,7 +295,14 @@ export interface UseChatReturn {
   // New approval and memory features
   handleApprovalResponse: (response: string, approvalData?: ApprovalRequest) => Promise<void>;
   handlePersonalizedSuggestion: (suggestion: PersonalizedSuggestion) => void;
+  handleSmartSuggestion: (suggestion: SmartSuggestion) => Promise<void>;
   handleQuickReply: (text: string, action: string) => void;
+
+  // Initial suggestions features
+  getInitialSuggestions: (mode: ChatMode) => SmartSuggestion[];
+  markInitialSuggestionsUsed: () => void;
+  hasShownInitialSuggestions: boolean;
+  hasUserInteracted: boolean;
 
   // Utilities
   isConnected: boolean;

@@ -22,7 +22,7 @@ public class AtomRequests
         [Required]
         public string UserId { get; set; }
         public string NoteId { get; set; }
-        public string Title { get; set; }
+        public string Title { get; set; } // Optional - server will auto-generate if empty
 
         [Required]
         public string Content { get; set; }
@@ -198,5 +198,10 @@ public class AtomRequests
     {
         public float? PositionX { get; set; }
         public float? PositionY { get; set; }
+    }
+
+    public class ArchiveAtomRequest
+    {
+        public bool Archive { get; set; } = true;
     }
 }

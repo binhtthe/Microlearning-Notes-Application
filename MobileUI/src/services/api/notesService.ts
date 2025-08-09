@@ -88,6 +88,86 @@ export interface UserLearningStatistics {
   topTags: string[];
 }
 
+// Note Statistics interfaces (matching web frontend)
+export interface NoteStatisticsResponse {
+  noteId: string;
+  noteTitle: string;
+  totalAtoms: number;
+  reviewedAtoms: number;
+  notReviewedAtoms: number;
+  completedAtoms: number;
+  failedAtoms: number;
+  inProgressAtoms: number;
+  averageScore: number;
+  atoms: AtomStatisticsResponse[];
+}
+
+export interface AtomStatisticsResponse {
+  atomId: string;
+  title: string;
+  content: string;
+  currentLevel: number;
+  reviewStatus: 'not_started' | 'in_progress' | 'completed' | 'failed';
+  totalAttempts: number;
+  successfulAttempts: number;
+  lastReviewDate?: string;
+  nextReviewLevel: number;
+  scores: {
+    level1: number[];
+    level2: number[];
+    level3: number[];
+  };
+  failureDetails?: {
+    level: number;
+    reason: string;
+    timestamp: string;
+  };
+  recentSessions: ReviewSessionSummary[];
+  detailedAttempts: AttemptDetail[];
+  performance: PerformanceMetrics;
+  questionHistory: SessionQuestionHistoryItem[];
+}
+
+export interface ReviewSessionSummary {
+  sessionId: string;
+  date: string;
+  totalQuestions: number;
+  correctAnswers: number;
+  averageScore: number;
+  duration: number;
+}
+
+export interface AttemptDetail {
+  attemptId: string;
+  timestamp: string;
+  level: number;
+  score: number;
+  isCorrect: boolean;
+  responseTime: number;
+  questionType: string;
+}
+
+export interface PerformanceMetrics {
+  averageResponseTime: number;
+  accuracyRate: number;
+  totalReviewSessions: number;
+  firstReviewDate: string;
+  lastReviewDate: string;
+  consecutiveCorrectAnswers: number;
+  longestStreak: number;
+  levelPerformance: { [key: string]: number };
+}
+
+export interface SessionQuestionHistoryItem {
+  questionId: string;
+  timestamp: string;
+  level: number;
+  questionType: string;
+  isCorrect: boolean;
+  score: number;
+  responseTime: number;
+}
+
 // Note deletion-related interfaces
 export interface SoftDeleteNoteRequest {
   NoteId: string;
@@ -374,11 +454,17 @@ export const notesService = {
    */
   getAtomsByNoteId: async (noteId: string) => {
     try {
+      console.log('[API] getAtomsByNoteId called with noteId:', noteId);
       const queryParams = new URLSearchParams({
         noteId: noteId
       });
-      
-      const response = await api.get<ApiResponse<Atom[]>>(`${ATOMS_ENDPOINT}?${queryParams}`);
+
+      const endpoint = `${ATOMS_ENDPOINT}?${queryParams}`;
+      console.log('[API] Making request to endpoint:', endpoint);
+
+      // Backend returns: { Data: { Atoms: Atom[], TotalCount: number } }
+      const response = await api.get<ApiResponse<{ Atoms: Atom[], TotalCount: number }>>(endpoint);
+      console.log('[API] getAtomsByNoteId response received:', response);
       return response;
     } catch (error) {
       console.error('[API] Exception in getAtomsByNoteId:', error);
@@ -1341,9 +1427,9 @@ export const notesService = {
         return true;
       }
       
-      const response = await api.post<ApiResponse<any>>(`${NOTES_ENDPOINT}/permanent-delete`, {
-        noteId,
-        userId
+      const response = await api.delete<ApiResponse<any>>(`${NOTES_ENDPOINT}/permanent-delete`, {
+        NoteId: noteId,
+        UserId: userId
       });
       
       if (response.error) {
@@ -1462,6 +1548,67 @@ export const notesService = {
           message: error instanceof Error ? error.message : 'Unknown error occurred',
           status: error instanceof Error ? 500 : 500
         }
+      };
+    }
+  },
+
+  /**
+   * Get statistics for a specific note
+   */
+  getNoteStatistics: async (noteId: string): Promise<NoteStatisticsResponse | null> => {
+    try {
+      console.log('🌐 Making API request: Getting note statistics for noteId:', noteId);
+
+      const response = await api.get<ApiResponse<NoteStatisticsResponse>>(`${NOTES_ENDPOINT}/${noteId}/statistics`);
+
+      if (response.error) {
+        console.error('❌ Error fetching note statistics:', response.error.message);
+        return null;
+      }
+
+      if (!response.data?.success || !response.data?.data) {
+        console.log('⚠️ No statistics data available for note:', noteId);
+        return null;
+      }
+
+      console.log('✅ Note statistics fetched successfully');
+      return response.data.data;
+    } catch (error) {
+      console.error('❌ Error fetching note statistics:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Clear all review data (attempts and questions) for a specific note
+   * This is a destructive operation that permanently removes all review progress
+   */
+  clearNoteReviewData: async (noteId: string): Promise<{ success: boolean; message: string; data?: unknown }> => {
+    try {
+      console.log(`🗑️ Clearing review data for note: ${noteId}`);
+
+      const response = await api.delete(`/notes/${noteId}/review-data`);
+      const responseData = response.data as any;
+
+      if (responseData.success) {
+        console.log('✅ Review data cleared successfully:', responseData.data);
+        return {
+          success: true,
+          message: responseData.message || 'Review data cleared successfully',
+          data: responseData.data
+        };
+      } else {
+        console.error('❌ Failed to clear review data:', responseData.message);
+        return {
+          success: false,
+          message: responseData.message || 'Failed to clear review data'
+        };
+      }
+    } catch (error: any) {
+      console.error('❌ Error clearing review data:', error);
+      return {
+        success: false,
+        message: error.response?.data?.message || error.message || 'Failed to clear review data'
       };
     }
   },

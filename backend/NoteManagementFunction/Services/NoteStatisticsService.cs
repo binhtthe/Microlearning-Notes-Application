@@ -210,28 +210,34 @@ namespace NoteManagementFunction.Services
                 var level2Scores = validAttempts.Where(a => a.Level == 2).Select(a => a.Score).ToList();
                 var level3Scores = validAttempts.Where(a => a.Level == 3).Select(a => a.Score).ToList();
 
-                var totalAttempts = validAttempts.Count;
+                // Calculate statistics (use all attempts for total count, but exclude skipped ones from success count)
+                var totalAttempts = attempts.Count;
                 var successfulAttempts = validAttempts.Count(a => a.IsCorrect);
-                var lastAttempt = validAttempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                var lastAttempt = attempts.OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
-                // Determine review status based on unified review data
-                var reviewStatus = DetermineReviewStatusFromUnifiedData(validAttempts, sessions, atom.AtomId);
-                var currentLevel = DetermineCurrentLevelFromUnifiedData(validAttempts, sessions);
-                var nextReviewLevel = DetermineNextReviewLevel(validAttempts, reviewStatus);
+                // Determine review status based on unified review data (include ALL attempts for status calculation)
+                var reviewStatus = DetermineReviewStatusFromUnifiedData(attempts, sessions, atom.AtomId);
+                var currentLevel = DetermineCurrentLevelFromUnifiedData(attempts, sessions);
+                var nextReviewLevel = DetermineNextReviewLevel(attempts, reviewStatus);
 
                 Console.WriteLine($"[DEBUG] GetAtomStatisticsAsync: Atom {atom.AtomId} - Status: {reviewStatus}, Level: {currentLevel}");
 
-                // Get failure details if applicable
+                // Get failure details if applicable (use all attempts including skipped ones for failure analysis)
                 AtomFailureDetailsResponse failureDetails = null;
                 if (reviewStatus == "failed")
                 {
-                    var lastFailedAttempt = validAttempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
+                    var lastFailedAttempt = attempts.Where(a => !a.IsCorrect).OrderByDescending(a => a.Timestamp).FirstOrDefault();
                     if (lastFailedAttempt != null)
                     {
+                        // Determine failure reason based on attempt type
+                        string failureReason = IsSkippedAttempt(lastFailedAttempt)
+                            ? "Atom was skipped by user"
+                            : "Failed to meet minimum score requirements";
+
                         failureDetails = new AtomFailureDetailsResponse
                         {
                             Level = lastFailedAttempt.Level,
-                            Reason = "Failed to meet minimum score requirements",
+                            Reason = failureReason,
                             Timestamp = lastFailedAttempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ssZ")
                         };
                     }
@@ -240,7 +246,7 @@ namespace NoteManagementFunction.Services
                 // Process session data for enhanced statistics
                 var recentSessions = ProcessSessionsForStatistics(sessions);
                 var detailedAttempts = await GetDetailedAttemptsForAtomAsync(atom.AtomId, validAttempts);
-                var performanceMetrics = CalculatePerformanceMetrics(validAttempts);
+                var performanceMetrics = CalculatePerformanceMetrics(attempts);
                 var questionHistory = await GetQuestionHistoryForAtomAsync(atom.AtomId, sessionQuestions, validAttempts);
 
                 return new AtomStatisticsResponse
@@ -1081,9 +1087,10 @@ namespace NoteManagementFunction.Services
             }
 
             // If there are attempts but no failures and no completion, it's in progress
+            // BUT only if the user has actually started reviewing this atom (has attempts)
             if (validAttempts.Any())
             {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has attempts but no completion/failure - in_progress");
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has {validAttempts.Count} attempts but no completion/failure - in_progress");
                 return "in_progress";
             }
 
@@ -1095,7 +1102,8 @@ namespace NoteManagementFunction.Services
         /// Check if an atom is currently in progress based on session pause state
         /// An atom is in progress if:
         /// 1. User paused at this atom's index in an active/paused session, AND
-        /// 2. The atom hasn't failed at any level
+        /// 2. The atom hasn't failed at any level, AND
+        /// 3. The user has actually started reviewing this atom (has attempts)
         /// </summary>
         private bool IsAtomInProgress(string atomId, List<UnifiedReviewSession> sessions, List<UnifiedAttempt> attempts)
         {
@@ -1119,8 +1127,20 @@ namespace NoteManagementFunction.Services
                     var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
                     if (currentAtom.AtomId == atomId)
                     {
-                        Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) in session {session.SessionId} - in progress");
-                        return true;
+                        // IMPORTANT: Only mark as "in progress" if the user has actually started this atom
+                        // (i.e., has attempts). Being at the pause position doesn't mean it's in progress
+                        // if the user hasn't actually started reviewing it yet.
+                        var validAttempts = ValidateAttempts(attempts);
+                        if (validAttempts.Any())
+                        {
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) and has {validAttempts.Count} attempts - in progress");
+                            return true;
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) but has no attempts - not started yet");
+                            return false;
+                        }
                     }
                 }
             }
@@ -1273,13 +1293,36 @@ namespace NoteManagementFunction.Services
                 .ToList();
         }
 
+        /// <summary>
+        /// Helper method to determine if an attempt represents a skipped question
+        /// </summary>
+        private bool IsSkippedAttempt(UnifiedAttempt attempt)
+        {
+            if (string.IsNullOrEmpty(attempt.UserAnswer))
+                return false;
+
+            // Check for known skip patterns
+            var skipPatterns = new[]
+            {
+                "SKIP_WRONG_ANSWER",
+                "This atom was skipped by the user."
+            };
+
+            return skipPatterns.Any(pattern =>
+                string.Equals(attempt.UserAnswer, pattern, StringComparison.OrdinalIgnoreCase));
+        }
+
         private async Task<List<AttemptDetail>> GetDetailedAttemptsForAtomAsync(string atomId, List<UnifiedAttempt> attempts)
         {
             try
             {
                 var detailedAttempts = new List<AttemptDetail>();
 
-                foreach (var attempt in attempts.Take(20)) // Get recent 20 attempts
+                // Filter out skipped attempts before processing
+                var validAttempts = attempts.Where(a => !IsSkippedAttempt(a)).ToList();
+                Console.WriteLine($"[DEBUG] GetDetailedAttemptsForAtomAsync: Filtered {attempts.Count - validAttempts.Count} skipped attempts out of {attempts.Count} total attempts");
+
+                foreach (var attempt in validAttempts.Take(20)) // Get recent 20 non-skipped attempts
                 {
                     // Get question details from UnifiedSessionQuestions table
                     var questionContent = await GetQuestionContentAsync(attempt.AttemptId, atomId, attempt.Level, attempt.QuestionId);
@@ -1750,14 +1793,31 @@ namespace NoteManagementFunction.Services
                 var questionHistory = new List<SessionQuestionHistoryItem>();
 
                 // Create a lookup dictionary for attempts by QuestionId for faster matching
+                // Filter out skipped attempts from the lookup
                 var attemptsByQuestionId = attempts
-                    .Where(a => !string.IsNullOrEmpty(a.QuestionId))
+                    .Where(a => !string.IsNullOrEmpty(a.QuestionId) && !IsSkippedAttempt(a))
                     .GroupBy(a => a.QuestionId)
-                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest attempt for each question
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Timestamp).First()); // Get the latest non-skipped attempt for each question
+
+                Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Filtered out skipped attempts, {attemptsByQuestionId.Count} valid attempts remain");
 
                 // Process all questions for this atom
                 foreach (var question in sessionQuestions.OrderByDescending(q => q.GeneratedAt))
                 {
+                    // Check if this question has any valid (non-skipped) attempts
+                    var hasValidAttempt = attemptsByQuestionId.ContainsKey(question.QuestionId);
+
+                    // Check if this question was only answered with skip patterns
+                    var allAttemptsForQuestion = attempts.Where(a => a.QuestionId == question.QuestionId).ToList();
+                    var hasOnlySkippedAttempts = allAttemptsForQuestion.Any() && allAttemptsForQuestion.All(IsSkippedAttempt);
+
+                    // Skip questions that were only answered with skip patterns
+                    if (hasOnlySkippedAttempts)
+                    {
+                        Console.WriteLine($"[DEBUG] GetQuestionHistoryForAtomAsync: Skipping question {question.QuestionId} as it only has skipped attempts");
+                        continue;
+                    }
+
                     var historyItem = new SessionQuestionHistoryItem
                     {
                         QuestionId = question.QuestionId,
@@ -1772,8 +1832,8 @@ namespace NoteManagementFunction.Services
                         QuestionSequence = question.QuestionSequence
                     };
 
-                    // Check if this question was answered
-                    if (attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
+                    // Check if this question was answered with a valid (non-skipped) attempt
+                    if (hasValidAttempt && attemptsByQuestionId.TryGetValue(question.QuestionId, out var attempt))
                     {
                         historyItem.IsAnswered = true;
                         historyItem.AttemptId = attempt.AttemptId;

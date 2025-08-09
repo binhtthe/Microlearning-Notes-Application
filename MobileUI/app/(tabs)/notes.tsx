@@ -3,17 +3,15 @@ import { StyleSheet, ScrollView, View, TouchableOpacity, RefreshControl, Alert, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5, Feather } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
-import { Dimensions } from 'react-native';
-
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
-import { DraggableFAB } from '@/src/components/shared/ui';
-import { ChatModal } from '@/src/components/ai-chat';
+import { EnhancedChatModalWrapper } from '@/src/components/ai-chat';
 import { currentColors, Shadows } from '@/src/constants';
 import { notesService, Note, Atom } from '@/src/services/api/notesService';
 import { atomService, UIAtom } from '@/src/services/api/atomService';
 import { useAuth } from '@/src/context/AuthContext';
 import { AtomCard } from '@/src/components/notes/AtomCard';
 import { useToastContext } from '@/src/contexts/ToastContext';
+import { ArchiveConfirmationModal } from '@/src/components/modals/ArchiveConfirmationModal';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
@@ -1021,6 +1019,10 @@ export default function NotesScreen() {
   // AI Chat state
   const [isChatVisible, setIsChatVisible] = useState(false);
 
+  // Archive confirmation modal state
+  const [archiveConfirmationVisible, setArchiveConfirmationVisible] = useState(false);
+  const [atomToArchive, setAtomToArchive] = useState<{ id: string; title: string } | null>(null);
+
   // Helper function to strip HTML tags from content
   const stripHtmlTags = (html: string): string => {
     if (!html) return '';
@@ -1404,16 +1406,54 @@ export default function NotesScreen() {
         toast.error(`Failed to ${shouldArchive ? 'archive' : 'unarchive'} atom. ${response.data?.message || response.error?.message || ''}`);
         return;
       }
-      setAtoms(prevAtoms => prevAtoms.map(atom =>
-        atom.atomId === atomId
-          ? { ...atom, isArchived: shouldArchive }
-          : atom
-      ));
-      toast.success(`Atom ${shouldArchive ? 'archived' : 'unarchived'} successfully`);
+
+      if (shouldArchive) {
+        // Remove archived atom from the current list view
+        setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== atomId));
+        toast.success('Atom archived successfully');
+      } else {
+        // Update atom status for unarchive (keep in list)
+        setAtoms(prevAtoms => prevAtoms.map(atom =>
+          atom.atomId === atomId
+            ? { ...atom, isArchived: false }
+            : atom
+        ));
+        toast.success('Atom unarchived successfully');
+      }
     } catch (error) {
       console.error('Error archiving atom:', error);
       toast.error('An error occurred while archiving atom');
     }
+  };
+
+  // Show confirmation dialog for archive action
+  const showArchiveConfirmation = (atomId: string, isCurrentlyArchived: boolean) => {
+    const atom = atoms.find(a => a.atomId === atomId);
+    const atomTitle = atom?.title || 'this atom';
+
+    if (isCurrentlyArchived) {
+      // Direct unarchive without confirmation
+      handleArchiveAtom(atomId, false);
+    } else {
+      // Show custom confirmation modal for archive
+      setAtomToArchive({ id: atomId, title: atomTitle });
+      setArchiveConfirmationVisible(true);
+    }
+  };
+
+  // Handle archive confirmation
+  const handleArchiveConfirmation = () => {
+    if (atomToArchive) {
+      setArchiveConfirmationVisible(false);
+      handleArchiveAtom(atomToArchive.id, true);
+      setAtomToArchive(null);
+    }
+  };
+
+  // Handle archive cancellation
+  const handleArchiveCancellation = () => {
+    setArchiveConfirmationVisible(false);
+    setAtomToArchive(null);
   };
 
   const handleDeleteAtom = async (atomId: string) => {
@@ -2145,18 +2185,29 @@ export default function NotesScreen() {
                       <Ionicons name="pencil" size={16} color={currentColors.primary} />
                     </TouchableOpacity>
                     
+                    {/* Statistics button */}
+                    <TouchableOpacity
+                      style={styles.actionButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        router.push(`/notes/${note.noteId}/statistics`);
+                      }}
+                    >
+                      <Ionicons name="stats-chart-outline" size={16} color="#10b981" />
+                    </TouchableOpacity>
+
                     {/* Archive/Unarchive button */}
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.actionButton}
                       onPress={(e) => {
                         e.stopPropagation();
                         handleArchiveNote(note.noteId, !note.isArchived);
                       }}
                     >
-                      <Ionicons 
-                        name={note.isArchived ? "archive-outline" : "archive"} 
-                        size={16} 
-                        color={currentColors.warning} 
+                      <Ionicons
+                        name={note.isArchived ? "archive-outline" : "archive"}
+                        size={16}
+                        color={currentColors.warning}
                       />
                     </TouchableOpacity>
                     
@@ -2292,11 +2343,11 @@ export default function NotesScreen() {
                         </TouchableOpacity>
                         
                         {/* Archive/Unarchive button */}
-                        <TouchableOpacity 
+                        <TouchableOpacity
                           style={styles.actionButton}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleArchiveAtom(atom.atomId, !atom.isArchived);
+                            showArchiveConfirmation(atom.atomId, atom.isArchived || false);
                           }}
                         >
                           <Ionicons 
@@ -2342,15 +2393,14 @@ export default function NotesScreen() {
       )}
 
 
-      {/* Draggable Floating Action Button */}
-      <DraggableFAB
-        onPress={() => router.push('/notes/create')}
-        iconComponent={<Feather name="plus" size={32} color="white" />}
-        size={48}
-        backgroundColor={currentColors.primary}
-        iconColor={"white"}
-        initialPosition={{ x: Dimensions.get('window').width - 48 - 20, y: Dimensions.get('window').height - 240 }}
-      />
+      {/* Fixed Floating Action Button */}
+      <TouchableOpacity
+        style={[styles.fixedFAB, { backgroundColor: currentColors.primary }]}
+        onPress={handleFabPress}
+        activeOpacity={0.8}
+      >
+        <Feather name="plus" size={28} color="white" />
+      </TouchableOpacity>
 
       {/* Delete Confirmation Modal */}
       <DeleteNoteModal
@@ -2384,9 +2434,10 @@ export default function NotesScreen() {
           onPress={() => setAddOptionsModalVisible(false)}
         >
           <View style={styles.addModalContainer}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.addOption}
               onPress={() => handleOptionSelect('note')}
+              activeOpacity={0.7}
             >
               <Ionicons name="document-text-outline" size={28} color={currentColors.primary} />
               <View style={styles.addOptionContent}>
@@ -2398,9 +2449,10 @@ export default function NotesScreen() {
             
             <View style={[styles.addOptionSeparator, { backgroundColor: currentColors.border }]} />
             
-            <TouchableOpacity 
+            <TouchableOpacity
               style={styles.addOption}
               onPress={() => handleOptionSelect('atom')}
+              activeOpacity={0.7}
             >
               <Ionicons name="book-outline" size={28} color={currentColors.secondary} />
               <View style={styles.addOptionContent}>
@@ -2414,7 +2466,7 @@ export default function NotesScreen() {
       </Modal>
 
       {/* AI Chat Modal */}
-      <ChatModal
+      <EnhancedChatModalWrapper
         visible={isChatVisible}
         onClose={() => setIsChatVisible(false)}
       />
@@ -2425,6 +2477,14 @@ export default function NotesScreen() {
         onConfirm={handleConfirmDeleteAtom}
         onCancel={handleCancelDeleteAtom}
         isLoading={isDeletingAtom}
+      />
+
+      {/* Archive Confirmation Modal */}
+      <ArchiveConfirmationModal
+        visible={archiveConfirmationVisible}
+        atomTitle={atomToArchive?.title || ''}
+        onConfirm={handleArchiveConfirmation}
+        onCancel={handleArchiveCancellation}
       />
     </ThemedView>
   );
@@ -2752,6 +2812,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     gap: 16,
+    minHeight: 60, // Ensure minimum touch target size
   },
   addOptionContent: {
     flex: 1,
@@ -2768,6 +2829,25 @@ const styles = StyleSheet.create({
   addOptionSeparator: {
     height: 1,
     marginHorizontal: 16,
+  },
+  fixedFAB: {
+    position: 'absolute',
+    bottom: 100, // Same as AI button
+    right: 20,   // Same as AI button
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8, // Android shadow
+    shadowColor: '#000', // iOS shadow
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4.65,
+    zIndex: 1000,
   },
   modalOverlay: {
     flex: 1,
@@ -3812,6 +3892,7 @@ const styles = StyleSheet.create({
     color: currentColors.muted,
     marginTop: 4,
     marginBottom: 8,
+    fontStyle: 'italic',
   },
   deleteSelectionModeButton: {
     flex: 1,

@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { jwtDecode } from 'jwt-decode';
-import { Settings, Lock, Globe, User } from 'lucide-react';
+import { Settings, Lock, Globe, User, Bell } from 'lucide-react';
 import PreferenceSection from './sections/PreferenceSection';
 import ChangePasswordSection from './sections/ChangePasswordSection';
 import LanguageSection from './sections/LanguageSection';
+import NotificationSection from './sections/NotificationSection';
 import { UserProfileView } from '@/components/userprofiles/UserProfileView';
 import { UserProfileEdit } from '@/components/userprofiles/UserProfileEdit';
 import { getCurrentUserId } from '@/utils/auth';
@@ -16,7 +17,7 @@ import { useUserContext } from '@/contexts/UserContext';
 
 //test
 
-type MenuItem = 'preference' | 'changepass' | 'language' | 'profile';
+type MenuItem = 'preference' | 'changepass' | 'language' | 'notifications' | 'profile';
 
 interface DecodedToken {
   email?: string;
@@ -35,6 +36,7 @@ export function getPopupTitle(showEditProfile: boolean, showProfile: boolean, ac
     case 'preference': return 'Preference';
     case 'changepass': return 'Change Password';
     case 'language': return 'Language';
+    case 'notifications': return 'Notifications';
     default: return 'Settings';
   }
 }
@@ -74,6 +76,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
 
   const menuItems = [
     { id: 'preference' as MenuItem, label: 'Preference', icon: Settings },
+    { id: 'notifications' as MenuItem, label: 'Notifications', icon: Bell },
     { id: 'changepass' as MenuItem, label: 'Change Password', icon: Lock },
     { id: 'language' as MenuItem, label: 'Language', icon: Globe },
   ];
@@ -125,6 +128,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
     switch (activeMenu) {
       case 'preference':
         return <PreferenceSection />;
+      case 'notifications':
+        return <NotificationSection />;
       case 'changepass':
         return <ChangePasswordSection />;
       case 'language':
@@ -139,6 +144,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
     switch (activeMenu) {
       case 'preference':
         return 'Preference';
+      case 'notifications':
+        return 'Notifications';
       case 'changepass':
         return 'Change Password';
       case 'language':
@@ -153,6 +160,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
     switch (activeMenu) {
       case 'preference':
         return <Settings className="w-5 h-5 text-blue-600" />;
+      case 'notifications':
+        return <Bell className="w-5 h-5 text-blue-600" />;
       case 'changepass':
         return <Lock className="w-5 h-5 text-blue-600" />;
       case 'language':

@@ -160,6 +160,7 @@ export interface UnifiedQuestionData {
   keyConcepts?: string[];
   questionStyle?: string;
   scenario?: string;
+  Scenario?: string; // Backend sometimes returns uppercase
   task?: string;
   constraints?: string[];
   expectedOutput?: string;
@@ -454,9 +455,89 @@ class UnifiedReviewService {
   }
 
   /**
+   * Check if there's an existing DAILY session for today using backend endpoint
+   * This method uses the GET /reviews/unified/sessions/today endpoint to check for active daily sessions
+   * More reliable than localStorage-based checking as it queries the backend directly
+   */
+  async checkForExistingDailySessionBackend(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
+    try {
+      console.log('🔍 Checking for existing DAILY session via backend endpoint:', userId);
+
+      // Use the backend endpoint with "today" sessionId to find current daily session
+      const response = await fetch(`${API_URL}/reviews/unified/sessions/today?userId=${encodeURIComponent(userId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getAuthToken()}`,
+        }
+      });
+
+      if (response.status === 404) {
+        console.log('📭 No existing daily session found (404)');
+        return { hasSession: false };
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const result = await response.json();
+      console.log('📋 Daily session check response:', result);
+
+      if (result.success && result.data) {
+        const sessionData = result.data;
+        const hasActiveSession = sessionData.status === 'active' || sessionData.status === 'paused';
+
+        if (hasActiveSession) {
+          console.log('✅ Found existing daily session:', sessionData.sessionId);
+
+          // Cache the session for future use
+          const todayKey = `unified_session_${userId}_${new Date().toDateString()}`;
+          try {
+            localStorage.setItem(todayKey, JSON.stringify({
+              sessionId: sessionData.sessionId,
+              status: sessionData.status,
+              timestamp: Date.now()
+            }));
+            console.log('💾 Cached daily session info for future use');
+          } catch (e) {
+            console.warn('⚠️ Could not cache session info:', e);
+          }
+
+          return {
+            hasSession: true,
+            sessionData: {
+              sessionId: sessionData.sessionId,
+              status: sessionData.status,
+              currentAtom: sessionData.currentAtom,
+              metrics: sessionData.metrics,
+              allAtoms: sessionData.allAtoms,
+              currentAtomIndex: sessionData.currentAtomIndex,
+              sessionType: sessionData.sessionType,
+              noteId: sessionData.noteId
+            } as UnifiedSessionData,
+            isPaused: sessionData.status === 'paused'
+          };
+        } else {
+          console.log('📭 Daily session found but not active (status: ' + sessionData.status + ')');
+          return { hasSession: false };
+        }
+      }
+
+      console.log('📭 No existing daily session found');
+      return { hasSession: false };
+
+    } catch (error) {
+      console.error('❌ Error checking for existing daily session via backend:', error);
+      return { hasSession: false };
+    }
+  }
+
+  /**
    * Check if there's an existing DAILY session for today WITHOUT creating a new one
    * This method specifically looks for daily sessions (not note-specific sessions)
    * to ensure proper separation between daily and note-specific review flows
+   * @deprecated Use checkForExistingDailySessionBackend for more reliable backend-based checking
    */
   async checkForExistingDailySession(userId: string): Promise<{ hasSession: boolean; sessionData?: UnifiedSessionData; isPaused?: boolean }> {
     try {

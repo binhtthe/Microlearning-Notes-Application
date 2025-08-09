@@ -1,0 +1,4 @@
+# Essential dependencies for Hugging Face title generation
+transformers
+torch
+boto3

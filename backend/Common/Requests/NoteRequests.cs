@@ -6,7 +6,6 @@ namespace Common.Requests
 {
     public class CreateNoteRequest
     {
-        [Required]
         [StringLength(200)]
         public string Title { get; set; }
 

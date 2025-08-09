@@ -1,0 +1,267 @@
+name: Deploy TitleGenerationFunction with Docker
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - ngocanh
+      - quanganh
+      - tranbinh
+      - thehuy
+      - hungnnhe161718
+      - test
+    paths:
+      - "backend/TitleGenerationFunction/**"
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: 'Force deployment even if no changes detected'
+        required: false
+        default: 'false'
+        type: boolean
+
+env:
+  AWS_REGION: "ap-southeast-1"
+  FUNCTION_NAME: "TitleGenerationFunction"
+  ECR_REPOSITORY: "title-generation-lambda"
+  IAM_ROLE: "arn:aws:iam::078944522241:role/IamServiceAdm"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if [[ "${{ github.event.inputs.force_deploy }}" == "true" ]]; then
+            echo "Force deployment requested"
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            # Check if TitleGenerationFunction files have changed
+            if git diff --name-only HEAD~1 HEAD | grep -q "backend/TitleGenerationFunction/"; then
+              echo "TitleGenerationFunction files changed"
+              echo "changed=true" >> $GITHUB_OUTPUT
+            else
+              echo "No changes in TitleGenerationFunction"
+              echo "changed=false" >> $GITHUB_OUTPUT
+            fi
+          fi
+
+      - name: Debug workflow trigger
+        run: |
+          echo "TitleGenerationFunction Docker deployment workflow triggered!"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Event: ${{ github.event_name }}"
+          echo "Repository: ${{ github.repository }}"
+          echo "Changes detected: ${{ steps.changes.outputs.changed }}"
+          echo "Force deploy: ${{ github.event.inputs.force_deploy }}"
+
+      - name: Check ECR permissions
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          echo "Checking ECR permissions..."
+          if ! aws ecr get-authorization-token --region ${{ env.AWS_REGION }} >/dev/null 2>&1; then
+            echo "ERROR: ECR permissions not available for this user."
+            echo "Please use the ZIP-based deployment workflow instead:"
+            echo "  .github/workflows/deploy-title-generation-zip.yml"
+            echo ""
+            echo "Or ask your AWS administrator to add these ECR permissions:"
+            echo "  - ecr:GetAuthorizationToken"
+            echo "  - ecr:BatchCheckLayerAvailability"
+            echo "  - ecr:GetDownloadUrlForLayer"
+            echo "  - ecr:BatchGetImage"
+            echo "  - ecr:DescribeRepositories"
+            echo "  - ecr:CreateRepository"
+            echo "  - ecr:InitiateLayerUpload"
+            echo "  - ecr:UploadLayerPart"
+            echo "  - ecr:CompleteLayerUpload"
+            echo "  - ecr:PutImage"
+            exit 1
+          fi
+          echo "SUCCESS: ECR permissions verified"
+
+      - name: Login to Amazon ECR
+        if: steps.changes.outputs.changed == 'true'
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Create ECR repository if it doesn't exist
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          aws ecr describe-repositories --repository-names ${{ env.ECR_REPOSITORY }} --region ${{ env.AWS_REGION }} || \
+          aws ecr create-repository --repository-name ${{ env.ECR_REPOSITORY }} --region ${{ env.AWS_REGION }}
+
+      - name: Build and push Docker image
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd backend/TitleGenerationFunction
+          
+          echo "Building Docker image for TitleGenerationFunction..."
+          docker build -t $ECR_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG .
+          docker build -t $ECR_REGISTRY/${{ env.ECR_REPOSITORY }}:latest .
+          
+          echo "Pushing Docker image to ECR..."
+          docker push $ECR_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG
+          docker push $ECR_REGISTRY/${{ env.ECR_REPOSITORY }}:latest
+          
+          echo "IMAGE_URI=$ECR_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG" >> $GITHUB_ENV
+
+      - name: Deploy Lambda function
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          echo "Deploying TitleGenerationFunction with Docker image..."
+
+          # Check if function exists and get its package type
+          if aws lambda get-function --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }} 2>/dev/null; then
+            echo "Function exists, checking package type..."
+
+            # Get current package type
+            PACKAGE_TYPE=$(aws lambda get-function --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }} --query 'Configuration.PackageType' --output text)
+            echo "Current package type: $PACKAGE_TYPE"
+
+            if [[ "$PACKAGE_TYPE" == "Zip" ]]; then
+              echo "Function exists with Zip package type. Cannot update to Image package type."
+              echo "Deleting existing function and recreating with Docker image..."
+
+              # Delete the existing function
+              aws lambda delete-function \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --region ${{ env.AWS_REGION }}
+
+              echo "Waiting for function deletion to complete..."
+              sleep 10
+
+              # Create new function with Docker image
+              echo "Creating new function with Docker image..."
+
+              # Create environment variables JSON file
+              echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
+
+              aws lambda create-function \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --role ${{ env.IAM_ROLE }} \
+                --code ImageUri=${{ env.IMAGE_URI }} \
+                --package-type Image \
+                --timeout 900 \
+                --memory-size 2048 \
+                --region ${{ env.AWS_REGION }} \
+                --description "Hugging Face title generation using Docker container" \
+                --environment file://env_vars.json \
+                --ephemeral-storage Size=4096
+
+              # Wait for function to be active
+              aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+
+            elif [[ "$PACKAGE_TYPE" == "Image" ]]; then
+              echo "Function exists with Image package type. Updating code..."
+
+              # Update function code with new image
+              aws lambda update-function-code \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --image-uri ${{ env.IMAGE_URI }} \
+                --region ${{ env.AWS_REGION }}
+
+              # Wait for update to complete
+              aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+
+              # Update function configuration
+              # Create environment variables JSON file
+              echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
+
+              aws lambda update-function-configuration \
+                --function-name ${{ env.FUNCTION_NAME }} \
+                --timeout 900 \
+                --memory-size 2048 \
+                --region ${{ env.AWS_REGION }} \
+                --environment file://env_vars.json \
+                --ephemeral-storage Size=4096
+
+              # Wait for configuration update to complete
+              aws lambda wait function-updated --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+            fi
+
+          else
+            echo "Function does not exist. Creating new function with Docker image..."
+
+            # Create new function with Docker image
+            # Create environment variables JSON file
+            echo '{"Variables":{"TRANSFORMERS_CACHE":"/tmp/transformers_cache","HF_HOME":"/tmp/huggingface_cache","PYTHONUNBUFFERED":"1"}}' > env_vars.json
+
+            aws lambda create-function \
+              --function-name ${{ env.FUNCTION_NAME }} \
+              --role ${{ env.IAM_ROLE }} \
+              --code ImageUri=${{ env.IMAGE_URI }} \
+              --package-type Image \
+              --timeout 900 \
+              --memory-size 2048 \
+              --region ${{ env.AWS_REGION }} \
+              --description "Hugging Face title generation using Docker container" \
+              --environment file://env_vars.json \
+              --ephemeral-storage Size=4096
+
+            # Wait for function to be active
+            aws lambda wait function-active --function-name ${{ env.FUNCTION_NAME }} --region ${{ env.AWS_REGION }}
+          fi
+
+      - name: Test Lambda function
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          echo "Testing deployed function..."
+          
+          # Create test payload
+          echo '{"content":"Artificial intelligence (AI) is intelligence demonstrated by machines, in contrast to the natural intelligence displayed by humans and animals.","contentType":"note","language":"auto"}' > test_payload.json
+
+          # Invoke function with proper payload format
+          aws lambda invoke \
+            --function-name ${{ env.FUNCTION_NAME }} \
+            --payload fileb://test_payload.json \
+            --region ${{ env.AWS_REGION }} \
+            response.json
+          
+          # Check response
+          echo "Function response:"
+          cat response.json
+          
+          # Verify successful response
+          if grep -q '"statusCode": 200' response.json; then
+            echo "SUCCESS: Function test successful!"
+          else
+            echo "ERROR: Function test failed!"
+            exit 1
+          fi
+
+      - name: Cleanup
+        if: always()
+        run: |
+          # Clean up test files
+          rm -f test_payload.json response.json
+          
+          # Clean up Docker images to save space
+          docker system prune -f
+
+      - name: Deployment summary
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          echo "SUCCESS: TitleGenerationFunction Docker deployment completed successfully!"
+          echo "Function Name: ${{ env.FUNCTION_NAME }}"
+          echo "Region: ${{ env.AWS_REGION }}"
+          echo "Image URI: ${{ env.IMAGE_URI }}"
+          echo "Memory: 1024 MB"
+          echo "Timeout: 300 seconds"
