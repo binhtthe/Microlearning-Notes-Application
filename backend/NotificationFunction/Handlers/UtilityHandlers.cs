@@ -143,22 +143,32 @@ namespace NotificationFunction.Handlers
                 var pendingNotifications = await _notificationService.GetPendingNotificationsAsync();
                 var processedCount = 0;
 
+                Console.WriteLine($"[ProcessPendingNotificationsHandler] Found {pendingNotifications.Count} pending notifications to process");
+
                 foreach (var notification in pendingNotifications)
                 {
                     try
                     {
-                        // In a real implementation, this would send the notification via various channels
-                        // For now, we'll just mark them as sent
-                        Console.WriteLine($"[ProcessPendingNotificationsHandler] Processing notification {notification.NotificationId}");
-                        
-                        // Simulate notification delivery
-                        // In production, this would integrate with:
+                        Console.WriteLine($"[ProcessPendingNotificationsHandler] Processing notification {notification.NotificationId} for user {notification.UserId}");
+
+                        // In a real implementation, this would send the notification via various channels:
                         // - Push notification services (FCM, APNS)
                         // - Email services (SES, SendGrid)
                         // - SMS services (SNS)
                         // - WebSocket connections for real-time notifications
-                        
-                        processedCount++;
+
+                        // For now, we'll simulate successful delivery by marking as SENT
+                        var success = await _notificationService.MarkAsSentAsync(notification.NotificationId, notification.UserId);
+
+                        if (success)
+                        {
+                            Console.WriteLine($"[ProcessPendingNotificationsHandler] Successfully marked notification {notification.NotificationId} as SENT");
+                            processedCount++;
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[ProcessPendingNotificationsHandler] Failed to mark notification {notification.NotificationId} as SENT");
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -166,6 +176,7 @@ namespace NotificationFunction.Handlers
                     }
                 }
 
+                Console.WriteLine($"[ProcessPendingNotificationsHandler] Successfully processed {processedCount} notifications");
                 return processedCount;
             }
             catch (Exception ex)

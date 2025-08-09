@@ -250,6 +250,36 @@ namespace NotificationFunction.Services
             }
         }
 
+        public async Task<bool> MarkAsSentAsync(string notificationId, string userId)
+        {
+            try
+            {
+                await _notificationRepository.BulkUpdateStatusAsync(new List<string> { notificationId }, userId, "SENT");
+                Console.WriteLine($"[NotificationService] Marked notification {notificationId} as sent");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NotificationService] Error marking notification as sent: {ex.Message}");
+                return false;
+            }
+        }
+
+        public async Task<int> BulkMarkAsSentAsync(List<string> notificationIds, string userId)
+        {
+            try
+            {
+                await _notificationRepository.BulkUpdateStatusAsync(notificationIds, userId, "SENT");
+                Console.WriteLine($"[NotificationService] Bulk marked {notificationIds.Count} notifications as sent");
+                return notificationIds.Count;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NotificationService] Error bulk marking as sent: {ex.Message}");
+                return 0;
+            }
+        }
+
         public async Task<List<NotificationResponse>> GetPendingNotificationsAsync(DateTime? scheduledBefore = null)
         {
             try
