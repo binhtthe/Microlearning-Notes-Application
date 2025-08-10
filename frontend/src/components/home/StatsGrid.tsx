@@ -1,17 +1,18 @@
-import { Brain, Zap, Calendar, TrendingUp } from 'lucide-react'
+import { Brain, BookOpen, Calendar, FileText } from 'lucide-react'
 
 interface StatsGridProps {
   stats: {
     knowledgeHealth: number
     totalAtoms: number
     reviewStreak: number
-    weeklyProgress: number
+    totalNotes: number
   }
 }
 
 export default function StatsGrid({ stats }: StatsGridProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      {/* 1. Knowledge Health */}
       <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] hover:shadow-md transition-shadow">
         <div className="flex items-center justify-between">
           <div>
@@ -24,18 +25,33 @@ export default function StatsGrid({ stats }: StatsGridProps) {
         </div>
       </div>
 
+      {/* 2. Total Notes */}
       <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] hover:shadow-md transition-shadow">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm text-[var(--foreground-secondary)] mb-1">Total Atoms</p>
-            <p className="text-2xl font-semibold">{stats.totalAtoms}</p>
+            <p className="text-sm text-[var(--foreground-secondary)] mb-1">Total Notes</p>
+            <p className="text-2xl font-semibold text-blue-600">{stats.totalNotes}</p>
           </div>
-          <div className="p-3 bg-[var(--primary-light)] rounded-lg">
-            <Zap className="w-6 h-6 text-[var(--primary)]" />
+          <div className="p-3 bg-blue-100 rounded-lg">
+            <FileText className="w-6 h-6 text-blue-600" />
           </div>
         </div>
       </div>
 
+      {/* 3. Total Atoms */}
+      <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] hover:shadow-md transition-shadow">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-[var(--foreground-secondary)] mb-1">Total Atoms</p>
+            <p className="text-2xl font-semibold text-[var(--primary)]">{stats.totalAtoms}</p>
+          </div>
+          <div className="p-3 bg-[var(--primary-light)] rounded-lg">
+            <BookOpen className="w-6 h-6 text-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Review Streak */}
       <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] hover:shadow-md transition-shadow">
         <div className="flex items-center justify-between">
           <div>
@@ -44,18 +60,6 @@ export default function StatsGrid({ stats }: StatsGridProps) {
           </div>
           <div className="p-3 bg-[var(--warning-light)] rounded-lg">
             <Calendar className="w-6 h-6 text-[var(--warning)]" />
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] hover:shadow-md transition-shadow">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-[var(--foreground-secondary)] mb-1">Weekly Progress</p>
-            <p className="text-2xl font-semibold text-[var(--primary)]">{stats.weeklyProgress}%</p>
-          </div>
-          <div className="p-3 bg-[var(--primary-light)] rounded-lg">
-            <TrendingUp className="w-6 h-6 text-[var(--primary)]" />
           </div>
         </div>
       </div>

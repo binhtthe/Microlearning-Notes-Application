@@ -8,6 +8,7 @@ import {
 } from "@/services/unifiedReviewService";
 import { UIReviewAtom, convertToUIAtom } from "@/utils/unifiedReviewUtils";
 import { noteService, type Note } from "@/services/noteService";
+import { atomService } from "@/services/atomService";
 import { formatRelativeTime } from "@/utils/timezone";
 import { getCurrentUserId } from "@/utils/auth";
 // components/home/page.tsx - THÊM vào imports
@@ -47,6 +48,8 @@ export default function Dashboard() {
       created: string;
     }[]
   >([]);
+  const [totalNotesCount, setTotalNotesCount] = useState(0);
+  const [totalAtomsCount, setTotalAtomsCount] = useState(0);
   const { authState } = useAuthorization();
   const [showGlobalUpgradePopup, setShowGlobalUpgradePopup] = useState(false);
 
@@ -110,7 +113,7 @@ export default function Dashboard() {
       try {
         const userId = getCurrentUserId()
         const notes: Note[] = await noteService.getRecentNotesByUser(userId, 3)
-        
+
         // Get atom counts from statistics API for each note
         const notesWithAtomCounts = await Promise.all(
           notes.map(async (n) => {
@@ -118,10 +121,10 @@ export default function Dashboard() {
               // Get note statistics to get actual atom count
               const stats = await noteService.getNoteStatistics(n.id);
               const actualAtomCount = stats?.totalAtoms || n.atomCount || 0;
-              
+
               // Handle case where updatedAt is undefined
               const timeToUse = n.updatedAt || n.createdAt;
-              
+
               return {
                 id: n.id,
                 title: n.title,
@@ -132,7 +135,7 @@ export default function Dashboard() {
                 // Fallback to original atomCount
                 const atomCount = n.atomCount ?? 0;
                 const timeToUse = n.updatedAt || n.createdAt;
-                
+
                 return {
                   id: n.id,
                   title: n.title,
@@ -142,7 +145,7 @@ export default function Dashboard() {
               }
             })
           )
-          
+
           setRecentNotes(notesWithAtomCounts)
                 } catch {
           setRecentNotes([])
@@ -151,11 +154,41 @@ export default function Dashboard() {
       fetchRecentNotes()
     }, [])
 
+  // Fetch total notes count
+  useEffect(() => {
+    const fetchTotalNotesCount = async () => {
+      try {
+        const allNotes = await noteService.getAllNotes();
+        setTotalNotesCount(allNotes.length);
+      } catch (error) {
+        console.error("Error fetching total notes count:", error);
+        setTotalNotesCount(0);
+      }
+    };
+
+    fetchTotalNotesCount();
+  }, []);
+
+  // Fetch total atoms count
+  useEffect(() => {
+    const fetchTotalAtomsCount = async () => {
+      try {
+        const allAtoms = await atomService.getAllAtomsByUser();
+        setTotalAtomsCount(allAtoms.length);
+      } catch (error) {
+        console.error("Error fetching total atoms count:", error);
+        setTotalAtomsCount(0);
+      }
+    };
+
+    fetchTotalAtomsCount();
+  }, []);
+
   const stats = {
     knowledgeHealth: 88,
-    totalAtoms: 234,
+    totalAtoms: totalAtomsCount,
     reviewStreak: 12,
-    weeklyProgress: 85,
+    totalNotes: totalNotesCount,
   };
 
   return (
