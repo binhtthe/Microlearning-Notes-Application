@@ -40,7 +40,6 @@ public class Function
     private readonly PermanentlyDeleteAtomHandler _permanentlyDeleteAtomHandler;
     private readonly ExportAtomHandler _exportAtomHandler;
     private readonly BatchSoftDeleteAtomsHandler _batchSoftDeleteAtomsHandler;
-    private readonly UpdateAtomPositionHandler _updateAtomPositionHandler;
     private readonly GetTrashedAtomsByNoteHandler _getTrashedAtomsByNoteHandler;
     private readonly BatchPermanentlyDeleteAtomsHandler _batchPermanentlyDeleteAtomsHandler;
     private readonly BatchRestoreAtomsFromTrashHandler _batchRestoreAtomsFromTrashHandler;
@@ -119,7 +118,6 @@ public class Function
         _permanentlyDeleteAtomHandler = new PermanentlyDeleteAtomHandler(_atomService);
         _exportAtomHandler = new ExportAtomHandler(atomRepository);
         _batchSoftDeleteAtomsHandler = new BatchSoftDeleteAtomsHandler(_atomService);
-        _updateAtomPositionHandler = new UpdateAtomPositionHandler(_atomService);
         _getTrashedAtomsByNoteHandler = new GetTrashedAtomsByNoteHandler(_atomService);
         _batchPermanentlyDeleteAtomsHandler = new BatchPermanentlyDeleteAtomsHandler(_atomService);
         _batchRestoreAtomsFromTrashHandler = new BatchRestoreAtomsFromTrashHandler(_atomService);
