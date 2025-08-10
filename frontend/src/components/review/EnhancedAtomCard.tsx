@@ -1,7 +1,7 @@
 import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/Button';
 import { Clock, TrendingUp, BarChart3, Brain, Star } from 'lucide-react';
 import { ReviewAtom, AtomLevelStatistics } from '@/services/unifiedReviewService';
 import { levelStatisticsService } from '@/services/levelStatisticsService';
