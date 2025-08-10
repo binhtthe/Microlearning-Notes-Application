@@ -293,7 +293,8 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     ["AttemptId"] = new AttributeValue { S = attempt.AttemptId },
                     ["SessionId"] = new AttributeValue { S = sessionId },
-                    ["AtomId"] = new AttributeValue { S = atomId ?? "" },
+                    ["AtomId"] = new AttributeValue { S = attempt.AtomId ?? atomId ?? "" },
+                    ["UserId"] = new AttributeValue { S = attempt.UserId ?? "" },
                     ["Level"] = new AttributeValue { N = attempt.Level.ToString() },
                     ["AttemptNumber"] = new AttributeValue { N = attempt.AttemptNumber.ToString() },
                     ["Timestamp"] = new AttributeValue { S = attempt.Timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },

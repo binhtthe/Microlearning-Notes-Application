@@ -61,8 +61,11 @@ public class Function
         var sessionDataService = new UnifiedSessionDataService(_dynamoDbClient);
         var sessionCleanupService = new UnifiedSessionCleanupService(_dynamoDbClient, sessionDataService);
 
+        // Initialize level statistics service with DynamoDB client for real statistics
+        var levelStatisticsService = new AtomLevelStatisticsService(_dynamoDbClient);
+
         // Initialize the Service with both repositories and session cleanup service
-        _atomService = new AtomService(atomRepository, noteRepository, null, sessionCleanupService);
+        _atomService = new AtomService(atomRepository, noteRepository, null, sessionCleanupService, levelStatisticsService);
 
         // Initialize Knowledge Extraction Service
         var knowledgeExtractionService = new Services.KnowledgeExtractionService();

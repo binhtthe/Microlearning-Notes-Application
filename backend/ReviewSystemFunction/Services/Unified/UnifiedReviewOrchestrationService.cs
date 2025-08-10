@@ -1825,6 +1825,8 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     AttemptId = Guid.NewGuid().ToString(),
                     QuestionId = currentAtom.CurrentQuestion?.QuestionId, // Link to specific question
+                    AtomId = request.AtomId, // Add AtomId for statistics
+                    UserId = request.UserId, // Add UserId for statistics
                     AttemptNumber = GetCurrentAttemptNumber(currentAtom, request.Level),
                     Level = request.Level,
                     Timestamp = DateTime.UtcNow,

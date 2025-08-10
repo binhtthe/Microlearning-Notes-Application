@@ -94,6 +94,8 @@ namespace Common.Models
     {
         public string AttemptId { get; set; }
         public string QuestionId { get; set; } // Link to specific question in UnifiedSessionQuestions
+        public string AtomId { get; set; } // Added for statistics and filtering
+        public string UserId { get; set; } // Added for statistics and filtering
         public int AttemptNumber { get; set; } // 1, 2, 3 for Level 1; always 1 for Level 2&3
         public int Level { get; set; } // 1, 2, or 3
         public DateTime Timestamp { get; set; }
