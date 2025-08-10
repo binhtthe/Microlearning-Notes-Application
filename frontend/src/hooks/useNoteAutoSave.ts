@@ -90,7 +90,7 @@ export function useNoteAutoSave({
     try {
       if (savedNoteId) {
         // Update existing note - allow empty title (server will auto-generate if needed)
-        const noteTitle = title.trim();
+        const noteTitle = title.trim() === "Untitled document" ? "" : title.trim();
         const noteContent = content.trim() || '.';
         const updateData = {
           id: savedNoteId,
@@ -117,7 +117,7 @@ export function useNoteAutoSave({
         }
       } else {
         // Create new note - allow empty title (server will auto-generate)
-        const noteTitle = title.trim();
+        const noteTitle = title.trim() === "Untitled document" ? "" : title.trim();
         const noteContent = content.trim() || '.';
         const noteData = {
           title: noteTitle,

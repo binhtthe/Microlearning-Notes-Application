@@ -85,13 +85,9 @@ export function useCreateNote() {
         return null;
       }
 
-      if (!documentTitle.trim()) {
-        showNotification(
-          "Title Required",
-          "Please add a title before saving the note.",
-          "error"
-        );
-        return null;
+      if (!documentTitle.trim() || documentTitle.trim() === "Untitled document") {
+        // Allow saving with "Untitled document" - server will auto-generate title
+        console.log("Saving note with auto-generated title");
       }
 
       // Kiểm tra authorization trước khi tạo note
@@ -105,7 +101,7 @@ export function useCreateNote() {
 
       try {
         const noteData = {
-          title: documentTitle.trim(), // Allow empty title - server will auto-generate
+          title: documentTitle.trim() === "Untitled document" ? "" : documentTitle.trim(), // Send empty title for auto-generation
           content: editor.getText(),
           format: "plain",
           tags: [],
