@@ -21,6 +21,7 @@ function TodaysAtomReviewPageContent() {
   const searchParams = useSearchParams()
   const [currentPage, setCurrentPage] = useState(1)
   const [reviewAtoms, setReviewAtoms] = useState<Atom[]>([])
+  const [rawReviewAtoms, setRawReviewAtoms] = useState<ReviewAtom[]>([]) // Store raw review atoms with level statistics
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reviewMetadata, setReviewMetadata] = useState<GetDueReviewsResponse | null>(null)
@@ -281,6 +282,9 @@ function TodaysAtomReviewPageContent() {
             console.log('📡 Fetching missing note titles...');
             const atomsWithTitles = await fetchNoteTitlesForAtoms(metadata.dueAtoms);
 
+            // Store raw review atoms with level statistics
+            setRawReviewAtoms(atomsWithTitles);
+
             // Convert ReviewAtom[] to Atom[]
             console.log('🔄 Converting Priority-based Atoms to UI Atoms...');
             const convertedAtoms = atomsWithTitles.map((atom, index) => convertReviewAtomToAtom(atom, index));
@@ -412,6 +416,7 @@ function TodaysAtomReviewPageContent() {
   const startIndex = (currentPage - 1) * atomsPerPage
   const endIndex = startIndex + atomsPerPage
   const currentAtoms = reviewAtoms.slice(startIndex, endIndex)
+  const currentRawAtoms = rawReviewAtoms.slice(startIndex, endIndex)
 
 
 
@@ -464,7 +469,16 @@ function TodaysAtomReviewPageContent() {
 
             {/* Atoms Grid */}
             {!loading && !error && reviewAtoms.length > 0 && (
-              <AtomGrid atoms={currentAtoms} />
+              <AtomGrid
+                atoms={currentAtoms}
+                reviewAtoms={currentRawAtoms}
+                useEnhancedCards={true}
+                onStartReview={(atomId) => {
+                  // Navigate to review session for this specific atom
+                  router.push(`/reviews/unified/session?atomId=${atomId}&sessionType=daily`);
+                }}
+                showReviewButton={true}
+              />
             )}
 
             {/* Pagination Controls */}

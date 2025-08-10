@@ -7,7 +7,7 @@ public class ReviewAtom
 {
     // Alias for AtomId to match SuperMemoService expectations
     public string Id => AtomId;
-    
+
     public required string AtomId { get; set; }
     public required string UserId { get; set; }
     public string Title { get; set; } // Optional title field
@@ -36,4 +36,51 @@ public class ReviewAtom
 
     // Current review level for this atom (1, 2, or 3) - indicates which level this atom is due for
     public int ReviewLevel { get; set; } = 1;
+
+    // Enhanced level statistics from UnifiedAttempts table
+    public AtomLevelStatistics LevelStatistics { get; set; } = new();
+}
+
+/// <summary>
+/// Comprehensive level statistics aggregated from UnifiedAttempts, UnifiedReviewSessions, and UnifiedSessionQuestions tables
+/// </summary>
+public class AtomLevelStatistics
+{
+    // Level 1 Statistics
+    public int Level1AttemptCount { get; set; } = 0;
+    public int Level1CorrectCount { get; set; } = 0;
+    public string LastLevel1QuestionType { get; set; }
+    public string LastLevel1Date { get; set; }
+    public int BestLevel1Score { get; set; } = 0;
+    public double Level1Mastery { get; set; } = 0.0; // 0.0 to 1.0
+
+    // Level 2 Statistics
+    public string LastLevel2QuestionType { get; set; }
+    public string LastLevel2Date { get; set; }
+    public int BestLevel2Score { get; set; } = 0;
+    public double Level2Mastery { get; set; } = 0.0; // 0.0 to 1.0
+    public bool Level3Unlocked { get; set; } = false;
+
+    // Level 3 Statistics
+    public string LastLevel3QuestionType { get; set; }
+    public string LastLevel3Date { get; set; }
+    public int LastLevel3Score { get; set; } = 0;
+    public double Level3Mastery { get; set; } = 0.0; // 0.0 to 1.0
+    public bool Level3Mastered { get; set; } = false;
+
+    // Overall Mastery
+    public bool HasAchievedFullMastery { get; set; } = false;
+
+    // Progression Status
+    public string Level1Status { get; set; } = "not_started"; // not_started, in_progress, completed, failed
+    public string Level2Status { get; set; } = "locked"; // locked, not_started, in_progress, completed, failed
+    public string Level3Status { get; set; } = "locked"; // locked, not_started, in_progress, completed, failed
+
+    // Current progression state
+    public int CurrentLevel { get; set; } = 1; // 1, 2, or 3
+    public int MaxLevel { get; set; } = 3;
+    public string LastReviewDate { get; set; }
+
+    // Calculated mastery percentage for display (0-100)
+    public int MasteryPercentage => (int)((Level1Mastery + Level2Mastery + Level3Mastery) / 3.0 * 100);
 }

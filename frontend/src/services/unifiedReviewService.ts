@@ -63,6 +63,46 @@ export interface ReviewStats {
   averageMastery: number;
 }
 
+export interface AtomLevelStatistics {
+  // Level 1 Statistics
+  level1AttemptCount: number;
+  level1CorrectCount: number;
+  lastLevel1QuestionType?: string;
+  lastLevel1Date?: string;
+  bestLevel1Score: number;
+  level1Mastery: number; // 0.0 to 1.0
+
+  // Level 2 Statistics
+  lastLevel2QuestionType?: string;
+  lastLevel2Date?: string;
+  bestLevel2Score: number;
+  level2Mastery: number; // 0.0 to 1.0
+  level3Unlocked: boolean;
+
+  // Level 3 Statistics
+  lastLevel3QuestionType?: string;
+  lastLevel3Date?: string;
+  lastLevel3Score: number;
+  level3Mastery: number; // 0.0 to 1.0
+  level3Mastered: boolean;
+
+  // Overall Mastery
+  hasAchievedFullMastery: boolean;
+
+  // Progression Status
+  level1Status: string; // not_started, in_progress, completed, failed
+  level2Status: string; // locked, not_started, in_progress, completed, failed
+  level3Status: string; // locked, not_started, in_progress, completed, failed
+
+  // Current progression state
+  currentLevel: number; // 1, 2, or 3
+  maxLevel: number;
+  lastReviewDate?: string;
+
+  // Calculated mastery percentage for display (0-100)
+  masteryPercentage: number;
+}
+
 export interface ReviewAtom {
   atomId: string;
   userId: string;
@@ -79,6 +119,7 @@ export interface ReviewAtom {
   noteId?: string;
   noteTitle?: string;
   reviewLevel?: number;
+  levelStatistics?: AtomLevelStatistics;
 }
 
 export interface GetDueReviewsResponse {

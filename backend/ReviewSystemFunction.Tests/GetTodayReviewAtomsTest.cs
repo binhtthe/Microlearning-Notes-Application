@@ -92,7 +92,7 @@ namespace ReviewSystemFunction.Tests
                     return CreateSuccessResponse(emptyResponse, "No atoms available for review today", context);
                 }
 
-                // Convert unified atoms to ReviewAtom format
+                // Convert unified atoms to ReviewAtom format with enhanced level statistics
                 var reviewAtoms = atomsForReview.Select(atom => new ReviewAtom
                 {
                     AtomId = atom.AtomId,
@@ -107,6 +107,43 @@ namespace ReviewSystemFunction.Tests
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                     NoteId = atom.NoteId ?? string.Empty,
                     ReviewLevel = atom.CurrentLevel,
+                    LevelStatistics = new AtomLevelStatistics
+                    {
+                        // Level 1 Statistics
+                        Level1AttemptCount = atom.Level1AttemptCount,
+                        Level1CorrectCount = atom.Level1CorrectCount,
+                        LastLevel1QuestionType = atom.LastLevel1QuestionType,
+                        LastLevel1Date = atom.LastLevel1Date,
+                        BestLevel1Score = atom.BestLevel1Score,
+                        Level1Mastery = atom.Level1Mastery,
+
+                        // Level 2 Statistics
+                        LastLevel2QuestionType = atom.LastLevel2QuestionType,
+                        LastLevel2Date = atom.LastLevel2Date,
+                        BestLevel2Score = atom.BestLevel2Score,
+                        Level2Mastery = atom.Level2Mastery,
+                        Level3Unlocked = atom.Level3Unlocked,
+
+                        // Level 3 Statistics
+                        LastLevel3QuestionType = atom.LastLevel3QuestionType,
+                        LastLevel3Date = atom.LastLevel3Date,
+                        LastLevel3Score = atom.LastLevel3Score,
+                        Level3Mastery = atom.Level3Mastery,
+                        Level3Mastered = atom.Level3Mastered,
+
+                        // Overall Mastery
+                        HasAchievedFullMastery = atom.HasAchievedFullMastery,
+
+                        // Progression Status
+                        Level1Status = atom.Level1Status,
+                        Level2Status = atom.Level2Status,
+                        Level3Status = atom.Level3Status,
+
+                        // Current progression state
+                        CurrentLevel = atom.CurrentLevel,
+                        MaxLevel = atom.MaxLevel,
+                        LastReviewDate = atom.LastReviewDate
+                    }
                 }).ToList();
 
                 // Calculate level counts
@@ -482,7 +519,29 @@ namespace ReviewSystemFunction.Tests
                     CurrentLevel = 1,
                     MaxLevel = 3,
                     DifficultyScore = 0.5,
-                    ImportanceScore = 0.7
+                    ImportanceScore = 0.7,
+                    // Level 1 Statistics
+                    Level1AttemptCount = 3,
+                    Level1CorrectCount = 2,
+                    LastLevel1QuestionType = "multiple_choice",
+                    LastLevel1Date = "2024-01-15",
+                    BestLevel1Score = 85,
+                    Level1Mastery = 0.85,
+                    // Level 2 Statistics
+                    BestLevel2Score = 0,
+                    Level2Mastery = 0.0,
+                    Level3Unlocked = false,
+                    // Level 3 Statistics
+                    LastLevel3Score = 0,
+                    Level3Mastery = 0.0,
+                    Level3Mastered = false,
+                    // Overall Mastery
+                    HasAchievedFullMastery = false,
+                    // Progression Status
+                    Level1Status = "completed",
+                    Level2Status = "not_started",
+                    Level3Status = "locked",
+                    LastReviewDate = "2024-01-15"
                 },
                 new UnifiedAtomForReview
                 {
@@ -496,7 +555,31 @@ namespace ReviewSystemFunction.Tests
                     CurrentLevel = 2,
                     MaxLevel = 3,
                     DifficultyScore = 0.6,
-                    ImportanceScore = 0.8
+                    ImportanceScore = 0.8,
+                    // Level 1 Statistics
+                    Level1AttemptCount = 2,
+                    Level1CorrectCount = 2,
+                    LastLevel1QuestionType = "flashcard",
+                    LastLevel1Date = "2024-01-14",
+                    BestLevel1Score = 95,
+                    Level1Mastery = 0.95,
+                    // Level 2 Statistics
+                    LastLevel2QuestionType = "essay",
+                    LastLevel2Date = "2024-01-15",
+                    BestLevel2Score = 78,
+                    Level2Mastery = 0.78,
+                    Level3Unlocked = true,
+                    // Level 3 Statistics
+                    LastLevel3Score = 0,
+                    Level3Mastery = 0.0,
+                    Level3Mastered = false,
+                    // Overall Mastery
+                    HasAchievedFullMastery = false,
+                    // Progression Status
+                    Level1Status = "completed",
+                    Level2Status = "in_progress",
+                    Level3Status = "not_started",
+                    LastReviewDate = "2024-01-15"
                 },
                 new UnifiedAtomForReview
                 {
@@ -510,7 +593,33 @@ namespace ReviewSystemFunction.Tests
                     CurrentLevel = 3,
                     MaxLevel = 3,
                     DifficultyScore = 0.7,
-                    ImportanceScore = 0.9
+                    ImportanceScore = 0.9,
+                    // Level 1 Statistics
+                    Level1AttemptCount = 1,
+                    Level1CorrectCount = 1,
+                    LastLevel1QuestionType = "true_false",
+                    LastLevel1Date = "2024-01-13",
+                    BestLevel1Score = 100,
+                    Level1Mastery = 1.0,
+                    // Level 2 Statistics
+                    LastLevel2QuestionType = "essay",
+                    LastLevel2Date = "2024-01-14",
+                    BestLevel2Score = 88,
+                    Level2Mastery = 0.88,
+                    Level3Unlocked = true,
+                    // Level 3 Statistics
+                    LastLevel3QuestionType = "application",
+                    LastLevel3Date = "2024-01-15",
+                    LastLevel3Score = 92,
+                    Level3Mastery = 0.92,
+                    Level3Mastered = true,
+                    // Overall Mastery
+                    HasAchievedFullMastery = true,
+                    // Progression Status
+                    Level1Status = "completed",
+                    Level2Status = "completed",
+                    Level3Status = "completed",
+                    LastReviewDate = "2024-01-15"
                 }
             };
         }
