@@ -6,7 +6,7 @@ import { API_URL } from "@/API/URIB";
 import { ChevronLeft, ChevronRight, Network } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import Notification from "@/components/common/Notification";
-import { NotificationData } from "@/types/notification";
+import { UINotificationData } from "@/types/notification";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 
@@ -62,7 +62,7 @@ function MindmapsEmptyState() {
 export default function MindmapsListPage() {
   const [mindmaps, setMindmaps] = useState<Mindmap[]>([]);
   const [loading, setLoading] = useState(false);
-  const [notification, setNotification] = useState<NotificationData | null>(null);
+  const [notification, setNotification] = useState<UINotificationData | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [mindmapsPerPage] = useState(4);

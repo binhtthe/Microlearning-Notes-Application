@@ -511,7 +511,7 @@ class UnifiedReviewService {
               status: sessionData.status,
               currentAtom: sessionData.currentAtom,
               metrics: sessionData.metrics,
-              allAtoms: sessionData.allAtoms,
+              atoms: sessionData.allAtoms || [],
               currentAtomIndex: sessionData.currentAtomIndex,
               sessionType: sessionData.sessionType,
               noteId: sessionData.noteId

@@ -66,8 +66,8 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
       
       if (response.success && response.data) {
         // Handle both API response formats: data.notifications or data.items
-        const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
-        setNotifications(notificationArray);
+        const notificationArray = (response.data as { notifications?: unknown[]; items?: unknown[] }).notifications || (response.data as { notifications?: unknown[]; items?: unknown[] }).items || [];
+        setNotifications(notificationArray as Notification[]);
       }
     } catch (error) {
       console.error('Error loading recent notifications:', error);

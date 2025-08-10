@@ -6,7 +6,7 @@ import Sidebar from '@/components/Sidebar';
 import NoteCard from '@/components/notes/NoteCard';
 import Notification from '@/components/common/Notification';
 import { ChevronLeft, ChevronRight, ArchiveRestore, Trash2 } from 'lucide-react';
-import { NotificationData } from '@/types/notification';
+import { UINotificationData } from '@/types/notification';
 
 interface ApiNote {
     noteId: string;
@@ -44,7 +44,7 @@ export default function ArchiveNotesPage() {
     const [loading, setLoading] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [notesPerPage] = useState(4);
-    const [notification, setNotification] = useState<NotificationData | null>(null);
+    const [notification, setNotification] = useState<UINotificationData | null>(null);
     const [showRecoverConfirm, setShowRecoverConfirm] = useState(false);
     const [pendingRecoverNoteId, setPendingRecoverNoteId] = useState<string | null>(null);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

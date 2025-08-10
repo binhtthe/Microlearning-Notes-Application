@@ -82,8 +82,7 @@ export function useAtomAutoSave({
         if (response && isMountedRef.current) {
           setSaveStatus('saved');
           // Pass the server title if available (may be auto-generated)
-          const serverTitle = typeof response === 'object' && response.title ? response.title : atomTitle;
-          onContentSaved(savedAtomId, serverTitle);
+          onContentSaved(savedAtomId, atomTitle);
 
           // Show "Auto-saved" status for 3 seconds, then hide
           statusTimeoutRef.current = window.setTimeout(() => {

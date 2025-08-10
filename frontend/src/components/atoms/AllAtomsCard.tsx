@@ -152,9 +152,9 @@ export default function AllAtomsCard({ atom, onDelete }: AllAtomsCardProps) {
       console.log('✅ [ALL ATOMS] Atom archived successfully:', result)
 
       // Call the onArchive callback if provided
-      if (onArchive) {
-        onArchive(atom.id)
-      }
+      // if (onArchive) {
+      //   onArchive(atom.id)
+      // }
 
     } catch (error) {
       console.error('❌ [ALL ATOMS] Error archiving atom:', error)

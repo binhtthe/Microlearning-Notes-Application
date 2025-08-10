@@ -6,7 +6,7 @@ import { Trash2, RotateCcw, FileText, BookOpen } from "lucide-react";
 import NoteCard from "@/components/notes/NoteCard";
 import Notification from "@/components/common/Notification";
 import Sidebar from "@/components/Sidebar";
-import { NotificationData } from "@/types/notification";
+import { UINotificationData } from "@/types/notification";
 import DeleteConfirmationModal from "@/components/notes/DeleteConfirmationModal";
 import PaginationControls from '@/components/review/PaginationControls';
 import RestoreNoteWithAtomsModal from '@/components/notes/RestoreNoteWithAtomsModal';
@@ -48,14 +48,14 @@ export default function RecycleBinPage() {
   // Note states
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadingNote, setLoadingNote] = useState(false);
-  const [notificationNote, setNotificationNote] = useState<NotificationData | null>(null);
+  const [notificationNote, setNotificationNote] = useState<UINotificationData | null>(null);
   // Thêm state cho modal mới
   const [showRestoreNoteWithAtomsModal, setShowRestoreNoteWithAtomsModal] = useState(false);
   const [pendingRestoreNoteIdForAtoms, setPendingRestoreNoteIdForAtoms] = useState<string | null>(null);
   // Atom states
   const [atoms, setAtoms] = useState<Atom[]>([]);
   const [loadingAtom, setLoadingAtom] = useState(false);
-  const [notificationAtom, setNotificationAtom] = useState<NotificationData | null>(null);
+  const [notificationAtom, setNotificationAtom] = useState<UINotificationData | null>(null);
   const [showRestoreModalAtom, setShowRestoreModalAtom] = useState(false);
   const [pendingRestoreIdAtom, setPendingRestoreIdAtom] = useState<string | null>(null);
   // Sidebar

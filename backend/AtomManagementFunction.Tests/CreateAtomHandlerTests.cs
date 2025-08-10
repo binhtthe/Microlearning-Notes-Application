@@ -38,7 +38,6 @@ namespace AtomManagementFunction.Tests
                 {
                     UserId = "user123",
                     Content = "Test atom content",
-                    ParentAtomId = "parent123",
                     NoteId = "note123",
                     Title = "Test Atom",
                     Type = "concept",
@@ -55,7 +54,6 @@ namespace AtomManagementFunction.Tests
                     AtomId = "atom123",
                     UserId = "user123",
                     Content = "Test atom content",
-                    ParentAtomId = "parent123",
                     NoteId = "note123",
                     Title = "Test Atom",
                     Type = "concept",

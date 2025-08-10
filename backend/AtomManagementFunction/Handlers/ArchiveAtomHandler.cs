@@ -41,11 +41,11 @@ namespace AtomManagementFunction.Handlers
                 context.Logger.LogInformation($"ArchiveAtomHandler - Processing atomId: {atomId}");
                 context.Logger.LogInformation($"ArchiveAtomHandler - Raw Request Body: {request.Body ?? "Body is null"}");
 
-                ArchiveAtomRequest archiveRequest;
+                BatchArchiveAtomsRequest archiveRequest;
 
                 try
                 {
-                    archiveRequest = JsonHelper.Deserialize<ArchiveAtomRequest>(request.Body);
+                    archiveRequest = JsonHelper.Deserialize<BatchArchiveAtomsRequest>(request.Body);
                 }
                 catch (Exception jsonEx)
                 {
@@ -58,9 +58,9 @@ namespace AtomManagementFunction.Handlers
                     };
                 }
 
-                if (archiveRequest == null)
+                if (archiveRequest == null || archiveRequest.Archive == null)
                 {
-                    context.Logger.LogWarning("Invalid request - missing request body");
+                    context.Logger.LogWarning("Invalid request - missing request body or Archive property");
                     return new APIGatewayHttpApiV2ProxyResponse
                     {
                         StatusCode = 400,
@@ -76,11 +76,11 @@ namespace AtomManagementFunction.Handlers
 
                 if (response.Success && response.UpdatedAtoms.Count > 0)
                 {
-                    var archiveResponse = new ArchiveAtomResponse
+                    var archiveResponse = new BatchArchiveAtomsResponse
                     {
-                        UpdatedAtom = response.UpdatedAtoms[0],
+                        UpdatedAtoms = response.UpdatedAtoms,
                         Success = true,
-                        Message = archiveRequest.Archive ? "Atom archived successfully" : "Atom unarchived successfully"
+                        Errors = response.Errors
                     };
 
                     return new APIGatewayHttpApiV2ProxyResponse

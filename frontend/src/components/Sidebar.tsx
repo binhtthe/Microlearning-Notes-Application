@@ -56,7 +56,7 @@ export default function Sidebar({
   const [internalSidebarCollapsed, setInternalSidebarCollapsed] =
     useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+
   const { avatar, setAvatar, userName, setUserName } = useUserContext();
   const { canCreateNote, authState } = useAuthorization();
   const [showUpgradePopupSidebar, setShowUpgradePopupSidebar] = useState(false);
@@ -149,27 +149,23 @@ export default function Sidebar({
 
         if (response.success && response.data) {
           // Handle both API response formats: data.notifications or data.items
-          const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
+          const notificationArray = (response.data as { notifications?: unknown[]; items?: unknown[] }).notifications || (response.data as { notifications?: unknown[]; items?: unknown[] }).items || [];
 
           if (Array.isArray(notificationArray)) {
-            setNotifications(notificationArray);
-            const unread = notificationArray.filter(n => n.status === 'PENDING' || n.status === 'SENT').length;
+            const unread = (notificationArray as Notification[]).filter(n => n.status === 'PENDING' || n.status === 'SENT').length;
             setUnreadCount(unread);
           } else {
             console.warn('No notifications array found in response:', response);
-            setNotifications([]);
             setUnreadCount(0);
           }
         } else {
           // Handle case where no data is returned or data is not in expected format
           console.warn('Unexpected notification response format:', response);
-          setNotifications([]);
           setUnreadCount(0);
         }
       } catch (error) {
         console.error('Failed to fetch notifications:', error);
         // Set safe defaults on error
-        setNotifications([]);
         setUnreadCount(0);
       }
     };
