@@ -166,14 +166,20 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Check if Level 1 is completed (3+ correct attempts)
+        /// Check if Level 1 is completed (best score >= 70, consistent with Level 2)
         /// </summary>
         private bool IsLevel1Completed(List<AttemptData> level1Attempts, ILambdaContext context)
         {
-            var correctAttempts = level1Attempts.Count(a => a.IsCorrect);
-            var isCompleted = correctAttempts >= 3;
-            
-            context.Logger.LogInformation($"[AtomLevelCalculation] Level 1 analysis: {correctAttempts} correct out of {level1Attempts.Count} total attempts. Completed: {isCompleted}");
+            if (level1Attempts.Count == 0)
+            {
+                context.Logger.LogInformation($"[AtomLevelCalculation] Level 1 analysis: No attempts found. Completed: false");
+                return false;
+            }
+
+            var bestScore = level1Attempts.Max(a => a.Score);
+            var isCompleted = bestScore >= 70;
+
+            context.Logger.LogInformation($"[AtomLevelCalculation] Level 1 analysis: Best score {bestScore} out of {level1Attempts.Count} attempts. Completed: {isCompleted}");
             return isCompleted;
         }
 

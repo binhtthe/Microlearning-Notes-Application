@@ -2743,6 +2743,64 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Get today's complete atom list for display purposes without filtering out reviewed atoms
+        /// This method returns all atoms that should be shown in the daily review list,
+        /// regardless of whether they have been reviewed today or not.
+        /// Used specifically for the daily atom list page to maintain consistency throughout the day.
+        /// </summary>
+        public async Task<List<UnifiedAtomForReview>> GetTodaysCompleteAtomListAsync(string userId, int maxAtoms, ILambdaContext context)
+        {
+            context.Logger.LogInformation($"[UnifiedReview] DAILY LIST - Getting complete atom list for user: {userId}, limit: {maxAtoms}");
+
+            try
+            {
+                // Load atoms from database using the session data service (basic data only)
+                var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 4, context);
+
+                if (!allAtoms.Any())
+                {
+                    context.Logger.LogWarning($"[UnifiedReview] No atoms found for user: {userId}");
+                    return new List<UnifiedAtomForReview>();
+                }
+
+                context.Logger.LogInformation($"[UnifiedReview] Loaded {allAtoms.Count} total atoms for user {userId}");
+
+                // DO NOT filter out reviewed atoms - this is the key difference from session creation
+                // We want to show a consistent daily list regardless of review completion status
+                context.Logger.LogInformation($"[UnifiedReview] Keeping all {allAtoms.Count} atoms for daily list display (no filtering by review status)");
+
+                // Calculate level for each atom using the new level calculation service
+                foreach (var atom in allAtoms)
+                {
+                    var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atom.AtomId, userId, context);
+
+                    // Update both CurrentLevel and ReviewLevel for consistency
+                    atom.CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel; // CurrentLevel caps at 3
+                    atom.ReviewLevel = calculatedLevel; // ReviewLevel can be 4 for completed
+
+                    // Update the database with the calculated level for future use
+                    await _levelCalculationService.UpdateAtomLevelInDatabaseAsync(atom.AtomId, calculatedLevel, context);
+                }
+
+                // Use unified data priority calculation for better accuracy
+                var atomPriorities = new Dictionary<string, double>();
+                foreach (var atom in allAtoms)
+                {
+                    atomPriorities[atom.AtomId] = await _priorityService.CalculateAtomPriorityFromUnifiedDataAsync(atom, context);
+                }
+
+                // Implement dynamic quota system from Priority.md but return all atoms for display
+                // For daily list display, we want to show more atoms than just the session limit
+                return GetReviewAtomsWithDynamicQuota(allAtoms, atomPriorities, maxAtoms, context);
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error getting complete daily atom list: {ex.Message}");
+                throw;
+            }
+        }
+
+        /// <summary>
         /// Implement dynamic quota system from Priority.md
         /// Uses the exact algorithm specified in Priority.md with proper bounds and adjustment logic
         /// </summary>

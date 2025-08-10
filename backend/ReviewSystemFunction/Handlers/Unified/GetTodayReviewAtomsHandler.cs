@@ -49,8 +49,9 @@ namespace ReviewSystemFunction.Handlers.Unified
 
                 context.Logger.LogInformation($"[GetTodayReviewAtoms] Getting today's atoms for user: {userId} with limit: {maxAtoms}");
 
-                // Get today's review atoms using the same priority algorithm as session creation
-                var atomsForReview = await _unifiedReviewService.GetAtomsForUnifiedReviewAsync(userId, maxAtoms, context);
+                // Get today's complete atom list for display (without filtering out reviewed atoms)
+                // This ensures the daily atom list remains consistent throughout the day
+                var atomsForReview = await _unifiedReviewService.GetTodaysCompleteAtomListAsync(userId, maxAtoms, context);
 
                 if (!atomsForReview.Any())
                 {

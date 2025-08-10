@@ -518,23 +518,18 @@ namespace ReviewSystemFunction.Services.Unified
                 atom.HasAchievedFullMastery = atom.Level1Mastery >= 0.8 && atom.Level2Mastery >= 0.8 && atom.Level3Mastery >= 0.5;
 
                 // Update level status fields based on attempt statistics
-                // Level 1 Status: completed if 3+ correct attempts, failed if 3+ attempts with <3 correct, not_started if no attempts
-                context.Logger.LogInformation($"[UnifiedSessionData] Level 1 status calculation for {atom.AtomId}: AttemptCount={atom.Level1AttemptCount}, CorrectCount={atom.Level1CorrectCount}");
+                // Level 1 Status: completed if best score >= 70 (consistent with Level 2), failed if attempted but score < 70, not_started if no attempts
+                context.Logger.LogInformation($"[UnifiedSessionData] Level 1 status calculation for {atom.AtomId}: AttemptCount={atom.Level1AttemptCount}, BestScore={atom.BestLevel1Score}");
 
-                if (atom.Level1AttemptCount >= 3 && atom.Level1CorrectCount >= 3)
+                if (atom.BestLevel1Score >= 70)
                 {
                     atom.Level1Status = "completed";
-                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to completed for {atom.AtomId}");
-                }
-                else if (atom.Level1AttemptCount >= 3)
-                {
-                    atom.Level1Status = "failed";
-                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to failed for {atom.AtomId}");
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to completed for {atom.AtomId} (score: {atom.BestLevel1Score})");
                 }
                 else if (atom.Level1AttemptCount > 0)
                 {
-                    atom.Level1Status = "in_progress";
-                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to in_progress for {atom.AtomId}");
+                    atom.Level1Status = "failed";
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to failed for {atom.AtomId} (score: {atom.BestLevel1Score})");
                 }
                 else
                 {

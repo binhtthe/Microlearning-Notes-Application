@@ -183,6 +183,17 @@ namespace ReviewSystemFunction.Services.Unified
             string userId,
             int maxAtoms,
             ILambdaContext context);
+
+        /// <summary>
+        /// Get today's complete atom list for display purposes without filtering out reviewed atoms
+        /// This method returns all atoms that should be shown in the daily review list,
+        /// regardless of whether they have been reviewed today or not.
+        /// Used specifically for the daily atom list page to maintain consistency throughout the day.
+        /// </summary>
+        Task<List<UnifiedAtomForReview>> GetTodaysCompleteAtomListAsync(
+            string userId,
+            int maxAtoms,
+            ILambdaContext context);
     }
 
     /// <summary>
