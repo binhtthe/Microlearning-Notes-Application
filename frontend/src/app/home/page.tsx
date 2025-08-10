@@ -24,7 +24,7 @@ import RecentNotesSection from "@/components/home/RecentNotesSection";
 import QuickActionsSection from "@/components/home/QuickActionsSection";
 import LearningActivitySection from "@/components/home/LearningActivitySection";
 import LearningInsightsSection from "@/components/home/LearningInsightsSection";
-import NotificationTester from '@/components/notifications/NotificationTester'
+
 
 interface JwtPayload {
   email: string;
@@ -239,10 +239,7 @@ export default function Dashboard() {
           {/* Learning Insights */}
           <LearningInsightsSection />
 
-          {/* Notification Tester - TEMPORARY */}
-          <div className="mt-8">
-            <NotificationTester />
-          </div>
+
         </div>
       </main>
 
