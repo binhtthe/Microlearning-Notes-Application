@@ -44,6 +44,7 @@ namespace ReviewSystemFunction.Services.Unified
         private readonly string _level3EvaluationApiUrl;
         private readonly IUnifiedSessionQuestionService _questionService;
         private readonly IUnifiedAtomPriorityService _priorityService;
+        private readonly IAtomLevelCalculationService _levelCalculationService;
         private readonly EnhancedQuestionStorageService _enhancedQuestionStorage;
 
         public UnifiedReviewOrchestrationService(
@@ -54,7 +55,8 @@ namespace ReviewSystemFunction.Services.Unified
             INoteRepository noteRepository,
             HttpClient httpClient,
             IUnifiedSessionQuestionService questionService,
-            IUnifiedAtomPriorityService priorityService)
+            IUnifiedAtomPriorityService priorityService,
+            IAtomLevelCalculationService levelCalculationService)
         {
             _dynamoDbClient = dynamoDbClient;
             _sessionDataService = sessionDataService;
@@ -64,6 +66,7 @@ namespace ReviewSystemFunction.Services.Unified
             _httpClient = httpClient;
             _questionService = questionService;
             _priorityService = priorityService;
+            _levelCalculationService = levelCalculationService;
 
             // Initialize enhanced question storage service
             var unifiedSessionQuestionsTableName = Environment.GetEnvironmentVariable("UNIFIED_SESSION_QUESTIONS_TABLE") ?? "UnifiedSessionQuestions";
@@ -2598,6 +2601,7 @@ namespace ReviewSystemFunction.Services.Unified
         public async Task<List<UnifiedAtomForReview>> GetAtomsForUnifiedReviewAsync(string userId, int maxAtoms, ILambdaContext context)
         {
             context.Logger.LogInformation($"[UnifiedReview] NEW LOGIC - Getting atoms for unified review for user: {userId}, limit: {maxAtoms}");
+            context.Logger.LogInformation($"[UnifiedReview] DEBUG - Method GetAtomsForUnifiedReviewAsync called - DEPLOYMENT TEST 123456");
 
             try
             {
@@ -2623,6 +2627,40 @@ namespace ReviewSystemFunction.Services.Unified
                 }
 
                 context.Logger.LogInformation($"[UnifiedReview] Filtered to {unreviewedAtoms.Count} atoms not reviewed today");
+
+
+
+                // BEFORE PRIORITY CALCULATION - Update levels first
+                context.Logger.LogInformation($"[UnifiedReview] BEFORE priority calculation - updating levels for {unreviewedAtoms.Count} atoms");
+
+                // Calculate accurate review levels using the new level calculation service
+                try
+                {
+                    foreach (var atom in unreviewedAtoms)
+                    {
+                        try
+                        {
+                            // Calculate the accurate review level based on attempt history
+                            var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atom.AtomId, userId, context);
+                            context.Logger.LogInformation($"[UnifiedReview] Atom {atom.AtomId} calculated level: {calculatedLevel}, original: {atom.CurrentLevel}");
+
+                            // Update both CurrentLevel and ReviewLevel for consistency
+                            atom.CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel; // CurrentLevel caps at 3
+                            atom.ReviewLevel = calculatedLevel; // ReviewLevel can be 4 for completed
+
+                            context.Logger.LogInformation($"[UnifiedReview] Updated atom {atom.AtomId} to CurrentLevel={atom.CurrentLevel}, ReviewLevel={atom.ReviewLevel}");
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger.LogError($"[UnifiedReview] Error calculating level for atom {atom.AtomId}: {ex.Message}");
+                            // Continue with original level if calculation fails
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    context.Logger.LogError($"[UnifiedReview] MAJOR ERROR in level calculation: {ex.Message}");
+                }
 
                 // Calculate priorities for all unreviewed atoms using dedicated priority service
                 var atomPriorities = await _priorityService.CalculateAtomPrioritiesAsync(unreviewedAtoms, context);
@@ -2673,12 +2711,18 @@ namespace ReviewSystemFunction.Services.Unified
                 context.Logger.LogInformation($"[UnifiedReview] Filtered to {unreviewedAtoms.Count} atoms not reviewed today");
 
                 // Calculate priorities for all unreviewed atoms using dedicated priority service
-                // Set default current level for atoms (this should be enhanced with actual level calculation)
+                // Calculate accurate review levels using the new level calculation service
                 foreach (var atom in unreviewedAtoms)
                 {
-                    // TODO: Implement unified data service for calculating current level
-                    // For now, use default level 1
-                    atom.CurrentLevel = 1;
+                    // Calculate the accurate review level based on attempt history
+                    var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atom.AtomId, userId, context);
+
+                    // Update both CurrentLevel and ReviewLevel for consistency
+                    atom.CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel; // CurrentLevel caps at 3
+                    atom.ReviewLevel = calculatedLevel; // ReviewLevel can be 4 for completed
+
+                    // Update the database with the calculated level for future use
+                    await _levelCalculationService.UpdateAtomLevelInDatabaseAsync(atom.AtomId, calculatedLevel, context);
                 }
 
                 // Use unified data priority calculation for better accuracy

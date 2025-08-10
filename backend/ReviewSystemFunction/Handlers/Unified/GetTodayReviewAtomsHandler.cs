@@ -85,7 +85,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     NoteId = atom.NoteId ?? string.Empty,
-                    ReviewLevel = atom.CurrentLevel,
+                    ReviewLevel = atom.ReviewLevel, // Use the calculated ReviewLevel from the new service
                     LevelStatistics = new AtomLevelStatistics
                     {
                         // Level 1 Statistics
@@ -124,10 +124,10 @@ namespace ReviewSystemFunction.Handlers.Unified
                         LastReviewDate = atom.LastReviewDate,
 
                         // Next review level information (calculated from actual attempt data)
-                        NextReviewLevel = NextReviewLevelService.DetermineNextReviewLevel(atom),
-                        NextReviewLevelText = NextReviewLevelService.GetNextReviewLevelDisplayText(atom),
-                        NextReviewStatusReason = NextReviewLevelService.GetNextReviewLevelInfo(atom).StatusReason,
-                        IsFullyCompleted = NextReviewLevelService.DetermineNextReviewLevel(atom) == 0
+                        NextReviewLevel = atom.ReviewLevel == 4 ? 0 : atom.ReviewLevel, // 0 means completed
+                        NextReviewLevelText = atom.ReviewLevel == 4 ? "Completed" : $"Level {atom.ReviewLevel}",
+                        NextReviewStatusReason = GetReviewStatusReason(atom.ReviewLevel),
+                        IsFullyCompleted = atom.ReviewLevel == 4
                     }
 
                 }).ToList();
@@ -183,6 +183,21 @@ namespace ReviewSystemFunction.Handlers.Unified
                 context.Logger.LogError($"[GetTodayReviewAtoms] Error extracting userId: {ex.Message}");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Get review status reason based on review level
+        /// </summary>
+        private string GetReviewStatusReason(int reviewLevel)
+        {
+            return reviewLevel switch
+            {
+                1 => "Ready for Level 1 review",
+                2 => "Level 1 completed, ready for Level 2",
+                3 => "Level 2 completed, ready for Level 3",
+                4 => "All levels completed",
+                _ => "Unknown status"
+            };
         }
 
         /// <summary>

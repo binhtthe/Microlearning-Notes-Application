@@ -50,6 +50,7 @@ namespace ReviewSystemFunction
             var noteRepository = new NoteRepository(_dynamoDbClient);
             var unifiedSessionQuestionService = new UnifiedSessionQuestionService(_dynamoDbClient);
             var unifiedAtomPriorityService = new UnifiedAtomPriorityService();
+            var atomLevelCalculationService = new AtomLevelCalculationService(_dynamoDbClient);
 
             // Initialize the main unified orchestration service
             _unifiedReviewOrchestrationService = new UnifiedReviewOrchestrationService(
@@ -60,7 +61,8 @@ namespace ReviewSystemFunction
                 noteRepository,
                 httpClient,
                 unifiedSessionQuestionService,
-                unifiedAtomPriorityService);
+                unifiedAtomPriorityService,
+                atomLevelCalculationService);
 
             // Initialize unified handlers
             _startUnifiedSessionHandler = new StartUnifiedSessionHandler(_unifiedReviewOrchestrationService);

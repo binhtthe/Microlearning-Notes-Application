@@ -314,6 +314,13 @@ namespace Common.Models
         // Current progression state
         public int CurrentLevel { get; set; } = 1; // 1, 2, or 3
         public int MaxLevel { get; set; } = 3;
+
+        /// <summary>
+        /// Review level stored in database (1, 2, 3, or 4 for completed)
+        /// This is the authoritative level that should be displayed in UI
+        /// </summary>
+        public int ReviewLevel { get; set; } = 1;
+
         // Priority field removed - calculated dynamically from UnifiedAttempts table
         public string LastReviewDate { get; set; }
 

@@ -321,6 +321,15 @@ namespace ReviewSystemFunction.Services.Unified
             ILambdaContext context);
 
         /// <summary>
+        /// Calculate current statistics from UnifiedAttempts table for priority calculation
+        /// Calculates Level1AttemptCount, Level2Mastery, Level3Mastery, etc. from attempt history
+        /// </summary>
+        Task CalculateAtomStatisticsFromAttemptsAsync(
+            UnifiedAtomForReview atom,
+            string userId,
+            ILambdaContext context);
+
+        /// <summary>
         /// Load atoms for review with their current progression state
         /// </summary>
         Task<List<UnifiedAtomForReview>> LoadAtomsForReviewAsync(

@@ -247,12 +247,12 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedSessionData] Checking if atom {atomId} was reviewed today ({todayStart} to {todayEnd})");
 
-                // Scan UnifiedAttempts table for today's attempts for this atom
+                // Scan UnifiedAttempts table for today's attempts for this atom by this user
                 // Note: This could be optimized with a GSI on AtomId-Timestamp in the future
                 var request = new ScanRequest
                 {
                     TableName = _unifiedAttemptsTableName,
-                    FilterExpression = "AtomId = :atomId AND #timestamp >= :todayStart AND #timestamp < :todayEnd",
+                    FilterExpression = "AtomId = :atomId AND #timestamp >= :todayStart AND #timestamp < :todayEnd AND (UserId = :userId OR attribute_not_exists(UserId))",
                     ExpressionAttributeNames = new Dictionary<string, string>
                     {
                         ["#timestamp"] = "Timestamp"
@@ -261,7 +261,8 @@ namespace ReviewSystemFunction.Services.Unified
                     {
                         [":atomId"] = new AttributeValue { S = atomId },
                         [":todayStart"] = new AttributeValue { S = todayStart },
-                        [":todayEnd"] = new AttributeValue { S = todayEnd }
+                        [":todayEnd"] = new AttributeValue { S = todayEnd },
+                        [":userId"] = new AttributeValue { S = userId }
                     },
                     Limit = 1 // We only need to know if any attempts exist
                 };
@@ -379,6 +380,7 @@ namespace ReviewSystemFunction.Services.Unified
                         Tags = item.ContainsKey("Tags") ? item["Tags"].SS?.ToList() ?? new List<string>() : new List<string>(),
                         CurrentLevel = item.ContainsKey("CurrentLevel") ? int.Parse(item["CurrentLevel"].N) : 1,
                         MaxLevel = item.ContainsKey("MaxLevel") ? int.Parse(item["MaxLevel"].N) : 3,
+                        ReviewLevel = item.ContainsKey("ReviewLevel") ? int.Parse(item["ReviewLevel"].N) : 1,
                         // Priority field removed - calculated dynamically from UnifiedAttempts table
                         LastReviewDate = item.ContainsKey("LastReviewDate") ? item["LastReviewDate"].S : null,
 
@@ -451,15 +453,16 @@ namespace ReviewSystemFunction.Services.Unified
         /// Calculate current statistics from UnifiedAttempts table for priority calculation
         /// Calculates Level1AttemptCount, Level2Mastery, Level3Mastery, etc. from attempt history
         /// </summary>
-        private async Task CalculateAtomStatisticsFromAttemptsAsync(UnifiedAtomForReview atom, string userId, ILambdaContext context)
+        public async Task CalculateAtomStatisticsFromAttemptsAsync(UnifiedAtomForReview atom, string userId, ILambdaContext context)
         {
             try
             {
                 // Query UnifiedAttempts table for this atom's attempt history
+                // Handle backward compatibility: some attempts may not have UserId field
                 var request = new ScanRequest
                 {
                     TableName = _unifiedAttemptsTableName,
-                    FilterExpression = "AtomId = :atomId AND UserId = :userId",
+                    FilterExpression = "AtomId = :atomId AND (UserId = :userId OR attribute_not_exists(UserId))",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":atomId"] = new AttributeValue { S = atom.AtomId },
@@ -514,7 +517,68 @@ namespace ReviewSystemFunction.Services.Unified
                 // Calculate overall mastery
                 atom.HasAchievedFullMastery = atom.Level1Mastery >= 0.8 && atom.Level2Mastery >= 0.8 && atom.Level3Mastery >= 0.5;
 
-                context.Logger.LogInformation($"[UnifiedSessionData] Calculated statistics for atom {atom.AtomId}: L1={atom.Level1AttemptCount} attempts, L2={atom.Level2Mastery:F2} mastery, L3={atom.Level3Mastery:F2} mastery");
+                // Update level status fields based on attempt statistics
+                // Level 1 Status: completed if 3+ correct attempts, failed if 3+ attempts with <3 correct, not_started if no attempts
+                context.Logger.LogInformation($"[UnifiedSessionData] Level 1 status calculation for {atom.AtomId}: AttemptCount={atom.Level1AttemptCount}, CorrectCount={atom.Level1CorrectCount}");
+
+                if (atom.Level1AttemptCount >= 3 && atom.Level1CorrectCount >= 3)
+                {
+                    atom.Level1Status = "completed";
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to completed for {atom.AtomId}");
+                }
+                else if (atom.Level1AttemptCount >= 3)
+                {
+                    atom.Level1Status = "failed";
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to failed for {atom.AtomId}");
+                }
+                else if (atom.Level1AttemptCount > 0)
+                {
+                    atom.Level1Status = "in_progress";
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to in_progress for {atom.AtomId}");
+                }
+                else
+                {
+                    atom.Level1Status = "not_started";
+                    context.Logger.LogInformation($"[UnifiedSessionData] Set Level1Status to not_started for {atom.AtomId}");
+                }
+
+                // Level 2 Status: completed if best score >= 70, failed if attempted but score < 70, locked if Level 1 not completed
+                if (atom.Level1Status != "completed")
+                {
+                    atom.Level2Status = "locked";
+                }
+                else if (atom.BestLevel2Score >= 70)
+                {
+                    atom.Level2Status = "completed";
+                }
+                else if (level2Attempts.Any())
+                {
+                    atom.Level2Status = "failed";
+                }
+                else
+                {
+                    atom.Level2Status = "not_started";
+                }
+
+                // Level 3 Status: completed if best score >= 50, failed if attempted but score < 50, locked if Level 2 not completed
+                if (atom.Level2Status != "completed")
+                {
+                    atom.Level3Status = "locked";
+                }
+                else if (atom.LastLevel3Score >= 50)
+                {
+                    atom.Level3Status = "completed";
+                }
+                else if (level3Attempts.Any())
+                {
+                    atom.Level3Status = "failed";
+                }
+                else
+                {
+                    atom.Level3Status = "not_started";
+                }
+
+                context.Logger.LogInformation($"[UnifiedSessionData] Calculated statistics for atom {atom.AtomId}: L1={atom.Level1AttemptCount} attempts ({atom.Level1Status}), L2={atom.Level2Mastery:F2} mastery ({atom.Level2Status}), L3={atom.Level3Mastery:F2} mastery ({atom.Level3Status})");
             }
             catch (Exception ex)
             {
