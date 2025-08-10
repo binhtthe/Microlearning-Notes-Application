@@ -2747,6 +2747,7 @@ namespace ReviewSystemFunction.Services.Unified
         /// This method returns all atoms that should be shown in the daily review list,
         /// regardless of whether they have been reviewed today or not.
         /// Used specifically for the daily atom list page to maintain consistency throughout the day.
+        /// LEVERAGES EXISTING UnifiedReviewSessions.AtomProgresses field as the source of truth for daily atom selection.
         /// </summary>
         public async Task<List<UnifiedAtomForReview>> GetTodaysCompleteAtomListAsync(string userId, int maxAtoms, ILambdaContext context)
         {
@@ -2754,6 +2755,47 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
+                // STEP 1: Check if there's an existing daily session for today
+                // The AtomProgresses field in this session contains the static daily atom selection
+                var existingDailySession = await FindTodaysActiveSessionAsync(userId, context);
+
+                if (existingDailySession != null && existingDailySession.AtomProgresses != null && existingDailySession.AtomProgresses.Any())
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING DAILY SESSION: {existingDailySession.SessionId}");
+                    context.Logger.LogInformation($"[UnifiedReview] Session contains {existingDailySession.AtomProgresses.Count} atoms - using as static daily list");
+
+                    // Convert AtomProgresses to UnifiedAtomForReview format
+                    var dailyAtomsFromSession = new List<UnifiedAtomForReview>();
+
+                    foreach (var atomProgress in existingDailySession.AtomProgresses)
+                    {
+                        // Calculate current level (may have changed during the day due to reviews)
+                        var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atomProgress.AtomId, userId, context);
+
+                        var atomForReview = new UnifiedAtomForReview
+                        {
+                            AtomId = atomProgress.AtomId,
+                            UserId = userId,
+                            Title = atomProgress.Title,
+                            Content = atomProgress.Content,
+                            NoteId = atomProgress.NoteId,
+                            CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel, // CurrentLevel caps at 3
+                            ReviewLevel = calculatedLevel, // ReviewLevel can be 4 for completed
+                            DifficultyScore = atomProgress.DifficultyScore,
+                            ImportanceScore = atomProgress.ImportanceScore
+                        };
+
+                        dailyAtomsFromSession.Add(atomForReview);
+                    }
+
+                    context.Logger.LogInformation($"[UnifiedReview] Returning {dailyAtomsFromSession.Count} atoms from existing daily session AtomProgresses");
+                    return dailyAtomsFromSession;
+                }
+
+                // STEP 2: No existing daily session found - this means no session has been started today yet
+                // In this case, we need to generate the daily atom selection that will be used when a session is created
+                context.Logger.LogInformation($"[UnifiedReview] ❌ NO EXISTING DAILY SESSION FOUND - generating preview of daily atom selection");
+
                 // Load atoms from database using the session data service (basic data only)
                 var allAtoms = await _sessionDataService.LoadAtomsForReviewAsync(userId, maxAtoms * 4, context);
 
@@ -2765,33 +2807,12 @@ namespace ReviewSystemFunction.Services.Unified
 
                 context.Logger.LogInformation($"[UnifiedReview] Loaded {allAtoms.Count} total atoms for user {userId}");
 
-                // DO NOT filter out reviewed atoms - this is the key difference from session creation
-                // We want to show a consistent daily list regardless of review completion status
-                context.Logger.LogInformation($"[UnifiedReview] Keeping all {allAtoms.Count} atoms for daily list display (no filtering by review status)");
+                // Use the same atom selection logic that will be used when creating the session
+                // This ensures the preview matches what will be in the actual session
+                var atomsForReview = await GetAtomsForUnifiedReviewAsync(userId, maxAtoms, context);
 
-                // Calculate level for each atom using the new level calculation service
-                foreach (var atom in allAtoms)
-                {
-                    var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atom.AtomId, userId, context);
-
-                    // Update both CurrentLevel and ReviewLevel for consistency
-                    atom.CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel; // CurrentLevel caps at 3
-                    atom.ReviewLevel = calculatedLevel; // ReviewLevel can be 4 for completed
-
-                    // Update the database with the calculated level for future use
-                    await _levelCalculationService.UpdateAtomLevelInDatabaseAsync(atom.AtomId, calculatedLevel, context);
-                }
-
-                // Use unified data priority calculation for better accuracy
-                var atomPriorities = new Dictionary<string, double>();
-                foreach (var atom in allAtoms)
-                {
-                    atomPriorities[atom.AtomId] = await _priorityService.CalculateAtomPriorityFromUnifiedDataAsync(atom, context);
-                }
-
-                // Implement dynamic quota system from Priority.md but return all atoms for display
-                // For daily list display, we want to show more atoms than just the session limit
-                return GetReviewAtomsWithDynamicQuota(allAtoms, atomPriorities, maxAtoms, context);
+                context.Logger.LogInformation($"[UnifiedReview] Generated preview of {atomsForReview.Count} atoms that will be in today's session");
+                return atomsForReview;
             }
             catch (Exception ex)
             {
@@ -2799,6 +2820,8 @@ namespace ReviewSystemFunction.Services.Unified
                 throw;
             }
         }
+
+
 
         /// <summary>
         /// Implement dynamic quota system from Priority.md
