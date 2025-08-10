@@ -4,6 +4,7 @@ using Amazon.Lambda.Serialization.SystemTextJson;
 using Common.Helpers;
 using Common.Models;
 using Common.Responses;
+using Common.Services;
 using ReviewSystemFunction.Services.Unified;
 using System;
 using System.Collections.Generic;
@@ -120,7 +121,13 @@ namespace ReviewSystemFunction.Handlers.Unified
                         // Current progression state
                         CurrentLevel = atom.CurrentLevel,
                         MaxLevel = atom.MaxLevel,
-                        LastReviewDate = atom.LastReviewDate
+                        LastReviewDate = atom.LastReviewDate,
+
+                        // Next review level information (calculated from actual attempt data)
+                        NextReviewLevel = NextReviewLevelService.DetermineNextReviewLevel(atom),
+                        NextReviewLevelText = NextReviewLevelService.GetNextReviewLevelDisplayText(atom),
+                        NextReviewStatusReason = NextReviewLevelService.GetNextReviewLevelInfo(atom).StatusReason,
+                        IsFullyCompleted = NextReviewLevelService.DetermineNextReviewLevel(atom) == 0
                     }
 
                 }).ToList();

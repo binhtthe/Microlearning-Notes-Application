@@ -6,6 +6,7 @@ using Common.Models;
 using Common.Repositories;
 using Common.Requests;
 using Common.Responses;
+using Common.Services;
 using ReviewSystemFunction.Services;
 using ReviewSystemFunction.Services.Unified;
 using Amazon.Lambda.Core;
@@ -21,6 +22,7 @@ namespace AtomManagementFunction.Services
         private readonly INoteRepository _noteRepository;
         private readonly IThreeLevelSuperMemoService _threeLevelSuperMemoService;
         private readonly IUnifiedSessionCleanupService _sessionCleanupService;
+        private readonly AtomLevelStatisticsService _levelStatisticsService;
         private readonly LuceneSearchService _luceneSearchService = new LuceneSearchService(
             Environment.GetEnvironmentVariable("LUCENE_INDEX_PATH") ?? "/tmp/lucene-index",
             "micronotes-atom-index",
@@ -31,12 +33,14 @@ namespace AtomManagementFunction.Services
             IAtomRepository atomRepository,
             INoteRepository noteRepository = null,
             IThreeLevelSuperMemoService threeLevelSuperMemoService = null,
-            IUnifiedSessionCleanupService sessionCleanupService = null)
+            IUnifiedSessionCleanupService sessionCleanupService = null,
+            AtomLevelStatisticsService levelStatisticsService = null)
         {
             _atomRepository = atomRepository;
             _noteRepository = noteRepository;
             _threeLevelSuperMemoService = threeLevelSuperMemoService ?? new ThreeLevelSuperMemoService();
             _sessionCleanupService = sessionCleanupService;
+            _levelStatisticsService = levelStatisticsService ?? new AtomLevelStatisticsService();
         }
 
         /// <summary>
@@ -88,6 +92,44 @@ namespace AtomManagementFunction.Services
         }
 
         /// <summary>
+        /// Creates default level statistics for atoms without user context
+        /// </summary>
+        private AtomLevelStatistics CreateDefaultLevelStatistics()
+        {
+            return new AtomLevelStatistics
+            {
+                // Default level statistics (never reviewed)
+                Level1Status = "not_started",
+                Level2Status = "locked",
+                Level3Status = "locked",
+                Level1AttemptCount = 0,
+                Level1CorrectCount = 0,
+                LastLevel1QuestionType = "",
+                LastLevel1Date = "",
+                BestLevel1Score = 0,
+                LastLevel2QuestionType = "",
+                LastLevel2Date = "",
+                BestLevel2Score = 0,
+                Level3Unlocked = false,
+                LastLevel3QuestionType = "",
+                LastLevel3Date = "",
+                LastLevel3Score = 0,
+                Level3Mastered = false,
+                Level1Mastery = 0.0,
+                Level2Mastery = 0.0,
+                Level3Mastery = 0.0,
+                HasAchievedFullMastery = false,
+                CurrentLevel = 1,
+                MaxLevel = 3,
+                LastReviewDate = "",
+                NextReviewLevel = 1,
+                NextReviewLevelText = "Level 1",
+                NextReviewStatusReason = "Never reviewed",
+                IsFullyCompleted = false
+            };
+        }
+
+        /// <summary>
         /// Simple lambda context implementation for SuperMemo service calls
         /// </summary>
         private class SimpleLambdaContext : ILambdaContext
@@ -133,7 +175,10 @@ namespace AtomManagementFunction.Services
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
-                IsArchived = atom.IsArchived
+                IsArchived = atom.IsArchived,
+
+                // Include default level statistics (GetAllAtoms doesn't have userId context)
+                LevelStatistics = CreateDefaultLevelStatistics()
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -181,6 +226,9 @@ namespace AtomManagementFunction.Services
                 atoms = atoms.Where(a => a.Tags != null && a.Tags.Contains(tag)).ToList();
             }
 
+            // Enrich atoms with level statistics
+            var enrichedAtoms = await _levelStatisticsService.EnrichAtomsWithLevelStatisticsAsync(atoms, userId);
+
             // Create a dictionary to cache note titles
             var noteTitleCache = new Dictionary<string, string>();
 
@@ -215,23 +263,68 @@ namespace AtomManagementFunction.Services
                 }
             }
 
-            var atomResponses = atoms.Select(atom => new AtomResponse
+            var atomResponses = enrichedAtoms.Select(enrichedAtom => new AtomResponse
             {
-                AtomId = atom.AtomId,
-                UserId = atom.UserId,
-                NoteId = atom.NoteId,
-                NoteTitle = !string.IsNullOrEmpty(atom.NoteId) && noteTitleCache.ContainsKey(atom.NoteId)
-                    ? noteTitleCache[atom.NoteId]
+                AtomId = enrichedAtom.AtomId,
+                UserId = enrichedAtom.UserId,
+                NoteId = enrichedAtom.NoteId,
+                NoteTitle = !string.IsNullOrEmpty(enrichedAtom.NoteId) && noteTitleCache.ContainsKey(enrichedAtom.NoteId)
+                    ? noteTitleCache[enrichedAtom.NoteId]
                     : "No Source Note",
-                Title = atom.Title,
-                Content = atom.Content,
-                Type = atom.Type,
-                ImportanceScore = atom.ImportanceScore,
-                DifficultyScore = atom.DifficultyScore,
-                Tags = atom.Tags?.ToList() ?? new List<string>(),
-                CreatedAt = atom.CreatedAt,
-                UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
-                IsArchived = atom.IsArchived
+                Title = enrichedAtom.Title,
+                Content = enrichedAtom.Content,
+                Type = enrichedAtom.Type,
+                ImportanceScore = (decimal?)enrichedAtom.ImportanceScore,
+                DifficultyScore = (decimal?)enrichedAtom.DifficultyScore,
+                Tags = enrichedAtom.Tags?.ToList() ?? new List<string>(),
+                CreatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.CreatedAt.ToString(), out var createdAt) ? createdAt : DateTime.UtcNow,
+                UpdatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.UpdatedAt?.ToString(), out var updatedAt) ? updatedAt : DateTime.UtcNow,
+                IsArchived = atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.IsArchived ?? false,
+
+                // Include level statistics with next review level information
+                LevelStatistics = new AtomLevelStatistics
+                {
+                    // Level 1 Statistics
+                    Level1AttemptCount = enrichedAtom.Level1AttemptCount,
+                    Level1CorrectCount = enrichedAtom.Level1CorrectCount,
+                    LastLevel1QuestionType = enrichedAtom.LastLevel1QuestionType,
+                    LastLevel1Date = enrichedAtom.LastLevel1Date,
+                    BestLevel1Score = enrichedAtom.BestLevel1Score,
+                    Level1Mastery = enrichedAtom.Level1Mastery,
+
+                    // Level 2 Statistics
+                    LastLevel2QuestionType = enrichedAtom.LastLevel2QuestionType,
+                    LastLevel2Date = enrichedAtom.LastLevel2Date,
+                    BestLevel2Score = enrichedAtom.BestLevel2Score,
+                    Level2Mastery = enrichedAtom.Level2Mastery,
+                    Level3Unlocked = enrichedAtom.Level3Unlocked,
+
+                    // Level 3 Statistics
+                    LastLevel3QuestionType = enrichedAtom.LastLevel3QuestionType,
+                    LastLevel3Date = enrichedAtom.LastLevel3Date,
+                    LastLevel3Score = enrichedAtom.LastLevel3Score,
+                    Level3Mastery = enrichedAtom.Level3Mastery,
+                    Level3Mastered = enrichedAtom.Level3Mastered,
+
+                    // Overall Mastery
+                    HasAchievedFullMastery = enrichedAtom.HasAchievedFullMastery,
+
+                    // Progression Status
+                    Level1Status = enrichedAtom.Level1Status,
+                    Level2Status = enrichedAtom.Level2Status,
+                    Level3Status = enrichedAtom.Level3Status,
+
+                    // Current progression state
+                    CurrentLevel = enrichedAtom.CurrentLevel,
+                    MaxLevel = enrichedAtom.MaxLevel,
+                    LastReviewDate = enrichedAtom.LastReviewDate,
+
+                    // Next review level information (calculated from actual attempt data)
+                    NextReviewLevel = NextReviewLevelService.DetermineNextReviewLevel(enrichedAtom),
+                    NextReviewLevelText = NextReviewLevelService.GetNextReviewLevelDisplayText(enrichedAtom),
+                    NextReviewStatusReason = NextReviewLevelService.GetNextReviewLevelInfo(enrichedAtom).StatusReason,
+                    IsFullyCompleted = NextReviewLevelService.DetermineNextReviewLevel(enrichedAtom) == 0
+                }
             }).ToList();
 
             return new GetAllAtomsResponse

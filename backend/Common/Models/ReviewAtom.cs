@@ -81,6 +81,12 @@ public class AtomLevelStatistics
     public int MaxLevel { get; set; } = 3;
     public string LastReviewDate { get; set; }
 
+    // Next review level information
+    public int NextReviewLevel { get; set; } = 1; // The level that will be presented next (1, 2, 3, or 0 for completed)
+    public string NextReviewLevelText { get; set; } = "Level 1"; // Display text for next review level
+    public string NextReviewStatusReason { get; set; } = ""; // Reason why this level is next
+    public bool IsFullyCompleted { get; set; } = false; // True if all levels are completed
+
     // Calculated mastery percentage for display (0-100)
     public int MasteryPercentage => (int)((Level1Mastery + Level2Mastery + Level3Mastery) / 3.0 * 100);
 }

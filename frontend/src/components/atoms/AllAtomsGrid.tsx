@@ -1,4 +1,5 @@
 import AllAtomsCard from './AllAtomsCard'
+import { AtomLevelStatistics } from '@/services/levelStatisticsService'
 
 interface AllAtomsGridProps {
   atoms: Array<{
@@ -9,8 +10,6 @@ interface AllAtomsGridProps {
     source: string
     difficulty: number
     importance: number
-    // Legacy review fields removed - will be calculated by backend when needed:
-    // - lastReview, reviewCount
     masteryLevel: number
     category: string
     reviewLevel: number
@@ -18,6 +17,8 @@ interface AllAtomsGridProps {
     details: {
       estimatedStudyTime: string
     }
+    // Enhanced with level statistics for consistent display
+    levelStatistics?: AtomLevelStatistics
   }>,
   onDelete?: (atomId: string) => void
 }

@@ -318,6 +318,7 @@ export const atomService = {
         // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
         type?: string;
         level?: number;
+        levelStatistics?: Record<string, unknown>; // Level statistics from backend
       }) => ({
         id: atom.atomId || atom.id,
         title: atom.title || this.generateTitleFromContent(atom.content || ''),
@@ -331,7 +332,9 @@ export const atomService = {
         atomType: atom.type || 'concept',
         reviewLevel: atom.level || 1, // Use actual review level from database
         createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt
+        updatedAt: atom.updatedAt,
+        // Enhanced with level statistics for consistent next review level display
+        levelStatistics: atom.levelStatistics
         // Legacy review fields removed - calculated dynamically from backend:
         // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
       }));

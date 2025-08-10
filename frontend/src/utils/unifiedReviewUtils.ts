@@ -15,6 +15,8 @@ export interface UIReviewAtom {
   tags: string[]
   nextReview: string
   reviewLevel: number
+  // Enhanced with level statistics for consistent next review level display
+  levelStatistics?: Record<string, unknown> // Level statistics from backend
 }
 
 // Helper function to format relative time

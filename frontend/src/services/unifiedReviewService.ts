@@ -99,6 +99,12 @@ export interface AtomLevelStatistics {
   maxLevel: number;
   lastReviewDate?: string;
 
+  // Next review level information
+  nextReviewLevel: number; // The level that will be presented next (1, 2, 3, or 0 for completed)
+  nextReviewLevelText: string; // Display text for next review level
+  nextReviewStatusReason: string; // Reason why this level is next
+  isFullyCompleted: boolean; // True if all levels are completed
+
   // Calculated mastery percentage for display (0-100)
   masteryPercentage: number;
 }

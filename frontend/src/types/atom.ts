@@ -67,6 +67,8 @@ export interface UIAtom {
   reviewLevel?: number; // Added review level field
   createdAt?: string;
   updatedAt?: string;
+  // Enhanced with level statistics for consistent next review level display
+  levelStatistics?: Record<string, unknown>; // Level statistics from backend
   // Legacy review fields removed - calculated dynamically from backend:
   // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
 }

@@ -18,6 +18,7 @@ import {
 import { GetDueReviewsResponse } from "@/services/unifiedReviewService";
 import { useAuthorization } from "@/hooks/useAuthorization";
 import { UpgradePopup } from "@/components/notes/UpgradePopup";
+import { levelStatisticsService } from "@/services/levelStatisticsService";
 
 // Difficulty indicator component with single brain icon divided into 5 parts
 function DifficultyIndicator({ level }: { level: number }) {
@@ -392,18 +393,34 @@ export default function TodayReviewSection({
                                 Overdue
                               </span>
                             )}
+                            {/* Priority indicator for high-priority reviews */}
+                            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                            {atom.levelStatistics && levelStatisticsService.isHighPriorityReview(atom.levelStatistics as unknown as any) && (
+                              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-red-100 text-red-800 border border-red-300 animate-pulse">
+                                ⚡ Priority
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center mb-2">
                             <h3 className="text-base font-semibold text-gray-900 leading-relaxed">
                               {atom.title}
                             </h3>
-                            <span
-                              className={`ml-4 px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(
-                                atom.reviewLevel
-                              )}`}
-                            >
-                              Level {atom.reviewLevel}
-                            </span>
+                            {/* Next Review Level Badge */}
+                            {atom.levelStatistics ? (
+                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                              <span className={`ml-4 px-2 py-1 rounded-md text-xs font-medium border ${levelStatisticsService.getNextReviewLevelColor(atom.levelStatistics as unknown as any)}`}>
+                                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                                {levelStatisticsService.getNextReviewLevelIcon(atom.levelStatistics as unknown as any)} {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */ (atom.levelStatistics as unknown as any).nextReviewLevelText}
+                              </span>
+                            ) : (
+                              <span
+                                className={`ml-4 px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(
+                                  atom.reviewLevel
+                                )}`}
+                              >
+                                Level {atom.reviewLevel}
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center flex-wrap gap-2">
                             {/* Tags - Display max 2 tags with "More" if there are more */}

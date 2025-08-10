@@ -1,5 +1,6 @@
 import { ReviewAtom } from '@/services/unifiedReviewService'
 import { UIAtom } from '@/types/atom'
+import { AtomLevelStatistics } from '@/services/levelStatisticsService'
 // Legacy import removed - formatRelativeTime no longer used
 // isOverdue removed - using priority-based algorithm
 
@@ -20,6 +21,8 @@ export interface Atom {
   reviewLevel: number // Review level (1, 2, or 3) indicating which level this atom is due for
   reviewedToday: boolean // Whether this atom has been reviewed today
   tags?: string[]
+  // Enhanced with level statistics for consistent next review level display
+  levelStatistics?: AtomLevelStatistics // Level statistics from backend
   details: {
     fullContent: string
     examples: string[]
@@ -214,6 +217,8 @@ export const convertUIAtomToAtom = (uiAtom: UIAtom, index: number): Atom => {
     reviewLevel: uiAtom.reviewLevel || 1, // Use actual review level from database
     reviewedToday,
     tags: uiAtom.tags || [],
+    // Enhanced with level statistics for consistent next review level display
+    levelStatistics: uiAtom.levelStatistics as unknown as AtomLevelStatistics,
     details: {
       fullContent: content,
       examples: [], // UIAtom doesn't have examples

@@ -25,7 +25,6 @@ public class AtomResponses
         public decimal? DifficultyScore { get; set; }
         // Priority field removed - calculated dynamically from UnifiedAttempts table
 
-
         public List<string> Tags { get; set; } = new List<string>();
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
@@ -33,6 +32,9 @@ public class AtomResponses
         public bool IsArchived { get; set; }
         public bool IsDeleted { get; set; }
         public DateTime? DeletedAt { get; set; }
+
+        // Level statistics for consistent next review level display
+        public AtomLevelStatistics LevelStatistics { get; set; }
     }
 
     public class CreateAtomResponse

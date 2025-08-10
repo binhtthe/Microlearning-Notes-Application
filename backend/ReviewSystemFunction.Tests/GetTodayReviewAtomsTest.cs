@@ -142,7 +142,13 @@ namespace ReviewSystemFunction.Tests
                         // Current progression state
                         CurrentLevel = atom.CurrentLevel,
                         MaxLevel = atom.MaxLevel,
-                        LastReviewDate = atom.LastReviewDate
+                        LastReviewDate = atom.LastReviewDate,
+
+                        // Next review level information (would be calculated by NextReviewLevelService in real implementation)
+                        NextReviewLevel = atom.CurrentLevel, // Simplified for test
+                        NextReviewLevelText = $"Level {atom.CurrentLevel}",
+                        NextReviewStatusReason = "Test status reason",
+                        IsFullyCompleted = false
                     }
                 }).ToList();
 

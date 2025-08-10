@@ -2,7 +2,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Clock, BookOpen, Target, Tag, TrendingUp, Award, BarChart3, Brain, Star } from 'lucide-react';
+import { Clock, TrendingUp, BarChart3, Brain, Star } from 'lucide-react';
 import { ReviewAtom, AtomLevelStatistics } from '@/services/unifiedReviewService';
 import { levelStatisticsService } from '@/services/levelStatisticsService';
 
@@ -162,7 +162,7 @@ export default function EnhancedAtomCard({
       <Card className={`hover:shadow-lg transition-shadow ${className}`}>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <Badge variant="outline">Level {atom.reviewLevel || 1}</Badge>
+            <Badge variant="secondary">Level {atom.reviewLevel || 1}</Badge>
             <Badge variant="secondary">{atom.type || 'concept'}</Badge>
           </div>
           <CardTitle className="text-lg line-clamp-2">
@@ -187,19 +187,20 @@ export default function EnhancedAtomCard({
   }
 
   const currentLevelInfo = levelStatisticsService.getLevelProgress(stats, stats.currentLevel);
-  const nextReviewLevel = atom.reviewLevel || stats.currentLevel;
 
   return (
     <Card className={`hover:shadow-lg transition-shadow ${className}`}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center space-x-2">
-            <Badge variant="outline">Level {nextReviewLevel}</Badge>
+            {/* Next Review Level Badge - Prominently displayed */}
+            <Badge className={`font-bold ${levelStatisticsService.getNextReviewLevelColor(stats)}`}>
+              {levelStatisticsService.getNextReviewLevelIcon(stats)} {stats.nextReviewLevelText}
+            </Badge>
             <Badge variant="secondary">{atom.type || 'concept'}</Badge>
-            {stats.hasAchievedFullMastery && (
-              <Badge className="bg-green-100 text-green-800 border-green-300">
-                <Award className="w-3 h-3 mr-1" />
-                Mastered
+            {levelStatisticsService.isHighPriorityReview(stats) && (
+              <Badge className="bg-red-100 text-red-800 border-red-300 animate-pulse">
+                ⚡ Priority
               </Badge>
             )}
           </div>
@@ -228,6 +229,26 @@ export default function EnhancedAtomCard({
           <MasteryProgressBar stats={stats} />
         </div>
 
+        {/* Next Review Level Information */}
+        <div className="mb-4 p-3 bg-gray-50 rounded-lg border">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm font-medium text-gray-700">Next Review:</span>
+              <span className={`text-sm font-bold ${levelStatisticsService.getNextReviewLevelColor(stats).replace('bg-', 'text-').replace('-100', '-700')}`}>
+                {stats.nextReviewLevelText}
+              </span>
+            </div>
+            {!stats.isFullyCompleted && (
+              <span className="text-xs text-gray-500">
+                {levelStatisticsService.getNextReviewDescription(stats)}
+              </span>
+            )}
+          </div>
+          <div className="text-xs text-gray-600">
+            {stats.nextReviewStatusReason}
+          </div>
+        </div>
+
         {/* Additional Stats */}
         <div className="flex items-center justify-between text-xs text-gray-500 mb-4">
           <div className="flex items-center space-x-3">
@@ -251,12 +272,12 @@ export default function EnhancedAtomCard({
         {atom.tags && atom.tags.length > 0 && (
           <div className="flex flex-wrap gap-1 mb-4">
             {atom.tags.slice(0, 3).map((tag, index) => (
-              <Badge key={index} variant="outline" className="text-xs">
+              <Badge key={index} variant="secondary" className="text-xs">
                 {tag}
               </Badge>
             ))}
             {atom.tags.length > 3 && (
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="secondary" className="text-xs">
                 +{atom.tags.length - 3} more
               </Badge>
             )}
@@ -265,13 +286,16 @@ export default function EnhancedAtomCard({
 
         {/* Action Button */}
         {showReviewButton && onStartReview && (
-          <Button 
+          <Button
             onClick={() => onStartReview(atom.atomId)}
             className="w-full"
-            variant={stats.hasAchievedFullMastery ? "outline" : "default"}
+            variant={stats.isFullyCompleted ? "outline" : "primary"}
           >
             <TrendingUp className="w-4 h-4 mr-2" />
-            {stats.hasAchievedFullMastery ? 'Review Again' : `Review Level ${nextReviewLevel}`}
+            {stats.isFullyCompleted
+              ? 'Review Again'
+              : `Start ${stats.nextReviewLevelText}`
+            }
           </Button>
         )}
       </CardContent>
