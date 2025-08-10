@@ -5,6 +5,7 @@ using MindmapOrchestrationFunction.Handlers;
 using MindmapOrchestrationFunction.Services;
 using Microsoft.Extensions.Logging;
 using Common.Helpers;
+using Common.Repositories;
 using System.Text;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class
@@ -15,7 +16,17 @@ namespace MindmapOrchestrationFunction
     {
         private readonly MindmapOrchestrationService _mindmapService;
         private readonly GenerateMindmapHandler _mindmapHandler;
-        private readonly SaveMindmapHandler _saveMindmapHandler;
+        private readonly GetMindmapsByUserHandler _getMindmapsByUserHandler;
+        
+        // Mindmap Node handlers
+        private readonly GetMindmapNodesHandler _getNodesHandler;
+        private readonly GetMindmapNodesTreeHandler _getNodesTreeHandler;
+        private readonly GetMindmapNodeByIdHandler _getNodeByIdHandler;
+        private readonly CreateMindmapNodeHandler _createNodeHandler;
+        private readonly UpdateMindmapNodeHandler _updateNodeHandler;
+        private readonly DeleteMindmapNodeHandler _deleteNodeHandler;
+        private readonly UpdateNodePositionHandler _updatePositionHandler;
+        private readonly UpdateNodeParentHandler _updateParentHandler;
 
         public Function()
         {
@@ -34,14 +45,24 @@ namespace MindmapOrchestrationFunction
 
             // Read all config from Environment Variables
             var notesTable = Environment.GetEnvironmentVariable("NOTES_TABLE") ?? "Notes";
-            var atomsTable = Environment.GetEnvironmentVariable("ATOMS_TABLE") ?? "Atoms";
-            var mindmapWorkerFunctionName = Environment.GetEnvironmentVariable("MINDMAP_WORKER_FUNCTION");
+            var mindmapWorkerFunctionName = Environment.GetEnvironmentVariable("MINDMAP_WORKER_FUNCTION") ?? "MindmapWorkerFunction";
             var aiExtractionFunctionName = Environment.GetEnvironmentVariable("AI_EXTRACTION_FUNCTION") ?? "AiExtractionLambda";
 
             // Repository setup
             var noteRepo = new Common.Repositories.NoteRepository(dynamoDb);
-            var atomRepo = new Common.Repositories.AtomRepository(dynamoDb);
-            _saveMindmapHandler = new SaveMindmapHandler(noteRepo, loggerFactory.CreateLogger<SaveMindmapHandler>());
+            var mindmapNodeRepo = new Common.Repositories.MindmapNodeRepository(dynamoDb, loggerFactory.CreateLogger<Common.Repositories.MindmapNodeRepository>());
+
+            // Mindmap Node Service and Handlers
+            var mindmapNodeService = new MindmapNodeService(mindmapNodeRepo, loggerFactory.CreateLogger<MindmapNodeService>());
+            _getNodesHandler = new GetMindmapNodesHandler(mindmapNodeService, loggerFactory.CreateLogger<GetMindmapNodesHandler>());
+            _getNodesTreeHandler = new GetMindmapNodesTreeHandler(mindmapNodeService, loggerFactory.CreateLogger<GetMindmapNodesTreeHandler>());
+            _getNodeByIdHandler = new GetMindmapNodeByIdHandler(mindmapNodeService, loggerFactory.CreateLogger<GetMindmapNodeByIdHandler>());
+            _createNodeHandler = new CreateMindmapNodeHandler(mindmapNodeService, loggerFactory.CreateLogger<CreateMindmapNodeHandler>());
+            _updateNodeHandler = new UpdateMindmapNodeHandler(mindmapNodeService, loggerFactory.CreateLogger<UpdateMindmapNodeHandler>());
+            _deleteNodeHandler = new DeleteMindmapNodeHandler(mindmapNodeService, loggerFactory.CreateLogger<DeleteMindmapNodeHandler>());
+            _updatePositionHandler = new UpdateNodePositionHandler(mindmapNodeService, loggerFactory.CreateLogger<UpdateNodePositionHandler>());
+            _updateParentHandler = new UpdateNodeParentHandler(mindmapNodeService, loggerFactory.CreateLogger<UpdateNodeParentHandler>());
+            _getMindmapsByUserHandler = new GetMindmapsByUserHandler(noteRepo, mindmapNodeRepo, loggerFactory.CreateLogger<GetMindmapsByUserHandler>());
 
             // Using Lambda-to-Lambda orchestration
             // Orchestration service
@@ -49,7 +70,7 @@ namespace MindmapOrchestrationFunction
                 dynamoDb,
                 mindmapLogger,
                 noteRepo,
-                atomRepo,
+                mindmapNodeRepo,
                 aiExtractionFunctionName,
                 mindmapWorkerFunctionName
             );
@@ -79,8 +100,36 @@ namespace MindmapOrchestrationFunction
                     if (method == "POST" && path.EndsWith("/mindmaps/generate"))
                         return await _mindmapHandler.HandleAsync(apiRequest, context);
 
+                    if (method == "POST" && path.EndsWith("/mindmaps/by-user"))
+                        return await _getMindmapsByUserHandler.HandleAsync(apiRequest, context);
+
                     //if (method == "POST" && path.Contains("/notes/") && path.EndsWith("/mindmap"))
                     //    return await _saveMindmapHandler.HandleAsync(apiRequest, context);
+
+                    // Mindmap Node API routes
+                    if (method == "GET" && path.StartsWith("/nodes") && !path.EndsWith("/tree") && path.Split('/').Length == 2)
+                        return await _getNodesHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "GET" && path.EndsWith("/tree"))
+                        return await _getNodesTreeHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "GET" && path.StartsWith("/nodes/") && !path.EndsWith("/tree") && path.Split('/').Length == 3)
+                        return await _getNodeByIdHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "POST" && path == "/nodes")
+                        return await _createNodeHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "PUT" && path.StartsWith("/nodes/") && !path.EndsWith("/position") && !path.EndsWith("/parent"))
+                        return await _updateNodeHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "DELETE" && path.StartsWith("/nodes/"))
+                        return await _deleteNodeHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "PATCH" && path.EndsWith("/position"))
+                        return await _updatePositionHandler.HandleAsync(apiRequest, context);
+
+                    if (method == "PATCH" && path.EndsWith("/parent"))
+                        return await _updateParentHandler.HandleAsync(apiRequest, context);
 
                     return new APIGatewayHttpApiV2ProxyResponse
                     {

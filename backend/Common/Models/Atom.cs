@@ -30,14 +30,6 @@ public class Atom
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool IsArchived { get; set; }
-    // Mindmap Structure
-    [JsonPropertyName("ParentAtomId")]
-    public string? ParentAtomId { get; set; }
-    public List<string> ChildAtomIds { get; set; } = new();
-    // Extended Information
-    public string? Description { get; set; }
-
-
 
     // Legacy fields removed - now calculated from UnifiedAttempts table:
     // - Level (current level) - calculated from attempt history

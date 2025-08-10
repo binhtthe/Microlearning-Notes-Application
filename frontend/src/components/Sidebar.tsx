@@ -445,7 +445,7 @@ export default function Sidebar({
                 )}
               </Link> */}
               <Link
-                href="#"
+                href="/mindmaps"
                 className={`flex items-center ${
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"

@@ -83,28 +83,31 @@ export interface SaveAtomPayload {
   type: string;
 }
 
-// Mindmap-specific atom payload for create/update
-export interface AtomPayload {
+// Mindmap-specific node payload for create/update
+export interface NodePayload {
   title: string;
-  description: string;
+  content?: string;
   icon: string;
-  content: string;
   userId: string;
-  ParentAtomId: string;
-  children?: Atom[]; 
-  atomIds?: string[];
+  parentNodeId: string;
+  ParentNodeId?: string | null; // For API requests - backend expects this field name
+  children?: MindmapNode[]; 
+  nodeIds?: string[];
 }
 
-// Atom structure returned by the API (used as nodeRef in mindmap)
-export interface Atom {
-  atomId: string;
+// MindmapNode structure returned by the API (used as nodeRef in mindmap)
+export interface MindmapNode {
+  nodeId: string; // Maps to NodeId in MindmapNode
   noteId: string;
-  parentAtomId: string | null;
-  childAtomIds: string[];
+  parentNodeId: string | null; // Maps to ParentNodeId in MindmapNode
+  childNodeIds: string[]; // Maps to ChildNodeIds in MindmapNode
   title: string;
-  content: string;
+  content?: string; // Maps to Content in MindmapNode
+  ParentNodeId?: string | null; // For API requests - backend expects this field name
   positionX?: number;
   positionY?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface UpdateAtomRequest {

@@ -4,7 +4,7 @@ import { X, Lightbulb, Download } from "lucide-react";
 import Lottie, { LottieComponentProps } from "lottie-react";
 import { useState, useRef, useCallback, useEffect } from "react";
 import axiosInstance from "@/API/axiosInstance";
-import type { Atom } from "@/types/atom";
+import type { MindmapNode as MindmapNodeType } from "@/types/atom";
 import { getCurrentUserId } from "@/utils/auth";
 import { Graph } from "@antv/x6";
 import NodeEditPanel from "./NodeEditPanel";
@@ -29,21 +29,21 @@ function MindmapEmptyState() {
   )
 }
 
-const createAtom = (data: Partial<Atom> & { userId: string }) =>
-  axiosInstance.post("/atoms", data);
-const updateAtom = (id: string, data: Partial<Atom> & { userId: string }) =>
-  axiosInstance.put(`/atoms/${id}`, data);
-const deleteAtom = (id: string) => axiosInstance.delete(`/atoms/${id}`);
+const createMindmapNode = (data: Partial<MindmapNodeType> & { userId: string }) =>
+  axiosInstance.post("/nodes", data);
+const updateMindmapNode = (id: string, data: Partial<MindmapNodeType> & { userId: string }) =>
+  axiosInstance.put(`/nodes/${id}`, data);
+const deleteMindmapNode = (id: string) => axiosInstance.delete(`/nodes/${id}`);
 
 interface MindmapModalProps {
   noteId: string;
   title: string;
-  content: string;
+  content?: string;
   onClose: () => void;
   mode: "create" | "view";
   readOnly?: boolean;
   onSwitchToViewMode?: () => void;
-  showSuccessNotification?: boolean; // New prop to control success notification
+  showSuccessNotification?: boolean; 
 }
 
 type LottieData = LottieComponentProps["animationData"];
@@ -51,16 +51,17 @@ type LottieData = LottieComponentProps["animationData"];
 export default function MindmapModal({
   noteId,
   title,
+  content,
   onClose,
   mode,
   readOnly = false,
   onSwitchToViewMode,
-  showSuccessNotification = true, // Default to true
+  showSuccessNotification = true,
 }: MindmapModalProps) {
-  console.log("🔁 RERENDER <MindmapModal>");
-  const [atoms, setAtoms] = useState<Atom[]>([]);
+  console.log("🔁 RERENDER <MindmapModal>", { noteId, title, content: content?.substring(0, 50) + "..." });
+  const [nodes, setNodes] = useState<MindmapNodeType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedNode, setSelectedNode] = useState<Atom | null>(null);
+  const [selectedNode, setSelectedNode] = useState<MindmapNodeType | null>(null);
   const [editMode, setEditMode] = useState<"edit" | "create" | null>(null);
   const [, setIsProcessing] = useState(false);
   const graphRef = useRef<Graph | null>(null);
@@ -68,19 +69,51 @@ export default function MindmapModal({
   const [animationData, setAnimationData] = useState<LottieData | null>(null);
   const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteTargetNode, setDeleteTargetNode] = useState<Atom | null>(null);
+  const [deleteTargetNode, setDeleteTargetNode] = useState<MindmapNodeType | null>(null);
   const [isDarkTheme, setIsDarkTheme] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [exportCrop, setExportCrop] = useState(true);
   const [showChangeParent, setShowChangeParent] = useState(false);
-  const [changeParentAtom] = useState<Atom | null>(null);
+  const [changeParentNode] = useState<MindmapNodeType | null>(null);
   // const theme = useMindmapStore((state) => state.theme);
   // const orientation = useMindmapStore((state) => state.orientation);
   // const triggerZoomToFit = useMindmapStore((state) => state.triggerZoomToFit);
   // const setTriggerZoomToFit = useMindmapStore(
   //   (state) => state.setTriggerZoomToFit
   // );
+
+  // Normalize API response to always return an array of nodes
+  const normalizeNodesResponse = (apiResponse: { data?: { data?: { nodes?: MindmapNodeType[] } | MindmapNodeType[] } | MindmapNodeType[] | { nodes?: MindmapNodeType[], totalCount?: number } }): MindmapNodeType[] => {
+    const root = apiResponse?.data ?? apiResponse;
+    let data: MindmapNodeType[] = [];
+    
+    // Handle direct response structure: { nodes: [...], totalCount: 5 }
+    if (root && typeof root === 'object' && 'nodes' in root && Array.isArray(root.nodes)) {
+      data = root.nodes;
+    }
+    // Handle nested data structure: { data: { nodes: [...] } }
+    else if (root && typeof root === 'object' && 'data' in root) {
+      const dataField = root.data;
+      if (dataField && typeof dataField === 'object' && 'nodes' in dataField && Array.isArray(dataField.nodes)) {
+        data = dataField.nodes;
+      } else if (Array.isArray(dataField)) {
+        data = dataField;
+      }
+    } 
+    // Handle direct array: [...]
+    else if (Array.isArray(root)) {
+      data = root;
+    }
+
+    console.log("🔍 [normalizeNodesResponse] Raw data before mapping:", data);
+
+    // Backend now uses ParentNodeId/ChildNodeIds, no mapping needed
+    const mappedData = data as MindmapNodeType[];
+
+    console.log("🔍 [normalizeNodesResponse] Mapped data after mapping:", mappedData);
+    return mappedData;
+  };
 
   useEffect(() => {
     fetch("/animation-loading.json")
@@ -91,13 +124,18 @@ export default function MindmapModal({
       });
   }, []);
 
-  const fetchAtoms = useCallback(async () => {
+  const fetchMindmapNodes = useCallback(async () => {
     try {
-      const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
-      const data: Atom[] = res.data.data.atoms;
-      setAtoms(data);
+      const res = await axiosInstance.get(`/nodes?noteId=${noteId}`);
+      console.log("🔍 [fetchMindmapNodes] API Response:", res.data);
+      const data: MindmapNodeType[] = normalizeNodesResponse(res);
+      console.log("🔍 [fetchMindmapNodes] Normalized data:", data);
+      console.log("🔍 [fetchMindmapNodes] Node count:", data.length);
+      console.log("🔍 [fetchMindmapNodes] Root nodes:", data.filter(n => !n.parentNodeId));
+      console.log("🔍 [fetchMindmapNodes] Child nodes:", data.filter(n => n.parentNodeId));
+      setNodes(data);
     } catch (error) {
-      console.error("❌ [fetchAtoms] Lỗi khi tải atoms:", error);
+      console.error("❌ [fetchMindmapNodes] Lỗi khi tải mindmap nodes:", error);
       setNotification({ title: 'Error', message: 'Failed to load mindmap data', type: 'error' });
       setTimeout(() => setNotification(null), 4000);
     } finally {
@@ -107,8 +145,9 @@ export default function MindmapModal({
 
   const generateAndPollMindmap = useCallback(async () => {
     try {
+      console.log("🚀 [generateAndPollMindmap] Starting mindmap generation for noteId:", noteId);
       await axiosInstance.post("/mindmaps/generate", { noteId });
-      setNotification({ title: 'Generating mindmap...', message: '', type: 'info' });
+      console.log("✅ [generateAndPollMindmap] Mindmap generation request sent successfully");
       setTimeout(() => setNotification(null), 4000);
 
       const pollInterval = 3000;
@@ -116,10 +155,13 @@ export default function MindmapModal({
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         console.log(`🌀 Poll attempt ${attempt}`);
-        const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
-        const data: Atom[] = res.data.data.atoms;
+        const res = await axiosInstance.get(`/nodes?noteId=${noteId}`);
+        console.log("🔍 API Response:", res.data);
+        const data: MindmapNodeType[] = normalizeNodesResponse(res);
+        console.log("🔍 [generateAndPollMindmap] Poll attempt", attempt, "data:", data);
         if (data && data.length > 0) {
-          setAtoms(data);
+          console.log("✅ [generateAndPollMindmap] Found", data.length, "nodes, stopping poll");
+          setNodes(data);
           if (showSuccessNotification) {
             setNotification({ title: 'Success', message: 'Mindmap created successfully', type: 'success' });
             setTimeout(() => setNotification(null), 4000);
@@ -128,6 +170,9 @@ export default function MindmapModal({
         }
         await new Promise((r) => setTimeout(r, pollInterval));
       }
+
+      // If we reach here, it means we didn't find any nodes after all attempts
+      console.log("⚠️ [generateAndPollMindmap] No nodes found after", maxAttempts, "attempts");
     } catch (error) {
       console.error("❌ [generate] Lỗi khi tạo mindmap:", error);
       setNotification({ title: 'Error', message: 'Failed to generate mindmap', type: 'error' });
@@ -138,6 +183,12 @@ export default function MindmapModal({
   }, [noteId, showSuccessNotification]);
 
   useEffect(() => {
+    console.log(
+      "🚀 [MindmapModal] useEffect chạy với noteId:",
+      noteId,
+      "mode:",
+      mode
+    );
     if (!noteId || !mode || isFetchingRef.current) return;
     isFetchingRef.current = true;
     setIsLoading(true);
@@ -145,35 +196,11 @@ export default function MindmapModal({
     if (mode === "create") {
       generateAndPollMindmap();
     } else {
-      fetchAtoms();
+      fetchMindmapNodes();
     }
-  }, [noteId, mode, fetchAtoms, generateAndPollMindmap]);
+  }, [noteId, mode, fetchMindmapNodes, generateAndPollMindmap]);
 
-
-  useEffect(() => {
-    console.log(
-      "🚀 [MindmapModal] useEffect chạy với noteId:",
-      noteId,
-      "mode:",
-      mode
-    );
-    if (!noteId || !mode) {
-      return;
-    }
-    if (isFetchingRef.current) {
-      return;
-    }
-    isFetchingRef.current = true;
-    setIsLoading(true);
-
-    if (mode === "create") {
-      generateAndPollMindmap();
-    } else {
-      fetchAtoms();
-    }
-  }, [noteId, mode, fetchAtoms, generateAndPollMindmap]);
-
-  const handleNodeClick = (node: Atom | null) => {
+  const handleNodeClick = (node: MindmapNodeType | null) => {
     if (!node) {
       setSelectedNode(null);
     } else {
@@ -183,22 +210,23 @@ export default function MindmapModal({
 
   const handleUpdateNode = async ({
     title,
-    description,
+    content,
   }: {
     title: string;
-    description: string;
+    content?: string;
   }) => {
     if (!selectedNode) return;
     setIsProcessing(true);
     try {
       const userId = getCurrentUserId();
-      await updateAtom(selectedNode.atomId, {
+      await updateMindmapNode(selectedNode.nodeId, {
         title,
-        content: description,
+        content: content || title, // Use provided content or fallback to title
+        ParentNodeId: selectedNode.parentNodeId, // Backend now expects ParentNodeId
         userId,
         noteId,
       });
-      await fetchAtoms();
+      await fetchMindmapNodes();
     } catch (error) {
       console.error("❌ Lỗi khi cập nhật node:", error);
     } finally {
@@ -209,33 +237,33 @@ export default function MindmapModal({
 
   const handleCreateChildNode = async ({
     title,
-    description,
+    content,
   }: {
     title: string;
-    description: string;
+    content: string;
   }) => {
-    let parentAtomId: string | null = null;
+    let parentNodeId: string | null = null;
     let positionX: number | undefined = undefined;
     let positionY: number | undefined = undefined;
 
     if (selectedNode) {
-      if (selectedNode.atomId !== "") {
-        parentAtomId = selectedNode.atomId;
-      } else if (selectedNode.parentAtomId) {
-        parentAtomId = selectedNode.parentAtomId;
+      if (selectedNode.nodeId !== "") {
+        parentNodeId = selectedNode.nodeId;
+      } else if (selectedNode.parentNodeId) {
+        parentNodeId = selectedNode.parentNodeId;
       }
       // Tính vị trí node con theo logic FeynmanAI: tầng hình tròn riêng biệt
-      if (typeof selectedNode.positionX === 'number' && typeof selectedNode.positionY === 'number' && parentAtomId) {
-        const siblings = atoms.filter(a => a.parentAtomId === parentAtomId);
+      if (typeof selectedNode.positionX === 'number' && typeof selectedNode.positionY === 'number' && parentNodeId) {
+        const siblings = nodes.filter(n => n.parentNodeId === parentNodeId);
         const siblingCount = siblings.length;
-        
+
         // Improved logic: more flexible positioning
         const baseRadius = 250; // Increased base distance
-        
+
         // Calculate optimal angle and distance
         let angle: number;
         let distance: number;
-        
+
         if (siblingCount === 0) {
           // First child: place directly below parent
           angle = Math.PI / 2; // 90 degrees (down)
@@ -244,41 +272,41 @@ export default function MindmapModal({
           // Distribute children in a circle around parent
           const angleStep = (2 * Math.PI) / Math.max(siblingCount + 1, 8); // More spacing
           angle = angleStep * (siblingCount + 1); // +1 to avoid overlap with existing siblings
-          
+
           // Dynamic distance based on number of siblings
           const distanceMultiplier = Math.min(1.2 + (siblingCount * 0.1), 2.0); // Scale distance with siblings
           distance = baseRadius * distanceMultiplier;
         }
-        
+
         // Calculate initial position
         positionX = selectedNode.positionX + Math.cos(angle) * distance;
         positionY = selectedNode.positionY + Math.sin(angle) * distance;
-        
+
         // Check for potential overlaps and adjust if needed
         const nodeSize = 80; // Approximate node size
         const safetyMargin = 20; // Extra margin
-        
+
         for (let attempt = 0; attempt < 8; attempt++) { // Increased attempts
           let hasOverlap = false;
-          
+
           // Check overlap with parent
           const distanceToParent = Math.sqrt(
-            Math.pow(positionX - selectedNode.positionX, 2) + 
+            Math.pow(positionX - selectedNode.positionX, 2) +
             Math.pow(positionY - selectedNode.positionY, 2)
           );
-          
+
           if (distanceToParent < (nodeSize + safetyMargin)) {
             hasOverlap = true;
           }
-          
+
           // Check overlap with ALL existing nodes (not just siblings)
-          for (const existingNode of atoms) {
+          for (const existingNode of nodes) {
             if (typeof existingNode.positionX === 'number' && typeof existingNode.positionY === 'number') {
               const distanceToExisting = Math.sqrt(
-                Math.pow(positionX - existingNode.positionX, 2) + 
+                Math.pow(positionX - existingNode.positionX, 2) +
                 Math.pow(positionY - existingNode.positionY, 2)
               );
-              
+
               // Require more distance between nodes
               const minDistance = nodeSize * 1.5 + safetyMargin;
               if (distanceToExisting < minDistance) {
@@ -287,11 +315,11 @@ export default function MindmapModal({
               }
             }
           }
-          
+
           if (!hasOverlap) {
             break; // No overlap found, use this position
           }
-          
+
           // Progressive adjustment: try different angles and distances
           const adjustmentAngle = angle + (Math.PI / 6) * (attempt + 1); // Smaller angle steps
           const adjustmentDistance = distance + (30 * (attempt + 1)); // Smaller distance increments
@@ -302,9 +330,9 @@ export default function MindmapModal({
     }
 
     // Kiểm tra không cho tạo thêm root nếu đã có
-    if (!parentAtomId) {
-      const existingRoot = atoms.find(
-        (a) => a.parentAtomId === "" || a.parentAtomId === null
+    if (!parentNodeId) {
+      const existingRoot = nodes.find(
+        (n) => n.parentNodeId === "" || n.parentNodeId === null
       );
       console.log(" Root check:", existingRoot);
       if (existingRoot) {
@@ -317,10 +345,10 @@ export default function MindmapModal({
     try {
       console.log('DEBUG positionX:', positionX, 'positionY:', positionY);
       const userId = getCurrentUserId();
-      const payload = {
+                          const payload = {
         title,
-        content: description,
-        parentAtomId,
+        content: content, // Use the provided content
+        ParentNodeId: parentNodeId ?? undefined, // Backend now expects ParentNodeId
         noteId,
         userId,
         positionX,
@@ -328,11 +356,11 @@ export default function MindmapModal({
       };
       console.log("📤 Payload gửi createAtom:", payload);
 
-      await createAtom(payload);
+      await createMindmapNode(payload);
 
-      const res = await axiosInstance.get(`/atoms?noteId=${noteId}`);
-      const updatedAtoms: Atom[] = res.data.data.atoms;
-      setAtoms(updatedAtoms);
+      const res = await axiosInstance.get(`/nodes?noteId=${noteId}`);
+      const updatedNodes: MindmapNodeType[] = normalizeNodesResponse(res);
+      setNodes(updatedNodes);
       setSelectedNode(null);
       setEditMode(null);
     } catch {
@@ -349,14 +377,14 @@ export default function MindmapModal({
     setDeleteTargetNode(null);
     setIsProcessing(true);
 
-    // Optimistic update: remove node from atoms immediately
-    setAtoms(prevAtoms => prevAtoms.filter(atom => atom.atomId !== deleteTargetNode.atomId));
-    
+    // Optimistic update: remove node from nodes immediately
+    setNodes(prevNodes => prevNodes.filter(node => node.nodeId !== deleteTargetNode.nodeId));
+
     try {
-      await deleteAtom(deleteTargetNode.atomId);
-      await fetchAtoms();
+      await deleteMindmapNode(deleteTargetNode.nodeId);
+      await fetchMindmapNodes();
       // Only clear selectedNode if it matches the deleted node
-      setSelectedNode((prev) => (prev && prev.atomId === deleteTargetNode.atomId ? null : prev));
+      setSelectedNode((prev) => (prev && prev.nodeId === deleteTargetNode.nodeId ? null : prev));
     } catch {
       setNotification({ title: 'Error', message: 'Failed to delete node', type: 'error' });
       setTimeout(() => setNotification(null), 2000);
@@ -367,12 +395,12 @@ export default function MindmapModal({
   };
 
   // Optimistic update vị trí node trong FE khi kéo node
-  const handleNodePositionUpdate = (atomId: string, x: number, y: number) => {
-    setAtoms(prevAtoms =>
-      prevAtoms.map(atom =>
-        atom.atomId === atomId
-          ? { ...atom, positionX: x, positionY: y }
-          : atom
+  const handleNodePositionUpdate = (nodeId: string, x: number, y: number) => {
+    setNodes(prevNodes =>
+      prevNodes.map(node =>
+        node.nodeId === nodeId
+          ? { ...node, positionX: x, positionY: y }
+          : node
       )
     );
   };
@@ -398,7 +426,7 @@ export default function MindmapModal({
 
     try {
       const fileName = `${title.replace(/[^a-zA-Z0-9-_]/g, '_')}-mindmap.png`;
-      
+
       if (exportCrop) {
         // Export với crop (như cũ)
         graph.exportPNG(fileName.replace('.png', ''));
@@ -406,7 +434,7 @@ export default function MindmapModal({
         // Export với padding bằng cách tạm thời thêm background node
         exportWithRealPadding(graph, fileName);
       }
-      
+
       setShowExportModal(false);
       setNotification({ title: 'Success', message: 'Mindmap exported successfully!', type: 'success' });
       setTimeout(() => setNotification(null), 3000);
@@ -420,7 +448,7 @@ export default function MindmapModal({
   // Export với padding thực sự
   const exportWithRealPadding = (graph: Graph, fileName: string) => {
     console.log('🎨 Starting export with padding...');
-    
+
     // Lấy bounds của tất cả nodes hiện tại
     const nodes = graph.getNodes();
     if (nodes.length === 0) {
@@ -447,16 +475,23 @@ export default function MindmapModal({
       const padding = 150;
       const width = maxX - minX + (padding * 2);
       const height = maxY - minY + (padding * 2);
-      
+
       console.log('🎨 Trying exportPNG with custom bounds:', { width, height });
-      
-      // Export với custom bounds
+
+      // Export với custom bounds - thêm padding cho cả 4 phía
       graph.exportPNG(fileName.replace('.png', ''), {
         width: width,
         height: height,
-        backgroundColor: isDarkTheme ? '#10141d' : '#f9f9f9'
+        backgroundColor: isDarkTheme ? '#10141d' : '#f9f9f9',
+        // Thêm padding cho cả 4 phía
+        padding: {
+          top: padding,
+          bottom: padding,
+          left: padding,
+          right: padding
+        }
       });
-      
+
       console.log('✅ Export with custom bounds successful');
       return;
     } catch (error) {
@@ -466,13 +501,13 @@ export default function MindmapModal({
     // Cách 2: Thêm padding node
     const padding = 150;
     const paddingNodeId = 'temp-padding-node';
-    
+
     console.log('🎨 Creating padding node with size:', {
       width: maxX - minX + (padding * 2),
       height: maxY - minY + (padding * 2)
     });
-    
-    // Tạo background node lớn để tạo padding
+
+    // Tạo background node lớn để tạo padding cho cả 4 phía
     graph.addNode({
       id: paddingNodeId,
       x: minX - padding,
@@ -538,24 +573,22 @@ export default function MindmapModal({
         {/* Header with buttons and title */}
         <div className="absolute top-4 left-0 right-0 z-10 flex items-center justify-between px-6">
           {/* Title */}
-          <div className={`text-xl font-semibold transition-colors duration-300 ${
-            isDarkTheme ? 'text-white' : 'text-gray-800'
-          }`}>
+          <div className={`text-xl font-semibold transition-colors duration-300 ${isDarkTheme ? 'text-white' : 'text-gray-800'
+            }`}>
             🗺️ {title}
           </div>
-          
+
           {/* Action buttons - only show when mindmap exists */}
-          {atoms.length > 0 && (
+          {nodes.length > 0 && (
             <div className="flex items-center gap-3">
               {/* View Mode button - only show when onSwitchToViewMode is provided */}
               {onSwitchToViewMode && (
                 <button
                   onClick={onSwitchToViewMode}
-                  className={`p-2 rounded-lg transition-colors ${
-                    isDarkTheme
+                  className={`p-2 rounded-lg transition-colors ${isDarkTheme
                       ? 'text-green-400 hover:text-green-300 hover:bg-gray-800'
                       : 'text-gray-600 hover:text-green-600 hover:bg-gray-100'
-                  }`}
+                    }`}
                   title="Switch to view mode"
                 >
                   <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -568,11 +601,10 @@ export default function MindmapModal({
               {/* Export button */}
               <button
                 onClick={() => setShowExportModal(true)}
-                className={`p-2 rounded-lg transition-colors ${
-                  isDarkTheme
+                className={`p-2 rounded-lg transition-colors ${isDarkTheme
                     ? 'text-blue-400 hover:text-blue-300 hover:bg-gray-800'
                     : 'text-gray-600 hover:text-blue-600 hover:bg-gray-100'
-                }`}
+                  }`}
                 title="Export mindmap"
               >
                 <Download size={20} />
@@ -581,11 +613,10 @@ export default function MindmapModal({
               {/* Theme toggle button */}
               <button
                 onClick={toggleTheme}
-                className={`p-2 rounded-lg transition-colors ${
-                  isDarkTheme
+                className={`p-2 rounded-lg transition-colors ${isDarkTheme
                     ? 'text-yellow-400 hover:text-yellow-300 hover:bg-gray-800'
                     : 'text-gray-600 hover:text-yellow-600 hover:bg-gray-100'
-                }`}
+                  }`}
                 title={isDarkTheme ? "Switch to light theme" : "Switch to dark theme"}
               >
                 <Lightbulb size={20} />
@@ -594,11 +625,10 @@ export default function MindmapModal({
               {/* Close button */}
               <button
                 onClick={onClose}
-                className={`p-2 rounded-lg transition-colors ${
-                  isDarkTheme
+                className={`p-2 rounded-lg transition-colors ${isDarkTheme
                     ? 'text-gray-300 hover:text-white hover:bg-gray-800'
                     : 'text-gray-600 hover:text-black hover:bg-gray-100'
-                }`}
+                  }`}
                 title="Close"
               >
                 <X size={20} />
@@ -607,7 +637,7 @@ export default function MindmapModal({
           )}
 
           {/* Close button only when no mindmap */}
-          {atoms.length === 0 && (
+          {nodes.length === 0 && (
             <button
               onClick={onClose}
               className="p-2 rounded-lg transition-colors text-gray-600 hover:text-black hover:bg-gray-100"
@@ -636,13 +666,13 @@ export default function MindmapModal({
               This process may take 1-2 minutes
             </p>
           </div>
-        ) : atoms.length === 0 ? (
+        ) : nodes.length === 0 ? (
           <MindmapEmptyState />
 
         ) : (
           <div className="w-full h-full">
             <MindmapCanvas
-              atoms={atoms}
+              mindmapNodes={nodes}
               theme={isDarkTheme ? "dark" : "light"}
               readOnly={readOnly}
               onNodeEdit={readOnly ? undefined : (node, mode) => {
@@ -658,7 +688,7 @@ export default function MindmapModal({
               onGraphReady={(graph) => {
                 graphRef.current = graph;
               }}
-              onNodeUpdated={fetchAtoms}
+              onNodeUpdated={fetchMindmapNodes}
               onNodePositionUpdate={handleNodePositionUpdate}
             />
           </div>
@@ -720,7 +750,7 @@ export default function MindmapModal({
         )}
         {/* Export Modal */}
         {exportModalVisible && (
-          <div 
+          <div
             className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
@@ -728,9 +758,8 @@ export default function MindmapModal({
               }
             }}
           >
-            <div className={`bg-white rounded-b-xl shadow-2xl p-6 relative min-w-[400px] border border-gray-200 transform transition-all duration-300 ease-out ${
-              showExportModal ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
-            }`}>
+            <div className={`bg-white rounded-b-xl shadow-2xl p-6 relative min-w-[400px] border border-gray-200 transform transition-all duration-300 ease-out ${showExportModal ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+              }`}>
               <button
                 className="absolute top-3 right-3 p-2 rounded-full hover:bg-gray-100 transition-colors"
                 onClick={() => setShowExportModal(false)}
@@ -775,17 +804,17 @@ export default function MindmapModal({
           </div>
         )}
         {/* Toolbar and export features would also be hidden if readOnly */}
-        
+
         {/* Change Parent Dialog */}
-        {showChangeParent && changeParentAtom && (
+        {showChangeParent && changeParentNode && (
           <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
             <ChangeParentDialog
-              atoms={atoms}
-              currentAtom={changeParentAtom}
+              nodes={nodes}
+              currentNode={changeParentNode}
               onClose={() => setShowChangeParent(false)}
               onSuccess={() => {
-                // Refresh atoms to show updated positions
-                fetchAtoms();
+                // Refresh nodes to show updated positions
+                fetchMindmapNodes();
               }}
             />
           </div>

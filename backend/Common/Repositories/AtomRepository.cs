@@ -232,11 +232,6 @@ public class AtomRepository : IAtomRepository
                 CreatedAt = ParseDateTime(item.GetValueOrDefault("CreatedAt")) ?? DateTime.UtcNow,
                 UpdatedAt = ParseDateTime(item.GetValueOrDefault("UpdatedAt")) ?? DateTime.UtcNow,
                 IsArchived = item.GetValueOrDefault("IsArchived")?.BOOL ?? false,
-                ParentAtomId = item.GetValueOrDefault("ParentAtomId")?.S,
-                ChildAtomIds = item.GetValueOrDefault("ChildAtomIds")?.SS?.ToList() ?? new List<string>(),
-                Description = item.GetValueOrDefault("Description")?.S,
-                PositionX = ParseNullableFloat(item.GetValueOrDefault("PositionX")),
-                PositionY = ParseNullableFloat(item.GetValueOrDefault("PositionY")),
                 // Daily review tracking removed - now calculated from UnifiedAttempts table
                 // - LastReviewedToday (calculated from attempt timestamps)
 
@@ -278,15 +273,6 @@ public class AtomRepository : IAtomRepository
             ["IsDeleted"] = new AttributeValue { BOOL = atom.IsDeleted },
             ["DeletedAt"] = new AttributeValue { S = atom.DeletedAt.HasValue && atom.DeletedAt.Value != DateTime.MinValue ? atom.DeletedAt.Value.ToString("o") : string.Empty }
         };
-        //Add mindmap attribute after generating mindmap
-        if (!string.IsNullOrEmpty(atom.ParentAtomId))
-            item["ParentAtomId"] = new AttributeValue { S = atom.ParentAtomId };
-
-        if (atom.ChildAtomIds != null && atom.ChildAtomIds.Count > 0)
-            item["ChildAtomIds"] = new AttributeValue { SS = atom.ChildAtomIds };
-
-        if (!string.IsNullOrEmpty(atom.Description))
-            item["Description"] = new AttributeValue { S = atom.Description };
 
         // Add optional fields if they have values
         if (atom.ImportanceScore.HasValue)
@@ -297,16 +283,6 @@ public class AtomRepository : IAtomRepository
         if (atom.DifficultyScore.HasValue)
         {
             item["DifficultyScore"] = new AttributeValue { N = atom.DifficultyScore.Value.ToString() };
-        }
-
-        if (atom.PositionX.HasValue)
-        {
-            item["PositionX"] = new AttributeValue { N = atom.PositionX.Value.ToString() };
-        }
-
-        if (atom.PositionY.HasValue)
-        {
-            item["PositionY"] = new AttributeValue { N = atom.PositionY.Value.ToString() };
         }
 
         if (atom.Tags != null && atom.Tags.Any())
@@ -376,12 +352,5 @@ public class AtomRepository : IAtomRepository
         return double.TryParse(attributeValue.N, NumberStyles.Float, CultureInfo.InvariantCulture, out var result)
             ? result
             : null;
-    }
-
-    private static float? ParseNullableFloat(AttributeValue attributeValue)
-    {
-        if (attributeValue?.N == null)
-            return null;
-        return float.TryParse(attributeValue.N, out var result) ? result : null;
     }
 }

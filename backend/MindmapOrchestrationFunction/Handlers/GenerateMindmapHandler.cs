@@ -77,116 +77,18 @@ namespace MindmapOrchestrationFunction.Handlers
                     return;
                 }
 
-                var mindmapJson = payload.Mindmap.GetRawText();
-                var atomsJson = payload.Atoms.GetRawText();
-
-                if (!string.IsNullOrWhiteSpace(mindmapJson) && !string.IsNullOrWhiteSpace(atomsJson))
+                // Kiểm tra nếu có mindmap được cung cấp sẵn
+                if (payload.Mindmap != null && payload.Mindmap.Value.ValueKind != JsonValueKind.Null && payload.Mindmap.Value.ValueKind != JsonValueKind.Undefined && !string.IsNullOrWhiteSpace(payload.Mindmap.Value.GetRawText()))
                 {
-                    _logger.LogInformation("[Pipeline] Using provided mindmap and atoms");
-
-                    var root = JsonHelper.Deserialize<MindmapOrchestrationService.MindmapNodeModel>(mindmapJson);
-
-                    var atoms = JsonHelper.Deserialize<List<Atom>>(atomsJson) ?? new();
-                    foreach (var atom in atoms)
-                    {
-                        atom.NoteId = payload.NoteId;
-                        atom.UserId = payload.UserId;
-                        atom.CreatedAt = DateTime.UtcNow;
-                        atom.IsArchived = false;
-                        atom.Tags ??= new HashSet<string>();
-                        atom.Type ??= "concept";
-                    }
-
-                    _logger.LogInformation($"[INFO] Received {atoms.Count} atoms, mindmap root title: {root?.Title}");
-                    // Tạo atomMap để tra nhanh theo atomId
-                    var atomMap = atoms.ToDictionary(a => a.AtomId);
-                    // ✅ Gán ParentAtomId = null cho node gốc, dựa trên mindmap.atomIds[0]
-                    var rootAtomId = root?.AtomIds?.FirstOrDefault();
-                    if (rootAtomId != null && atomMap.TryGetValue(rootAtomId, out var rootAtom))
-                    {
-                        rootAtom.ParentAtomId = null;
-                        _logger.LogInformation($"🟢 [FORCE ROOT] AtomId = {rootAtomId} được gán ParentAtomId = null (node gốc của mindmap)");
-                    }
-                    else
-                    {
-                        _logger.LogWarning($"⚠️ [NO ROOT FOUND] Không tìm thấy AtomId gốc {rootAtomId} trong atomMap.");
-                    }
-
-                    void ReplaceClusterTitles(MindmapOrchestrationService.MindmapNodeModel node)
-                    {
-                        if (node.Title.StartsWith("Cluster", StringComparison.OrdinalIgnoreCase) &&
-                            node.AtomIds != null && node.AtomIds.Count > 0 &&
-                            atomMap.ContainsKey(node.AtomIds[0]))
-                        {
-                            node.Title = atomMap[node.AtomIds[0]].Title ?? node.Title;
-                        }
-                        foreach (var child in node.Children ?? new()) ReplaceClusterTitles(child);
-                    }
-
-                    ReplaceClusterTitles(root);
-
-                    // Logic mới: Bố trí theo tầng hình tròn riêng biệt như FeynmanAI
-                    void AssignFeynmanStyleLayout(MindmapOrchestrationService.MindmapNodeModel? node, int level, double centerX, double centerY, double startAngle, double sweepAngle)
-                    {
-                        if (node == null || node.AtomIds == null || node.AtomIds.Count == 0)
-                            return;
-
-                        // Cấu hình khoảng cách giữa các tầng
-                        double baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
-                        double radius = level * baseRadius; // Tầng 0 (root) ở tâm, tầng 1 cách tâm 200px, tầng 2 cách 400px...
-                        
-                        int count = node.AtomIds.Count;
-                        if (count == 0) return;
-
-                        // Tính góc cho mỗi node trong tầng này
-                        double angleStep = count > 1 ? sweepAngle / count : 0;
-                        double currentAngle = startAngle;
-
-                        for (int i = 0; i < count; i++)
-                        {
-                            string atomId = node.AtomIds[i];
-                            if (!atomMap.TryGetValue(atomId, out var atom)) continue;
-
-                            // Tính vị trí của node trong tầng hiện tại
-                            double angleRad = currentAngle * Math.PI / 180;
-                            double nodeX = centerX + radius * Math.Cos(angleRad);
-                            double nodeY = centerY + radius * Math.Sin(angleRad);
-
-                            atom.PositionX = (int)Math.Round(nodeX);
-                            atom.PositionY = (int)Math.Round(nodeY);
-
-                            // Xử lý node con: tạo sector riêng cho mỗi node con
-                            if (node.Children != null && i < node.Children.Count)
-                            {
-                                var childNode = node.Children[i];
-                                if (childNode?.AtomIds != null && childNode.AtomIds.Count > 0)
-                                {
-                                    // Tính sector cho node con: chia đều góc của node cha
-                                    double childSweepAngle = angleStep * 0.8; // Giữ lại 20% khoảng trống
-                                    double childStartAngle = currentAngle - (angleStep / 2) + (childSweepAngle / 2);
-                                    
-                                    // Đệ quy với tầng tiếp theo, sử dụng vị trí của node cha làm tâm
-                                    AssignFeynmanStyleLayout(childNode, level + 1, nodeX, nodeY, childStartAngle, childSweepAngle);
-                                }
-                            }
-
-                            currentAngle += angleStep;
-                        }
-                    }
-
-                    // Đặt root node ở trung tâm canvas (ví dụ 400, 300)
-                    AssignFeynmanStyleLayout(root, 0, 400, 300, 0, 360.0);
-                    _logger.LogInformation("✅ Assigned Feynman-style radial positions to atoms.");
-
-                    var createdAtomIds = new HashSet<string>();
-                    await _mindmapService.SaveAtomsFromMindmapAsync(root, payload.NoteId, payload.UserId, atomMap, createdAtomIds);
+                    _logger.LogInformation("[Pipeline] Using provided mindmap");
+                    var mindmapJson = payload.Mindmap.Value.GetRawText();
                     await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
-
-                    _logger.LogInformation("✅ Saved mindmap and atoms.");
+                    _logger.LogInformation("✅ Saved mindmap to note.");
                     return;
                 }
 
-                _logger.LogWarning("[Fallback] Missing atoms or mindmap. Running full orchestration.");
+                // Fallback: chạy full orchestration nếu không có mindmap
+                _logger.LogWarning("[Fallback] No mindmap provided. Running full orchestration.");
                 var note = await _mindmapService.NoteRepository.GetByIdAsync(payload.NoteId, payload.UserId);
                 if (note == null)
                 {
@@ -228,6 +130,7 @@ namespace MindmapOrchestrationFunction.Handlers
                 Headers = GetCorsHeaders()
             };
         }
+
         private Dictionary<string, string> GetCorsHeaders()
         {
             return new Dictionary<string, string>

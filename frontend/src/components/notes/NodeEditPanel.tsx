@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { Graph } from "@antv/x6";
-import { Atom } from "@/types/atom";
+import { MindmapNode } from "@/types/atom";
 import { Button } from "../ui/Button";
 import { Edit3, Plus, Trash2, X } from 'lucide-react';
 
 interface NodeEditPanelProps {
-  node: Atom;
+  node: MindmapNode;
   mode: "edit" | "create";
-  onSave: (data: { title: string; description: string }) => void;
+  onSave: (data: { title: string; content: string }) => void;
   onDelete?: () => void;
   onCancel: () => void;
   graph?: Graph; // optional: để hỗ trợ zoom vào node
@@ -26,7 +26,7 @@ export default function NodeEditPanel({
   onRequestCloseDeleteConfirm,
 }: NodeEditPanelProps & { showDeleteConfirm?: boolean; onRequestCloseDeleteConfirm?: () => void }) {
   const [title, setTitle] = useState(node.title);
-  const [description, setDescription] = useState(node.content);
+  const [content, setContent] = useState(node.content || '');
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -36,21 +36,21 @@ export default function NodeEditPanel({
 
   useEffect(() => {
     // Nếu có graph, zoom đến node này
-    if (graph && node.atomId) {
-      const target = graph.getCellById(node.atomId);
+    if (graph && node.nodeId) {
+      const target = graph.getCellById(node.nodeId);
       if (target?.isNode()) {
         const { x, y } = target.getPosition();
         graph.centerPoint(x, y);
       }
     }
-  }, [graph, node.atomId]);
+  }, [graph, node.nodeId]);
 
   const handleSave = () => {
     if (!title.trim()) {
       alert("Tiêu đề không được để trống");
       return;
     }
-    onSave({ title: title.trim(), description: description.trim() });
+    onSave({ title: title.trim(), content: content.trim() });
   };
 
   return (
@@ -78,8 +78,8 @@ export default function NodeEditPanel({
         <textarea
           className="w-full border border-[var(--border)] px-3 py-2 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[var(--primary)] bg-[var(--background)]"
           rows={4}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
           placeholder="Short description of node content"
         />
       </div>
