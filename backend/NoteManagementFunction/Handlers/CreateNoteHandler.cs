@@ -17,7 +17,7 @@ namespace NoteManagementFunction.Handlers
         private readonly NoteService _noteService;
         private readonly TextExtractionService _textExtractionService;
         private readonly AuthorizationService _authorizationService;
-        private readonly HybridTitleGenerationService _titleGenerationService;
+        private readonly ITitleGenerationService _titleGenerationService;
         private NotificationIntegrationService? _notificationService;
         private readonly HttpClient _httpClient;
         private ILambdaLogger? _logger;
@@ -27,7 +27,7 @@ namespace NoteManagementFunction.Handlers
             NoteService noteService,
             TextExtractionService textExtractionService,
             AuthorizationService authorizationService,
-            HybridTitleGenerationService titleGenerationService,
+            ITitleGenerationService titleGenerationService,
             HttpClient httpClient,
             ILambdaContext context,
             string jwtSecret)
@@ -73,11 +73,36 @@ namespace NoteManagementFunction.Handlers
                     return BuildErrorResponse(400, "Invalid request data", "Request data is null");
                 }
 
-                // Validate required fields
-                if (string.IsNullOrWhiteSpace(createRequest.Title) || string.IsNullOrWhiteSpace(createRequest.Content))
+                // Validate required fields - Content is required, Title can be auto-generated
+                if (string.IsNullOrWhiteSpace(createRequest.Content))
                 {
-                    _logger.LogError($"Missing required fields - Title: {!string.IsNullOrWhiteSpace(createRequest.Title)}, Content: {!string.IsNullOrWhiteSpace(createRequest.Content)}");
-                    return BuildErrorResponse(400, "Title and Content are required", "Missing required fields");
+                    _logger.LogError("Content is required for note creation");
+                    return BuildErrorResponse(400, "Content is required", "Missing required content");
+                }
+
+                // Auto-generate title if not provided
+                if (string.IsNullOrWhiteSpace(createRequest.Title))
+                {
+                    _logger.LogInformation("[TITLE SERVICE] Title is empty, attempting auto-generation from content");
+                    try
+                    {
+                        var generatedTitle = await _titleGenerationService.GenerateTitleAsync(createRequest.Content);
+                        if (!string.IsNullOrWhiteSpace(generatedTitle))
+                        {
+                            createRequest.Title = generatedTitle;
+                            _logger.LogInformation($"[TITLE SERVICE] Successfully generated title: '{generatedTitle}'");
+                        }
+                        else
+                        {
+                            _logger.LogWarning("[TITLE SERVICE] Title generation returned empty result, using fallback");
+                            createRequest.Title = "Untitled Note";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError($"[TITLE SERVICE] Title generation failed: {ex.Message}");
+                        createRequest.Title = "Untitled Note";
+                    }
                 }
 
                 // ========== AUTHORIZATION LOGIC ==========

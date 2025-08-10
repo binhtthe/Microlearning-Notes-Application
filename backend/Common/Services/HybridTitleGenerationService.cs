@@ -9,7 +9,7 @@ namespace Common.Services
     /// <summary>
     /// Hybrid title generation service that intelligently chooses between enhanced text processing and AI
     /// </summary>
-    public class HybridTitleGenerationService
+    public class HybridTitleGenerationService : ITitleGenerationService
     {
         private readonly EnhancedTitleGenerationService _enhancedTextService;
         private readonly HuggingFaceTitleGenerationService _huggingFaceService;
