@@ -2764,13 +2764,16 @@ namespace ReviewSystemFunction.Services.Unified
                     context.Logger.LogInformation($"[UnifiedReview] ✅ FOUND EXISTING DAILY SESSION: {existingDailySession.SessionId}");
                     context.Logger.LogInformation($"[UnifiedReview] Session contains {existingDailySession.AtomProgresses.Count} atoms - using as static daily list");
 
-                    // Convert AtomProgresses to UnifiedAtomForReview format
+                    // Convert AtomProgresses to UnifiedAtomForReview format with today's review status
                     var dailyAtomsFromSession = new List<UnifiedAtomForReview>();
 
                     foreach (var atomProgress in existingDailySession.AtomProgresses)
                     {
                         // Calculate current level (may have changed during the day due to reviews)
                         var calculatedLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atomProgress.AtomId, userId, context);
+
+                        // Get today's review status for this atom
+                        var todayStatus = await GetTodayReviewStatusAsync(atomProgress.AtomId, userId, atomProgress, context);
 
                         var atomForReview = new UnifiedAtomForReview
                         {
@@ -2782,13 +2785,17 @@ namespace ReviewSystemFunction.Services.Unified
                             CurrentLevel = calculatedLevel == 4 ? 3 : calculatedLevel, // CurrentLevel caps at 3
                             ReviewLevel = calculatedLevel, // ReviewLevel can be 4 for completed
                             DifficultyScore = atomProgress.DifficultyScore,
-                            ImportanceScore = atomProgress.ImportanceScore
+                            ImportanceScore = atomProgress.ImportanceScore,
+                            // Add today's review status information
+                            TodayReviewStatus = todayStatus.Status,
+                            TodayFailedAtLevel = todayStatus.FailedAtLevel,
+                            TodayReviewCompleted = todayStatus.IsCompleted
                         };
 
                         dailyAtomsFromSession.Add(atomForReview);
                     }
 
-                    context.Logger.LogInformation($"[UnifiedReview] Returning {dailyAtomsFromSession.Count} atoms from existing daily session AtomProgresses");
+                    context.Logger.LogInformation($"[UnifiedReview] Returning {dailyAtomsFromSession.Count} atoms from existing daily session AtomProgresses with review status");
                     return dailyAtomsFromSession;
                 }
 
@@ -2811,7 +2818,16 @@ namespace ReviewSystemFunction.Services.Unified
                 // This ensures the preview matches what will be in the actual session
                 var atomsForReview = await GetAtomsForUnifiedReviewAsync(userId, maxAtoms, context);
 
-                context.Logger.LogInformation($"[UnifiedReview] Generated preview of {atomsForReview.Count} atoms that will be in today's session");
+                // Add today's review status for preview atoms as well
+                foreach (var atom in atomsForReview)
+                {
+                    var todayStatus = await GetTodayReviewStatusAsync(atom.AtomId, userId, null, context);
+                    atom.TodayReviewStatus = todayStatus.Status;
+                    atom.TodayFailedAtLevel = todayStatus.FailedAtLevel;
+                    atom.TodayReviewCompleted = todayStatus.IsCompleted;
+                }
+
+                context.Logger.LogInformation($"[UnifiedReview] Generated preview of {atomsForReview.Count} atoms that will be in today's session with review status");
                 return atomsForReview;
             }
             catch (Exception ex)
@@ -2821,7 +2837,124 @@ namespace ReviewSystemFunction.Services.Unified
             }
         }
 
+        /// <summary>
+        /// Get today's review status for a specific atom
+        /// Returns completion status, failure level, and whether it was reviewed today
+        /// </summary>
+        private async Task<TodayReviewStatus> GetTodayReviewStatusAsync(string atomId, string userId, UnifiedAtomProgress atomProgress, ILambdaContext context)
+        {
+            try
+            {
+                context.Logger.LogInformation($"[UnifiedReview] Getting today's review status for atom: {atomId}");
 
+                // Check if atom was reviewed today using UnifiedAttempts table
+                bool wasReviewedToday = await _sessionDataService.WasAtomReviewedTodayAsync(atomId, userId, context);
+
+                if (!wasReviewedToday)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} was not reviewed today");
+                    return new TodayReviewStatus
+                    {
+                        Status = "not_reviewed",
+                        IsCompleted = false,
+                        FailedAtLevel = null
+                    };
+                }
+
+                // If we have session atom progress, check its completion status
+                if (atomProgress != null)
+                {
+                    context.Logger.LogInformation($"[UnifiedReview] Atom {atomId} session status: {atomProgress.CompletionStatus}");
+
+                    if (atomProgress.CompletionStatus == "completed")
+                    {
+                        return new TodayReviewStatus
+                        {
+                            Status = "completed",
+                            IsCompleted = true,
+                            FailedAtLevel = null
+                        };
+                    }
+                    else if (atomProgress.CompletionStatus == "failed")
+                    {
+                        // Determine which level it failed at by checking the max level reached
+                        var failedLevel = atomProgress.MaxLevelReached > 0 ? atomProgress.MaxLevelReached : 1;
+                        return new TodayReviewStatus
+                        {
+                            Status = "failed",
+                            IsCompleted = false,
+                            FailedAtLevel = failedLevel
+                        };
+                    }
+                }
+
+                // If no session progress available, check current calculated level vs attempts
+                // This handles cases where atom was reviewed but not in current session
+                var currentLevel = await _levelCalculationService.CalculateNextReviewLevelAsync(atomId, userId, context);
+
+                if (currentLevel == 4) // Fully completed
+                {
+                    return new TodayReviewStatus
+                    {
+                        Status = "completed",
+                        IsCompleted = true,
+                        FailedAtLevel = null
+                    };
+                }
+
+                // If reviewed today but not completed, it likely failed at some level
+                // We need to determine which level by checking today's attempts
+                var failedAtLevel = await DetermineFailedLevelFromTodayAttemptsAsync(atomId, userId, context);
+
+                if (failedAtLevel.HasValue)
+                {
+                    return new TodayReviewStatus
+                    {
+                        Status = "failed",
+                        IsCompleted = false,
+                        FailedAtLevel = failedAtLevel.Value
+                    };
+                }
+
+                // Default case - reviewed but status unclear
+                return new TodayReviewStatus
+                {
+                    Status = "reviewed",
+                    IsCompleted = false,
+                    FailedAtLevel = null
+                };
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error getting today's review status for atom {atomId}: {ex.Message}");
+                return new TodayReviewStatus
+                {
+                    Status = "not_reviewed",
+                    IsCompleted = false,
+                    FailedAtLevel = null
+                };
+            }
+        }
+
+        /// <summary>
+        /// Determine which level an atom failed at today by examining today's attempts
+        /// </summary>
+        private async Task<int?> DetermineFailedLevelFromTodayAttemptsAsync(string atomId, string userId, ILambdaContext context)
+        {
+            try
+            {
+                // This would require querying UnifiedAttempts table for today's attempts
+                // For now, return null as we don't have a direct method to get today's attempts by level
+                // This could be enhanced later with a more specific query
+                context.Logger.LogInformation($"[UnifiedReview] Could not determine failed level for atom {atomId} - would need today's attempts analysis");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedReview] Error determining failed level for atom {atomId}: {ex.Message}");
+                return null;
+            }
+        }
 
         /// <summary>
         /// Implement dynamic quota system from Priority.md
@@ -3577,5 +3710,26 @@ namespace ReviewSystemFunction.Services.Unified
         public string CorrectAnswer { get; set; }
         public string QuestionText { get; set; }
         public string QuestionId { get; set; }
+    }
+
+    /// <summary>
+    /// Represents today's review status for an atom
+    /// </summary>
+    public class TodayReviewStatus
+    {
+        /// <summary>
+        /// Status of today's review: "not_reviewed", "completed", "failed", "reviewed"
+        /// </summary>
+        public string Status { get; set; }
+
+        /// <summary>
+        /// Whether the atom was completed today
+        /// </summary>
+        public bool IsCompleted { get; set; }
+
+        /// <summary>
+        /// If failed, which level it failed at (1, 2, or 3)
+        /// </summary>
+        public int? FailedAtLevel { get; set; }
     }
 }

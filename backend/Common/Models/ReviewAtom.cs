@@ -39,6 +39,22 @@ public class ReviewAtom
 
     // Enhanced level statistics from UnifiedAttempts table
     public AtomLevelStatistics LevelStatistics { get; set; } = new();
+
+    // Today's review status for UI display
+    /// <summary>
+    /// Today's review status: "not_reviewed", "completed", "failed", "reviewed"
+    /// </summary>
+    public string TodayReviewStatus { get; set; } = "not_reviewed";
+
+    /// <summary>
+    /// Whether the atom was completed today
+    /// </summary>
+    public bool TodayReviewCompleted { get; set; } = false;
+
+    /// <summary>
+    /// If failed today, which level it failed at (1, 2, or 3)
+    /// </summary>
+    public int? TodayFailedAtLevel { get; set; }
 }
 
 /// <summary>

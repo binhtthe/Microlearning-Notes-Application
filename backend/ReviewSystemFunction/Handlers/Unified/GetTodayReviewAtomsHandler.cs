@@ -72,7 +72,7 @@ namespace ReviewSystemFunction.Handlers.Unified
                     return CreateSuccessResponse(emptyResponse, "No atoms available for review today", context);
                 }
 
-                // Convert unified atoms to ReviewAtom format with enhanced level statistics
+                // Convert unified atoms to ReviewAtom format with enhanced level statistics and today's review status
                 var reviewAtoms = atomsForReview.Select(atom => new ReviewAtom
                 {
                     AtomId = atom.AtomId,
@@ -87,6 +87,10 @@ namespace ReviewSystemFunction.Handlers.Unified
                     UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), // Default value
                     NoteId = atom.NoteId ?? string.Empty,
                     ReviewLevel = atom.ReviewLevel, // Use the calculated ReviewLevel from the new service
+                    // Add today's review status information
+                    TodayReviewStatus = atom.TodayReviewStatus,
+                    TodayReviewCompleted = atom.TodayReviewCompleted,
+                    TodayFailedAtLevel = atom.TodayFailedAtLevel,
                     LevelStatistics = new AtomLevelStatistics
                     {
                         // Level 1 Statistics

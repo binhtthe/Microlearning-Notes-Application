@@ -355,6 +355,22 @@ namespace Common.Models
         public double Level2Mastery { get; set; } = 0.0; // 0.0 to 1.0
         public double Level3Mastery { get; set; } = 0.0; // 0.0 to 1.0
         public bool HasAchievedFullMastery { get; set; } = false;
+
+        // Today's review status tracking for UI display
+        /// <summary>
+        /// Today's review status: "not_reviewed", "completed", "failed", "reviewed"
+        /// </summary>
+        public string TodayReviewStatus { get; set; } = "not_reviewed";
+
+        /// <summary>
+        /// Whether the atom was completed today
+        /// </summary>
+        public bool TodayReviewCompleted { get; set; } = false;
+
+        /// <summary>
+        /// If failed today, which level it failed at (1, 2, or 3)
+        /// </summary>
+        public int? TodayFailedAtLevel { get; set; }
     }
 
     /// <summary>
