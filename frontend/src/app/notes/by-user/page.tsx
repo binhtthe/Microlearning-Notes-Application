@@ -9,7 +9,7 @@ import Notification from "@/components/common/Notification";
 import ArchiveNoteModal from "@/components/notes/ArchiveNoteModal";
 import { toast } from "react-toastify";
 import Sidebar from "@/components/Sidebar";
-import { NotificationData } from "@/types/notification";
+import { UINotificationData } from "@/types/notification";
 import React from "react";
 import DeleteNoteWithAtomsModal from "@/components/notes/DeleteNoteWithAtomsModal";
 // import { useRouter } from "next/navigation";
@@ -140,7 +140,7 @@ export default function NotesListPage() {
   const [selectedNoteIdToArchive, setSelectedNoteIdToArchive] = useState<
     string | null
   >(null);
-  const [notification, setNotification] = useState<NotificationData | null>(
+  const [notification, setNotification] = useState<UINotificationData | null>(
     null
   );
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(

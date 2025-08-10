@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Bell, Clock, Target, Volume2, VolumeX, Save, Loader2 } from 'lucide-react';
+import { Bell, Target, VolumeX, Save, Loader2 } from 'lucide-react';
 import { notificationService } from '@/services/notificationService';
 import { NotificationPreferences } from '@/types/notification';
-import { getCurrentUserId } from '@/utils/auth';
 
 const NotificationSection: React.FC = () => {
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -64,7 +63,7 @@ const NotificationSection: React.FC = () => {
     }
   };
 
-  const updatePreference = (key: keyof NotificationPreferences, value: any) => {
+  const updatePreference = (key: keyof NotificationPreferences, value: unknown) => {
     if (!preferences) return;
     setPreferences({ ...preferences, [key]: value });
   };
@@ -243,7 +242,7 @@ const NotificationSection: React.FC = () => {
         </h3>
         <div className="space-y-4">
           <p className="text-sm text-gray-600">
-            Set times when you don't want to receive notifications
+            Set times when you don&apos;t want to receive notifications
           </p>
           <div className="grid grid-cols-2 gap-4">
             <div>

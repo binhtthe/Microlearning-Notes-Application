@@ -16,8 +16,6 @@ namespace AtomManagementFunction.Tests
         
         // Update methods
         Task<UpdateAtomResponse> UpdateAtomAsync(UpdateAtomRequest request);
-        Task<UpdateAtomResponse> UpdateParentAsync(string atomId, string? newParentId);
-        Task<bool> UpdateAtomPositionAsync(string atomId, float? x, float? y);
         
         // Get methods
         Task<GetAllAtomsResponse> GetAllAtomsAsync();

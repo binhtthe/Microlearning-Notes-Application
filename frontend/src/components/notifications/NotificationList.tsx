@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Bell, Check, X, Clock, AlertCircle, Info, Trophy, BookOpen, Settings } from 'lucide-react';
+import { Bell, Check, X, } from 'lucide-react';
 import { notificationService } from '@/services/notificationService';
 import { Notification, NotificationType, NotificationStatus, NotificationPriority, UserVisibleNotificationStatus } from '@/types/notification';
 
@@ -63,7 +63,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
       setLoading(true);
       setError(null);
 
-      const params: any = {
+      const params: Record<string, unknown> = {
         limit,
         // For pagination, we can use offset-based approach if the backend supports it
         // or implement client-side pagination for now
@@ -87,11 +87,11 @@ const NotificationList: React.FC<NotificationListProps> = ({
 
       if (response.success && response.data) {
         // Handle both API response formats: data.notifications or data.items
-        const notificationArray = (response.data as any).notifications || (response.data as any).items || [];
-        const totalCount = (response.data as any).totalCount || (response.data as any).count || notificationArray.length;
+        const notificationArray = (response.data as { notifications?: unknown[]; items?: unknown[] }).notifications || (response.data as { notifications?: unknown[]; items?: unknown[] }).items || [];
+        const totalCount = (response.data as { totalCount?: number; count?: number }).totalCount || (response.data as { totalCount?: number; count?: number }).count || notificationArray.length;
 
         if (Array.isArray(notificationArray)) {
-          setNotifications(notificationArray);
+          setNotifications(notificationArray as Notification[]);
           setError(null); // Clear any previous errors
 
           // Notify parent component of total count for pagination
@@ -157,22 +157,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
     }
   };
 
-  const getNotificationIcon = (type: NotificationType) => {
-    switch (type) {
-      case 'STUDY_REMINDER':
-        return <Clock className="w-5 h-5 text-blue-500" />;
-      case 'ACHIEVEMENT':
-        return <Trophy className="w-5 h-5 text-yellow-500" />;
-      case 'CONTENT_UPDATE':
-        return <BookOpen className="w-5 h-5 text-green-500" />;
-      case 'PROGRESS_ALERT':
-        return <AlertCircle className="w-5 h-5 text-orange-500" />;
-      case 'SYSTEM':
-        return <Settings className="w-5 h-5 text-gray-500" />;
-      default:
-        return <Info className="w-5 h-5 text-blue-500" />;
-    }
-  };
+
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -270,7 +255,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
           </div>
           <h3 className="text-xl font-semibold text-gray-900 mb-3 text-center">All caught up!</h3>
           <p className="text-gray-500 max-w-sm mx-auto leading-relaxed text-center">
-            You have no new notifications. We'll let you know when something important happens.
+            You have no new notifications. We&apos;ll let you know when something important happens.
           </p>
           <div className="mt-6 flex items-center justify-center space-x-2 text-xs text-gray-400">
             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>

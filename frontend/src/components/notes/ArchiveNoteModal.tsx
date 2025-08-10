@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import axiosInstance from '@/API/axiosInstance';
 import { X, Archive, Info, CheckSquare, RefreshCcw } from 'lucide-react';
-import { NotificationData } from '@/types/notification';//import NotificationData
+import { UINotificationData } from '@/types/notification';//import NotificationData
 
 interface Atom {
   id: string;
@@ -15,7 +15,7 @@ interface ArchiveNoteModalProps {
   noteTitle?: string; // Thêm prop này để hiển thị tên note
   onCancel: () => void;
   onConfirm: () => void;
-  setNotification: React.Dispatch<React.SetStateAction<NotificationData | null>>;
+  setNotification: React.Dispatch<React.SetStateAction<UINotificationData | null>>;
 }
 
 // Type for atom object returned from API

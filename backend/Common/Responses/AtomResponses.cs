@@ -20,11 +20,6 @@ public class AtomResponses
         public string NoteTitle { get; set; } // Added note title field
         public string Title { get; set; } // Added title field
         public string Content { get; set; }
-        public string? ParentAtomId { get; set; }
-        public List<string> ChildAtomIds { get; set; } = new List<string>();
-        public float? PositionX { get; set; }
-        public float? PositionY { get; set; }
-        public string Description { get; set; }
         public string Type { get; set; }
         public decimal? ImportanceScore { get; set; }
         public decimal? DifficultyScore { get; set; }
@@ -32,7 +27,6 @@ public class AtomResponses
 
 
         public List<string> Tags { get; set; } = new List<string>();
-        public List<string> Path { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 
@@ -159,17 +153,5 @@ public class AtomResponses
         public double ProcessingTimeSeconds { get; set; }
         public double AverageTimePerChunk { get; set; }
         public int ChunksProcessed { get; set; }
-    }
-
-    public class UpdateAtomPositionResponse
-    {
-        public string Message { get; set; }
-    }
-
-    public class ArchiveAtomResponse
-    {
-        public AtomResponse UpdatedAtom { get; set; }
-        public bool Success { get; set; }
-        public string Message { get; set; }
     }
 }

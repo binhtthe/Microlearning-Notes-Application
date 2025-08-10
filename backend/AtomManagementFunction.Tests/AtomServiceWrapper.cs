@@ -34,16 +34,6 @@ namespace AtomManagementFunction.Tests
             return await _atomService.UpdateAtomAsync(request);
         }
 
-        public async Task<UpdateAtomResponse> UpdateParentAsync(string atomId, string? newParentId)
-        {
-            return await _atomService.UpdateParentAsync(atomId, newParentId);
-        }
-
-        public async Task<bool> UpdateAtomPositionAsync(string atomId, float? x, float? y)
-        {
-            return await _atomService.UpdateAtomPositionAsync(atomId, x, y);
-        }
-
         // Get methods
         public async Task<GetAllAtomsResponse> GetAllAtomsAsync()
         {

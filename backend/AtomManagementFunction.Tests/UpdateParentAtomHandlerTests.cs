@@ -19,22 +19,6 @@ namespace AtomManagementFunction.Tests
         Task<UpdateAtomResponse> UpdateParentAsync(string atomId, string? newParentId);
     }
 
-    // Wrapper class để wrap AtomService
-    public class UpdateParentAtomServiceWrapper : IUpdateParentAtomServiceWrapper
-    {
-        private readonly AtomService _atomService;
-
-        public UpdateParentAtomServiceWrapper(AtomService atomService)
-        {
-            _atomService = atomService ?? throw new ArgumentNullException(nameof(atomService));
-        }
-
-        public async Task<UpdateAtomResponse> UpdateParentAsync(string atomId, string? newParentId)
-        {
-            return await _atomService.UpdateParentAsync(atomId, newParentId);
-        }
-    }
-
     // Wrapper cho UpdateParentAtomHandler để inject IUpdateParentAtomServiceWrapper
     public class UpdateParentAtomHandlerWrapper
     {
@@ -305,7 +289,6 @@ namespace AtomManagementFunction.Tests
                 Atom = new AtomResponse
                 {
                     AtomId = "atom-123",
-                    ParentAtomId = "parent-456"
                 },
                 Message = "Parent updated successfully"
             };
@@ -322,7 +305,6 @@ namespace AtomManagementFunction.Tests
 
             var responseBody = JsonHelper.Deserialize<UpdateAtomResponse>(result.Body);
             Assert.Equal("atom-123", responseBody.Atom.AtomId);
-            Assert.Equal("parent-456", responseBody.Atom.ParentAtomId);
         }
 
         [Fact]
@@ -346,7 +328,6 @@ namespace AtomManagementFunction.Tests
                 Atom = new AtomResponse
                 {
                     AtomId = "atom-123",
-                    ParentAtomId = null
                 },
                 Message = "Parent removed successfully"
             };
@@ -363,7 +344,6 @@ namespace AtomManagementFunction.Tests
 
             var responseBody = JsonHelper.Deserialize<UpdateAtomResponse>(result.Body);
             Assert.Equal("atom-123", responseBody.Atom.AtomId);
-            Assert.Null(responseBody.Atom.ParentAtomId);
         }
 
         [Fact]

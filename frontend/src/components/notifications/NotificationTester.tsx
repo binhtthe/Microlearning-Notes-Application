@@ -14,8 +14,9 @@ const NotificationTester: React.FC = () => {
     try {
       const response = await notificationService.initializeTemplates();
       setResult(`✅ Templates initialized successfully!\n${JSON.stringify(response, null, 2)}`);
-    } catch (error: any) {
-      setResult(`❌ Error: ${error.message}\n${JSON.stringify(error, null, 2)}`);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      setResult(`❌ Error: ${errorMessage}\n${JSON.stringify(error, null, 2)}`);
     } finally {
       setLoading(false);
     }
@@ -34,8 +35,9 @@ const NotificationTester: React.FC = () => {
         }
       });
       setResult(`✅ Notification created successfully!\n${JSON.stringify(response, null, 2)}`);
-    } catch (error: any) {
-      setResult(`❌ Error: ${error.message}\n${JSON.stringify(error, null, 2)}`);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      setResult(`❌ Error: ${errorMessage}\n${JSON.stringify(error, null, 2)}`);
     } finally {
       setLoading(false);
     }
@@ -49,8 +51,9 @@ const NotificationTester: React.FC = () => {
       const response = await notificationService.getNotifications({ limit: 10 });
       const notificationCount = response.data?.items?.length || 0;
       setResult(`✅ Found ${notificationCount} notifications:\n${JSON.stringify(response, null, 2)}`);
-    } catch (error: any) {
-      setResult(`❌ Error: ${error.message}\n${JSON.stringify(error, null, 2)}`);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      setResult(`❌ Error: ${errorMessage}\n${JSON.stringify(error, null, 2)}`);
     } finally {
       setLoading(false);
     }
@@ -63,8 +66,9 @@ const NotificationTester: React.FC = () => {
     try {
       const response = await notificationService.getPreferences();
       setResult(`✅ Preferences loaded:\n${JSON.stringify(response, null, 2)}`);
-    } catch (error: any) {
-      setResult(`❌ Error: ${error.message}\n${JSON.stringify(error, null, 2)}`);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      setResult(`❌ Error: ${errorMessage}\n${JSON.stringify(error, null, 2)}`);
     } finally {
       setLoading(false);
     }
@@ -118,10 +122,10 @@ const NotificationTester: React.FC = () => {
       <div className="mt-4 p-4 bg-blue-50 rounded-lg">
         <h3 className="font-semibold mb-2 text-blue-800">Instructions:</h3>
         <ol className="list-decimal list-inside text-sm text-blue-700 space-y-1">
-          <li>Click "Initialize Templates" first to set up default notification templates</li>
-          <li>Click "Create Test Notification" to create a sample achievement notification</li>
-          <li>Click "Get Notifications" to see all your notifications</li>
-          <li>Click "Get Preferences" to see your notification settings</li>
+          <li>Click &quot;Initialize Templates&quot; first to set up default notification templates</li>
+          <li>Click &quot;Create Test Notification&quot; to create a sample achievement notification</li>
+          <li>Click &quot;Get Notifications&quot; to see all your notifications</li>
+          <li>Click &quot;Get Preferences&quot; to see your notification settings</li>
           <li>After testing, go to the Notifications page in the sidebar to see the full interface</li>
         </ol>
       </div>

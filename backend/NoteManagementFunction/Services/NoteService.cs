@@ -643,8 +643,6 @@ namespace NoteManagementFunction.Services
                     NoteId = a.NoteId,
                     Title = a.Title,
                     Content = a.Content,
-                    ParentAtomId = a.ParentAtomId,
-                    ChildAtomIds = a.ChildAtomIds ?? new List<string>()
                 })
                 .ToList();
 

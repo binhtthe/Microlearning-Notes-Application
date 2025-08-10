@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Bell, Search, Filter, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, Filter, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 import { NotificationList } from '@/components/notifications';
-import { Notification, NotificationType, NotificationStatus, NotificationPriority, UserVisibleNotificationStatus } from '@/types/notification';
+import { NotificationType, NotificationPriority, UserVisibleNotificationStatus } from '@/types/notification';
 
 const NotificationsPage: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -183,7 +183,7 @@ const NotificationsPage: React.FC = () => {
                   <div className="text-sm text-[var(--muted-foreground)]">
                     {searchTerm && (
                       <span>
-                        Search results for "<span className="font-medium text-[var(--foreground)]">{searchTerm}</span>"
+                        Search results for &quot;<span className="font-medium text-[var(--foreground)]">{searchTerm}</span>&quot;
                       </span>
                     )}
                     {hasActiveFilters && !searchTerm && (

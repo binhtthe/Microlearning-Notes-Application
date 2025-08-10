@@ -38,7 +38,6 @@ namespace AtomManagementFunction.Tests
                 try
                 {
                     createRequest = JsonHelper.Deserialize<CreateAtomRequest>(request.Body);
-                    Console.WriteLine($"ParentAtomId: {createRequest.ParentAtomId}");
                     Console.WriteLine($"NoteId: {createRequest.NoteId}");
                     Console.WriteLine($"UserId: {createRequest.UserId}");
                     Console.WriteLine($"Content: {createRequest.Content}");

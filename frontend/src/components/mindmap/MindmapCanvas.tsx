@@ -13,7 +13,7 @@ import { Transform } from "@antv/x6-plugin-transform";
 
 // import { toast } from "react-toastify";
 import axiosInstance from "@/API/axiosInstance";
-import type { Atom } from "@/types/atom";
+import type { MindmapNode } from "@/types/atom";
 import { Export } from "@antv/x6-plugin-export";
 import { Edit3, Plus, Trash2, CornerDownRight, X } from 'lucide-react';
 import ChangeParentDialog from './ChangeParentDialog';
@@ -22,21 +22,21 @@ import { debounce } from "lodash";
 import Notification from '@/components/common/Notification';
 
 interface MindmapCanvasProps {
-  atoms: Atom[];
+  mindmapNodes: MindmapNode[];
   theme?: "light" | "dark";
   triggerZoomToFit?: boolean;
   autoZoomToFit?: boolean;
-  onNodeClick?: (node: Atom | null) => void;
-  onNodeEdit?: (node: Atom, mode: "edit" | "create" | "delete") => void;
+  onNodeClick?: (node: MindmapNode | null) => void;
+  onNodeEdit?: (node: MindmapNode, mode: "edit" | "create" | "delete") => void;
   onGraphReady?: (graph: Graph) => void;
   onNodeUpdated?: () => void;
   readOnly?: boolean;
-  onNodePositionUpdate?: (atomId: string, x: number, y: number) => void;
+  onNodePositionUpdate?: (nodeId: string, x: number, y: number) => void;
   title?: string; // note title
 }
 
 function MindmapCanvas({
-  atoms,
+  mindmapNodes,
   theme = "light",
   onNodeClick,
   onNodeEdit,
@@ -53,12 +53,12 @@ function MindmapCanvas({
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showChangeParent, setShowChangeParent] = useState(false);
-  const [changeParentAtom, setChangeParentAtom] = useState<Atom | null>(null);
+  const [changeParentNode, setChangeParentNode] = useState<MindmapNode | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     visible: boolean;
     x: number;
     y: number;
-    node: Atom | null;
+    node: MindmapNode | null;
   }>({ visible: false, x: 0, y: 0, node: null });
   const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
 
@@ -73,14 +73,14 @@ function MindmapCanvas({
 
   // Double-click modal state
   const [showContentModal, setShowContentModal] = useState(false);
-  const [selectedAtomForModal, setSelectedAtomForModal] = useState<Atom | null>(null);
+  const [selectedNodeForModal, setSelectedNodeForModal] = useState<MindmapNode | null>(null);
 
   // Tooltip timeout ref
   const tooltipTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Lưu trạng thái graph trước khi dispose để khôi phục sau khi change parent
-  const prevNodeCountRef = useRef<number>(atoms.length);
-  const prevAtomsRef = useRef<Atom[]>(atoms);
+  const prevNodeCountRef = useRef<number>(mindmapNodes.length);
+  const prevNodesRef = useRef<MindmapNode[]>(mindmapNodes);
   const prevParentIdsRef = useRef<Record<string, string | null>>({});
   const prevZoomRef = useRef<number | null>(null);
   const prevSelectedIdRef = useRef<string | null>(null);
@@ -114,25 +114,43 @@ function MindmapCanvas({
   }
 
   const buildTree = useCallback(() => {
-    const map: Record<string, Atom & { children: Atom[] }> = {};
-    atoms.forEach((a) => (map[a.atomId] = { ...a, children: [] }));
+    console.log("🔍 [buildTree] Input mindmapNodes:", mindmapNodes);
+    const map: Record<string, MindmapNode & { children: MindmapNode[] }> = {};
+    mindmapNodes.forEach((n) => (map[n.nodeId] = { ...n, children: [] }));
 
-    let root: Atom | null = null;
-    atoms.forEach((a) => {
-      if (a.parentAtomId && map[a.parentAtomId]) {
-        map[a.parentAtomId].children.push(map[a.atomId]);
-      } else {
-        root = map[a.atomId];
+    // Bước 1: Xây dựng parent-child relationships
+    mindmapNodes.forEach((n) => {
+      const parentId = n.parentNodeId ?? (n as MindmapNode & { parentAtomId?: string }).parentAtomId;
+      if (parentId && map[parentId]) {
+        map[parentId].children.push(map[n.nodeId]);
+        console.log("🔍 [buildTree] Added child", n.nodeId, "to parent", parentId);
       }
     });
 
-    return root;
-  }, [atoms]);
+    // Bước 2: Tìm root node thật sự (có children)
+    let root: MindmapNode | null = null;
+    mindmapNodes.forEach((n) => {
+      const parentId = n.parentNodeId ?? (n as MindmapNode & { parentAtomId?: string }).parentAtomId;
+      if (!parentId) {
+        const nodeWithChildren = map[n.nodeId];
+        if (nodeWithChildren.children.length > 0) {
+          root = nodeWithChildren;
+          console.log("🔍 [buildTree] Found root node with children:", n.nodeId, "children count:", nodeWithChildren.children.length);
+        } else {
+          console.log("🔍 [buildTree] Found orphan node (no parent, no children):", n.nodeId);
+        }
+      }
+    });
 
-  // Logic FeynmanAI: Tầng hình tròn riêng biệt với khoảng cách đều (chỉ cho non-root nodes)
+    console.log("🔍 [buildTree] Final root:", root);
+    console.log("🔍 [buildTree] Root children count:", root ? (root as MindmapNode & { children?: MindmapNode[] })?.children?.length || 0 : 0);
+    return root;
+  }, [mindmapNodes]);
+
+  // Logic FeynmanAI: Tầng hình tròn riêng biệt với khoảng cách đều
   const feynmanStyleLayout = useCallback(
     (
-      node: Atom & { children?: Atom[] },
+      node: MindmapNode & { children?: MindmapNode[] },
       centerX: number,
       centerY: number,
       level: number,
@@ -143,14 +161,25 @@ function MindmapCanvas({
     ) => {
       // Cấu hình khoảng cách giữa các tầng như FeynmanAI
       const baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
-      const radius = level * baseRadius; // Tầng 1 cách tâm 200px, tầng 2 cách 400px...
+      const radius = level === 0 ? 0 : level * baseRadius; // Level 0 (root nodes) ở tâm, tầng 1 cách tâm 200px...
       
-      const angleMid = (angleStart + angleEnd) / 2;
-      const x = centerX + radius * Math.cos(angleMid);
-      const y = centerY + radius * Math.sin(angleMid);
+      // Xử lý vị trí đặc biệt cho level 0 (root nodes)
+      let x, y;
+      if (level === 0) {
+        // Root nodes được đặt xung quanh tâm với bán kính nhỏ
+        const rootRadius = 50; // Bán kính nhỏ cho root nodes
+        const angleMid = (angleStart + angleEnd) / 2;
+        x = centerX + rootRadius * Math.cos(angleMid);
+        y = centerY + rootRadius * Math.sin(angleMid);
+      } else {
+        // Các node khác được đặt theo góc và bán kính
+        const angleMid = (angleStart + angleEnd) / 2;
+        x = centerX + radius * Math.cos(angleMid);
+        y = centerY + radius * Math.sin(angleMid);
+      }
 
       // Ưu tiên vị trí từ backend nếu có, nếu không thì dùng vị trí tính toán
-      const saved = savedPositionsRef.current[node.atomId];
+      const saved = savedPositionsRef.current[node.nodeId];
       const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
       const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
       const fill = levelColors[level % levelColors.length];
@@ -188,7 +217,7 @@ function MindmapCanvas({
       const finalHeight = paddingY + lineCount * 18;
 
       nodes.push({
-        id: node.atomId,
+        id: node.nodeId,
         x: finalX,
         y: finalY,
         shape: "rect",
@@ -198,7 +227,7 @@ function MindmapCanvas({
         attrs: {
           body: {
             fill,
-            stroke: node.atomId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
+            stroke: node.nodeId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
             strokeWidth: 2,
             rx: 12,
             ry: 12,
@@ -221,50 +250,52 @@ function MindmapCanvas({
 
       const children = node.children ?? [];
       
-      // Logic FeynmanAI: Chia đều góc cho node con trong sector của node cha
-      const anglePadding = 0.05; // Giảm padding để tạo khoảng cách nhỏ hơn
-      const totalAngle = angleEnd - angleStart;
-      const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
-      const angleStep = adjustedAngle / Math.max(children.length, 1);
+      if (children.length > 0) {
+        // Logic FeynmanAI: Chia đều góc cho node con trong sector của node cha
+        const anglePadding = 0.05; // Giảm padding để tạo khoảng cách nhỏ hơn
+        const totalAngle = angleEnd - angleStart;
+        const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
+        const angleStep = adjustedAngle / Math.max(children.length, 1);
 
-      children.forEach((child, index) => {
-        // Tính sector cho node con: chia đều góc của node cha
-        const childAngleStart = angleStart + index * angleStep;
-        const childAngleEnd = childAngleStart + angleStep;
+        children.forEach((child, index) => {
+          // Tính sector cho node con: chia đều góc của node cha
+          const childAngleStart = angleStart + index * angleStep;
+          const childAngleEnd = childAngleStart + angleStep;
 
-        const edgeColor = levelColors[level % levelColors.length];
-        edges.push({
-          source: node.atomId,
-          target: child.atomId,
-          connector: { name: "smooth" },
-          zIndex: 0,
-          attrs: {
-            line: {
-              stroke: edgeColor,
-              strokeWidth: 2,
-              targetMarker: null,
+          const edgeColor = levelColors[level % levelColors.length];
+          edges.push({
+            source: node.nodeId,
+            target: child.nodeId,
+            connector: { name: "smooth" },
+            zIndex: 0,
+            attrs: {
+              line: {
+                stroke: edgeColor,
+                strokeWidth: 2,
+                targetMarker: null,
+              },
             },
-          },
-        });
+          });
 
-        feynmanStyleLayout(
-          child,
-          centerX,
-          centerY,
-          level + 1,
-          childAngleStart,
-          childAngleEnd,
-          nodes,
-          edges
-        );
-      });
+          feynmanStyleLayout(
+            child,
+            centerX,
+            centerY,
+            level + 1,
+            childAngleStart,
+            childAngleEnd,
+            nodes,
+            edges
+          );
+        });
+      }
     },
     [levelColors, selectedNodeId]
   );
 
 
   const runLayout = useCallback(
-    (root: Atom & { children?: Atom[] }) => {
+    (root: MindmapNode & { children?: MindmapNode[] }) => {
       const nodes: Node.Metadata[] = [];
       const edges: Edge.Metadata[] = [];
       
@@ -272,9 +303,9 @@ function MindmapCanvas({
       const centerX = 400;
       const centerY = 300;
       
-      // Xử lý root node đặc biệt: đặt ở tâm
+      // Xử lý root node: đặt ở tâm
       if (root) {
-        const saved = savedPositionsRef.current[root.atomId];
+        const saved = savedPositionsRef.current[root.nodeId];
         const finalX = typeof saved?.x === 'number' ? saved.x : (typeof root.positionX === 'number' ? root.positionX : centerX);
         const finalY = typeof saved?.y === 'number' ? saved.y : (typeof root.positionY === 'number' ? root.positionY : centerY);
         
@@ -309,7 +340,7 @@ function MindmapCanvas({
         const finalHeight = paddingY + lineCount * 18;
         
         nodes.push({
-          id: root.atomId,
+          id: root.nodeId,
           x: finalX,
           y: finalY,
           shape: "rect",
@@ -319,7 +350,7 @@ function MindmapCanvas({
           attrs: {
             body: {
               fill,
-              stroke: root.atomId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
+              stroke: root.nodeId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
               strokeWidth: 2,
               rx: 12,
               ry: 12,
@@ -350,8 +381,8 @@ function MindmapCanvas({
             
             const edgeColor = levelColors[0];
             edges.push({
-              source: root.atomId,
-              target: child.atomId,
+              source: root.nodeId,
+              target: child.nodeId,
               connector: { name: "smooth" },
               zIndex: 0,
               attrs: {
@@ -384,53 +415,55 @@ function MindmapCanvas({
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
-    if (!containerRef.current || atoms.length === 0) return;
+    // Guard: ensure we have a real array of nodes
+    if (!containerRef.current) return;
+    if (!Array.isArray(mindmapNodes) || mindmapNodes.length === 0) return;
 
     // Xác định có phải change parent không
     let parentChanged = false;
-    atoms.forEach(atom => {
-      if (prevParentIdsRef.current[atom.atomId] !== atom.parentAtomId) {
+    mindmapNodes.forEach(node => {
+      if (prevParentIdsRef.current[node.nodeId] !== node.parentNodeId) {
         parentChanged = true;
       }
     });
     // Lưu lại parentId hiện tại
-    atoms.forEach(atom => {
-      prevParentIdsRef.current[atom.atomId] = atom.parentAtomId;
+    mindmapNodes.forEach(node => {
+      prevParentIdsRef.current[node.nodeId] = node.parentNodeId;
     });
 
     // Nếu số lượng node thay đổi (CRUD node) hoặc change parent, dispose và tạo lại graph
     const prevNodeCount = prevNodeCountRef.current;
-    if (graphRef.current && (atoms.length !== prevNodeCount || parentChanged)) {
+    if (graphRef.current && (mindmapNodes.length !== prevNodeCount || parentChanged)) {
       // Lưu trạng thái zoom, selection
       prevZoomRef.current = graphRef.current.zoom();
       prevSelectedIdRef.current = selectedNodeId;
       graphRef.current.dispose();
       graphRef.current = null;
     }
-    prevNodeCountRef.current = atoms.length;
+    prevNodeCountRef.current = mindmapNodes.length;
 
     // Nếu graph đã tồn tại và chỉ update vị trí node hoặc label, không tạo lại graph
-    if (graphRef.current && atoms.length === prevNodeCount && !parentChanged) {
-      const prevAtoms = prevAtomsRef.current;
-      atoms.forEach(atom => {
-        const prev = prevAtoms.find(a => a.atomId === atom.atomId);
+    if (graphRef.current && mindmapNodes.length === prevNodeCount && !parentChanged) {
+      const prevNodes = prevNodesRef.current;
+      mindmapNodes.forEach(node => {
+        const prev = prevNodes.find(n => n.nodeId === node.nodeId);
         // Update vị trí node nếu thay đổi
-        if (prev && (prev.positionX !== atom.positionX || prev.positionY !== atom.positionY)) {
-          const node = graphRef.current?.getCellById(atom.atomId) as Node;
-          if (node && atom.positionX !== undefined && atom.positionY !== undefined) {
-            node.setPosition(atom.positionX, atom.positionY);
+        if (prev && (prev.positionX !== node.positionX || prev.positionY !== node.positionY)) {
+          const graphNode = graphRef.current?.getCellById(node.nodeId) as Node;
+          if (graphNode && node.positionX !== undefined && node.positionY !== undefined) {
+            graphNode.setPosition(node.positionX, node.positionY);
           }
         }
         // Update label node nếu thay đổi
-        if (prev && prev.title !== atom.title) {
-          const node = graphRef.current?.getCellById(atom.atomId) as Node;
-          if (node) {
+        if (prev && prev.title !== node.title) {
+          const graphNode = graphRef.current?.getCellById(node.nodeId) as Node;
+          if (graphNode) {
             // Recalculate wrapped text and size
             const minWidth = 100;
             const maxWidth = 240;
             const paddingX = 16;
             const paddingY = 20;
-            const approxWidth = atom.title.length * 7.5 + paddingX;
+            const approxWidth = node.title.length * 7.5 + paddingX;
             const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
             const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
             const wrapText = (text: string, maxChars: number): string => {
@@ -448,18 +481,18 @@ function MindmapCanvas({
               if (currentLine) lines.push(currentLine);
               return lines.join('\n');
             };
-            const wrappedText = wrapText(atom.title, charsPerLine);
+            const wrappedText = wrapText(node.title, charsPerLine);
             const lineCount = wrappedText.split('\n').length;
             const finalHeight = paddingY + lineCount * 18;
-            node.attr('label/text', wrappedText);
-            node.size(finalWidth, finalHeight);
+            graphNode.attr('label/text', wrappedText);
+            graphNode.size(finalWidth, finalHeight);
           }
         }
       });
-      prevAtomsRef.current = atoms;
+      prevNodesRef.current = mindmapNodes;
       return;
     }
-    prevAtomsRef.current = atoms;
+    prevNodesRef.current = mindmapNodes;
 
     const graph = new Graph({
       container: containerRef.current,
@@ -471,6 +504,8 @@ function MindmapCanvas({
       interacting: { nodeMovable: !readOnly },
     });
 
+    console.log("🔧 [MindmapCanvas] Graph created with readOnly:", readOnly, "nodeMovable:", !readOnly);
+
     // ✅ Thêm plugin Transform để bật drag
     graph.use(new Transform());
     // ✅ Thêm plugin Export để dùng graph.toSVG
@@ -479,11 +514,11 @@ function MindmapCanvas({
     graphRef.current = graph;
 
     // ✅ Lưu vị trí ban đầu từ API
-    atoms.forEach((atom) => {
-      if (atom.positionX !== undefined && atom.positionY !== undefined) {
-        savedPositionsRef.current[atom.atomId] = {
-          x: atom.positionX,
-          y: atom.positionY,
+    mindmapNodes.forEach((node) => {
+      if (node.positionX !== undefined && node.positionY !== undefined) {
+        savedPositionsRef.current[node.nodeId] = {
+          x: node.positionX,
+          y: node.positionY,
         };
       }
     });
@@ -496,27 +531,32 @@ function MindmapCanvas({
     });
     graph.on("node:mouseup", ({ node }) => {
       console.log("🟢 node.mouseup", node.id);
+      console.log("🟢 node data:", node.getData());
+      console.log("🟢 node position:", node.getPosition());
     });
 
     // Debounce PATCH vị trí node khi thả chuột
     const patchPosition = debounce(async (node: Node) => {
       const { x, y } = node.getPosition();
-      const atomId = node.getData()?.atomId;
-      if (!atomId) return;
-      console.log(`[PATCH] Saving position of ${atomId} at (${x}, ${y})`);
+      const nodeData = node.getData<MindmapNode>();
+      const nodeId = nodeData?.nodeId;
+      if (!nodeId) {
+        console.error("❌ [patchPosition] No nodeId found in node data:", nodeData);
+        return;
+      }
+      console.log(`[PATCH] Saving position of ${nodeId} at (${x}, ${y})`);
       try {
-        await axiosInstance.patch(`/atoms/${atomId}/position`, {
+        await axiosInstance.patch(`/nodes/${nodeId}/position`, {
           positionX: x,
           positionY: y,
         });
         // 1. Update trực tiếp node trên graph (đã có)
         node.setPosition(x, y);
         // 2. Gọi onNodePositionUpdate để parent cập nhật state atoms (optimistic update)
-        // if (typeof onNodePositionUpdate === 'function') {
-        onNodePositionUpdate?.(atomId, x, y);
-        // }
+        onNodePositionUpdate?.(nodeId, x, y);
+        console.log(`✅ [PATCH] Successfully updated position for ${nodeId}`);
       } catch (error) {
-        console.error("PATCH position failed", error);
+        console.error("❌ [PATCH] Position update failed:", error);
       }
     }, 150);
 
@@ -546,16 +586,16 @@ function MindmapCanvas({
           visible: true,
           x: e.clientX,
           y: e.clientY,
-          node: node.getData<Atom>(),
+          node: node.getData<MindmapNode>(),
         });
       });
     }
 
     graph.on("node:click", ({ node }) => {
-      const data = node.getData<Atom>();
-      setSelectedNodeId(data.atomId);
+      const data = node.getData<MindmapNode>();
+      setSelectedNodeId(data.nodeId);
       graph.getNodes().forEach((n) => {
-        const stroke = n.id === data.atomId ? "#FF8800" : "#999999";
+        const stroke = n.id === data.nodeId ? "#FF8800" : "#999999";
         n.setAttrs({ body: { stroke } });
       });
       graph.zoomTo(1.2);
@@ -565,8 +605,8 @@ function MindmapCanvas({
 
     // Add hover tooltip functionality
     graph.on("node:mouseenter", ({ node, e }) => {
-      const data = node.getData<Atom>();
-      const content = data.content || "No content available";
+      const data = node.getData<MindmapNode>();
+      const content = data.content || data.title || "No content available";
       
       // Clear existing timeout
       if (tooltipTimeoutRef.current) {
@@ -600,8 +640,8 @@ function MindmapCanvas({
 
     // Add double-click functionality
     graph.on("node:dblclick", ({ node }) => {
-      const data = node.getData<Atom>();
-      setSelectedAtomForModal(data);
+      const data = node.getData<MindmapNode>();
+      setSelectedNodeForModal(data);
       setShowContentModal(true);
     });
 
@@ -617,7 +657,7 @@ function MindmapCanvas({
         node.setAttrs({ body: { stroke: "#FF8800" } });
       }
     }
-  }, [atoms, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
+  }, [mindmapNodes, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
 
   // Thêm effect để update background khi theme thay đổi
   useEffect(() => {
@@ -683,7 +723,7 @@ function MindmapCanvas({
       />
       {/* Context Menu (React Portal) */}
       {contextMenu.visible && contextMenu.node && (() => {
-        const isRootNode = !contextMenu.node.parentAtomId || contextMenu.node.parentAtomId === '';
+                    const isRootNode = !contextMenu.node.parentNodeId || contextMenu.node.parentNodeId === '';
         return createPortal(
           <div
             id="context-menu"
@@ -708,14 +748,14 @@ function MindmapCanvas({
               className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
               onClick={() => {
                 const raw = contextMenu.node!;
-                const atomId = raw?.atomId;
-                const childNode: Atom = {
-                  atomId: "",
+                const nodeId = raw?.nodeId;
+                const childNode: MindmapNode = {
+                  nodeId: "",
                   title: "",
-                  content: "",
-                  parentAtomId: atomId,
+          
+                  parentNodeId: nodeId,
                   noteId: raw.noteId,
-                  childAtomIds: [],
+                  childNodeIds: [],
                   positionX: raw.positionX,
                   positionY: raw.positionY,
                 };
@@ -733,7 +773,7 @@ function MindmapCanvas({
               <button
                 className="w-full flex items-center gap-3 px-5 py-3 text-left text-[var(--foreground)] hover:bg-[var(--accent)] rounded-xl transition-colors font-semibold"
                 onClick={() => {
-                  setChangeParentAtom(contextMenu.node!);
+                  setChangeParentNode(contextMenu.node!);
                   setShowChangeParent(true);
                   setContextMenu((m) => ({ ...m, visible: false }));
                 }}
@@ -761,7 +801,7 @@ function MindmapCanvas({
         );
       })()}
       {/* Change Parent Modal */}
-      {showChangeParent && changeParentAtom && (
+      {showChangeParent && changeParentNode && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
           <div className="bg-white rounded-xl shadow-2xl p-6 relative min-w-[340px] border border-black">
             <button
@@ -774,11 +814,11 @@ function MindmapCanvas({
             <div className="flex flex-col items-center">
               <h2 className="text-lg font-semibold text-center text-[var(--foreground)] mb-2">Change parent node</h2>
               <ChangeParentDialog
-                atoms={atoms}
-                currentAtom={changeParentAtom}
+                nodes={mindmapNodes}
+                currentNode={changeParentNode}
                 onClose={() => setShowChangeParent(false)}
                 onSuccess={() => {
-                  // Refresh atoms to show updated positions
+                  // Refresh nodes to show updated positions
                   if (onNodeUpdated) {
                     onNodeUpdated();
                   }
@@ -816,7 +856,7 @@ function MindmapCanvas({
       )}
 
       {/* Content Modal */}
-      {showContentModal && selectedAtomForModal && (
+      {showContentModal && selectedNodeForModal && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/30">
           <div className={`${theme === 'dark' ? 'bg-gray-900 text-white' : 'bg-white'} rounded-xl shadow-2xl p-6 relative max-w-2xl w-full mx-4 max-h-[80vh] overflow-hidden border border-black`}>
             <button
@@ -829,14 +869,14 @@ function MindmapCanvas({
             
             <div className="flex flex-col h-full">
               <h2 className="text-xl font-semibold text-[var(--foreground)] mb-4 pr-8">
-                {selectedAtomForModal.title}
+                {selectedNodeForModal.title}
               </h2>
               
               <div className="flex-1 overflow-y-auto">
                 <div>
                   <h3 className="text-sm font-medium text-gray-600 mb-2">Content</h3>
                   <div className={`text-sm ${theme === 'dark' ? 'text-gray-200 bg-gray-800' : 'text-gray-800 bg-gray-50'} p-3 rounded-lg whitespace-pre-wrap`}>
-                    {selectedAtomForModal.content}
+                    {selectedNodeForModal.content || selectedNodeForModal.title || "No content available"}
                   </div>
                 </div>
               </div>
@@ -851,7 +891,7 @@ function MindmapCanvas({
                 <button
                   className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                   onClick={() => {
-                    onNodeEdit?.(selectedAtomForModal, 'edit');
+                    onNodeEdit?.(selectedNodeForModal, 'edit');
                     setShowContentModal(false);
                   }}
                 >

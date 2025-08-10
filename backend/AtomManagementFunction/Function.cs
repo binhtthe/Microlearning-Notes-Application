@@ -27,7 +27,6 @@ public class Function
     private readonly GetAtomTagsHandler _getAtomTagsHandler;
     private readonly CreateAtomHandler _createAtomHandler;
     private readonly UpdateAtomHandler _updateAtomHandler;
-    private readonly UpdateParentAtomHandler _updateParentAtomHandler;
     private readonly DeleteAtomHandler _deleteAtomHandler;
     private readonly ExtractAtomsHandler _extractAtomsHandler;
     private readonly SaveExtractedAtomsHandler _saveExtractedAtomsHandler;
@@ -41,7 +40,6 @@ public class Function
     private readonly PermanentlyDeleteAtomHandler _permanentlyDeleteAtomHandler;
     private readonly ExportAtomHandler _exportAtomHandler;
     private readonly BatchSoftDeleteAtomsHandler _batchSoftDeleteAtomsHandler;
-    private readonly UpdateAtomPositionHandler _updateAtomPositionHandler;
     private readonly GetTrashedAtomsByNoteHandler _getTrashedAtomsByNoteHandler;
     private readonly BatchPermanentlyDeleteAtomsHandler _batchPermanentlyDeleteAtomsHandler;
     private readonly BatchRestoreAtomsFromTrashHandler _batchRestoreAtomsFromTrashHandler;
@@ -103,7 +101,6 @@ public class Function
         _getAtomTagsHandler = new GetAtomTagsHandler(_atomService);
         _createAtomHandler = new CreateAtomHandler(_atomService, hybridTitleService);
         _updateAtomHandler = new UpdateAtomHandler(_atomService);
-        _updateParentAtomHandler = new UpdateParentAtomHandler(_atomService);
         _deleteAtomHandler = new DeleteAtomHandler(_atomService);
         _extractAtomsHandler = new ExtractAtomsHandler(knowledgeExtractionService);
         _saveExtractedAtomsHandler = new SaveExtractedAtomsHandler(_atomService);
@@ -121,7 +118,6 @@ public class Function
         _permanentlyDeleteAtomHandler = new PermanentlyDeleteAtomHandler(_atomService);
         _exportAtomHandler = new ExportAtomHandler(atomRepository);
         _batchSoftDeleteAtomsHandler = new BatchSoftDeleteAtomsHandler(_atomService);
-        _updateAtomPositionHandler = new UpdateAtomPositionHandler(_atomService);
         _getTrashedAtomsByNoteHandler = new GetTrashedAtomsByNoteHandler(_atomService);
         _batchPermanentlyDeleteAtomsHandler = new BatchPermanentlyDeleteAtomsHandler(_atomService);
         _batchRestoreAtomsFromTrashHandler = new BatchRestoreAtomsFromTrashHandler(_atomService);
@@ -194,16 +190,6 @@ public class Function
             else if (method == "POST" && path == "/atoms")
             {
                 response = await _createAtomHandler.HandleAsync(request, context);
-            }
-            else if (method == "PATCH" && path.StartsWith("/atoms/") && path.EndsWith("/parent"))
-            {
-                context.Logger.LogInformation($"Routing to UpdateParentAtomHandler for path: {path}");
-                response = await _updateParentAtomHandler.HandleAsync(request, context);
-            }
-            else if (method == "PATCH" && path.StartsWith("/atoms/") && path.EndsWith("/position"))
-            {
-                context.Logger.LogInformation($"Routing to UpdateAtomPositionHandler for path: {path}");
-                response = await _updateAtomPositionHandler.HandleAsync(request, context);
             }
             else if (method == "POST" && path == "/atoms/extract")
             {

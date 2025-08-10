@@ -18,7 +18,7 @@ import MindmapModal from "@/components/notes/MindmapModal";
 import MindmapViewer from "@/components/notes/MindmapViewer";
 import { isTokenExpired } from "@/utils/auth";
 import Notification from "@/components/common/Notification";
-import { NotificationData } from "@/types/notification";
+import { UINotificationData } from "@/types/notification";
 
 // Add comment type
 interface Comment {
@@ -585,7 +585,7 @@ export default function PublicNotePage() {
   const [selectionCommentText, setSelectionCommentText] = useState("");
 
   // Notification state
-  const [notification, setNotification] = useState<NotificationData | null>(null);
+  const [notification, setNotification] = useState<UINotificationData | null>(null);
 
   // Add state for note owner email
   const [noteOwnerId, setNoteOwnerId] = useState<string | null>(null);

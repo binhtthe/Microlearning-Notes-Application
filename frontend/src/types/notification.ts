@@ -45,7 +45,7 @@ export interface Notification {
   sentAt?: string;
   readAt?: string;
   dismissedAt?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface NotificationPreferences {
@@ -73,14 +73,14 @@ export interface CreateNotificationRequest {
   title: string;
   body: string;
   scheduledFor?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface CreateFromTemplateRequest {
   userId: string;
   type: NotificationType;
   subType: NotificationSubType;
-  variables: Record<string, any>;
+  variables: Record<string, unknown>;
   scheduledFor?: string;
 }
 

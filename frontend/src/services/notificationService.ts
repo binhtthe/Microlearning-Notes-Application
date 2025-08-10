@@ -7,8 +7,7 @@ import {
   UpdateNotificationPreferencesRequest,
   GetNotificationsRequest,
   ApiResponse,
-  PaginatedResponse,
-  NotificationTemplate
+  PaginatedResponse
 } from '@/types/notification';
 
 /**

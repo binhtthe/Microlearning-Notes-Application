@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 import MindmapModal from "@/components/notes/MindmapModal";
 import Notification from "@/components/common/Notification";
-import { NotificationData } from "@/types/notification";
+import { UINotificationData } from "@/types/notification";
 
 interface NoteData {
   noteId: string;
@@ -71,7 +71,7 @@ export default function NoteDetailPage() {
   const [isSharing, setIsSharing] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
   // Sidebar state for slide effect
-  const [notification, setNotification] = useState<NotificationData | null>(null);
+  const [notification, setNotification] = useState<UINotificationData | null>(null);
 
   useEffect(() => {
     const fetchNote = async () => {
