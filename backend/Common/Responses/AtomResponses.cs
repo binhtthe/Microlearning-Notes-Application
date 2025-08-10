@@ -33,6 +33,9 @@ public class AtomResponses
         public bool IsDeleted { get; set; }
         public DateTime? DeletedAt { get; set; }
 
+        // Review level for UI display (1, 2, 3, or 4 for completed)
+        public int ReviewLevel { get; set; }
+
         // Level statistics for consistent next review level display
         public AtomLevelStatistics LevelStatistics { get; set; }
     }

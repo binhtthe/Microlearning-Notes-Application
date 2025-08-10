@@ -263,68 +263,77 @@ namespace AtomManagementFunction.Services
                 }
             }
 
-            var atomResponses = enrichedAtoms.Select(enrichedAtom => new AtomResponse
+            var atomResponses = enrichedAtoms.Select(enrichedAtom =>
             {
-                AtomId = enrichedAtom.AtomId,
-                UserId = enrichedAtom.UserId,
-                NoteId = enrichedAtom.NoteId,
-                NoteTitle = !string.IsNullOrEmpty(enrichedAtom.NoteId) && noteTitleCache.ContainsKey(enrichedAtom.NoteId)
-                    ? noteTitleCache[enrichedAtom.NoteId]
-                    : "No Source Note",
-                Title = enrichedAtom.Title,
-                Content = enrichedAtom.Content,
-                Type = enrichedAtom.Type,
-                ImportanceScore = (decimal?)enrichedAtom.ImportanceScore,
-                DifficultyScore = (decimal?)enrichedAtom.DifficultyScore,
-                Tags = enrichedAtom.Tags?.ToList() ?? new List<string>(),
-                CreatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.CreatedAt.ToString(), out var createdAt) ? createdAt : DateTime.UtcNow,
-                UpdatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.UpdatedAt?.ToString(), out var updatedAt) ? updatedAt : DateTime.UtcNow,
-                IsArchived = atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.IsArchived ?? false,
+                // Calculate the review level using the same logic as ReviewSystemFunction
+                var calculatedReviewLevel = NextReviewLevelService.DetermineNextReviewLevel(enrichedAtom);
 
-                // Include level statistics with next review level information
-                LevelStatistics = new AtomLevelStatistics
+                return new AtomResponse
                 {
-                    // Level 1 Statistics
-                    Level1AttemptCount = enrichedAtom.Level1AttemptCount,
-                    Level1CorrectCount = enrichedAtom.Level1CorrectCount,
-                    LastLevel1QuestionType = enrichedAtom.LastLevel1QuestionType,
-                    LastLevel1Date = enrichedAtom.LastLevel1Date,
-                    BestLevel1Score = enrichedAtom.BestLevel1Score,
-                    Level1Mastery = enrichedAtom.Level1Mastery,
+                    AtomId = enrichedAtom.AtomId,
+                    UserId = enrichedAtom.UserId,
+                    NoteId = enrichedAtom.NoteId,
+                    NoteTitle = !string.IsNullOrEmpty(enrichedAtom.NoteId) && noteTitleCache.ContainsKey(enrichedAtom.NoteId)
+                        ? noteTitleCache[enrichedAtom.NoteId]
+                        : "No Source Note",
+                    Title = enrichedAtom.Title,
+                    Content = enrichedAtom.Content,
+                    Type = enrichedAtom.Type,
+                    ImportanceScore = (decimal?)enrichedAtom.ImportanceScore,
+                    DifficultyScore = (decimal?)enrichedAtom.DifficultyScore,
+                    Tags = enrichedAtom.Tags?.ToList() ?? new List<string>(),
+                    CreatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.CreatedAt.ToString(), out var createdAt) ? createdAt : DateTime.UtcNow,
+                    UpdatedAt = DateTime.TryParse(atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.UpdatedAt?.ToString(), out var updatedAt) ? updatedAt : DateTime.UtcNow,
+                    IsArchived = atoms.FirstOrDefault(a => a.AtomId == enrichedAtom.AtomId)?.IsArchived ?? false,
 
-                    // Level 2 Statistics
-                    LastLevel2QuestionType = enrichedAtom.LastLevel2QuestionType,
-                    LastLevel2Date = enrichedAtom.LastLevel2Date,
-                    BestLevel2Score = enrichedAtom.BestLevel2Score,
-                    Level2Mastery = enrichedAtom.Level2Mastery,
-                    Level3Unlocked = enrichedAtom.Level3Unlocked,
+                    // Add ReviewLevel field for frontend compatibility
+                    ReviewLevel = calculatedReviewLevel,
 
-                    // Level 3 Statistics
-                    LastLevel3QuestionType = enrichedAtom.LastLevel3QuestionType,
-                    LastLevel3Date = enrichedAtom.LastLevel3Date,
-                    LastLevel3Score = enrichedAtom.LastLevel3Score,
-                    Level3Mastery = enrichedAtom.Level3Mastery,
-                    Level3Mastered = enrichedAtom.Level3Mastered,
+                    // Include level statistics with next review level information
+                    LevelStatistics = new AtomLevelStatistics
+                    {
+                        // Level 1 Statistics
+                        Level1AttemptCount = enrichedAtom.Level1AttemptCount,
+                        Level1CorrectCount = enrichedAtom.Level1CorrectCount,
+                        LastLevel1QuestionType = enrichedAtom.LastLevel1QuestionType,
+                        LastLevel1Date = enrichedAtom.LastLevel1Date,
+                        BestLevel1Score = enrichedAtom.BestLevel1Score,
+                        Level1Mastery = enrichedAtom.Level1Mastery,
 
-                    // Overall Mastery
-                    HasAchievedFullMastery = enrichedAtom.HasAchievedFullMastery,
+                        // Level 2 Statistics
+                        LastLevel2QuestionType = enrichedAtom.LastLevel2QuestionType,
+                        LastLevel2Date = enrichedAtom.LastLevel2Date,
+                        BestLevel2Score = enrichedAtom.BestLevel2Score,
+                        Level2Mastery = enrichedAtom.Level2Mastery,
+                        Level3Unlocked = enrichedAtom.Level3Unlocked,
 
-                    // Progression Status
-                    Level1Status = enrichedAtom.Level1Status,
-                    Level2Status = enrichedAtom.Level2Status,
-                    Level3Status = enrichedAtom.Level3Status,
+                        // Level 3 Statistics
+                        LastLevel3QuestionType = enrichedAtom.LastLevel3QuestionType,
+                        LastLevel3Date = enrichedAtom.LastLevel3Date,
+                        LastLevel3Score = enrichedAtom.LastLevel3Score,
+                        Level3Mastery = enrichedAtom.Level3Mastery,
+                        Level3Mastered = enrichedAtom.Level3Mastered,
 
-                    // Current progression state
-                    CurrentLevel = enrichedAtom.CurrentLevel,
-                    MaxLevel = enrichedAtom.MaxLevel,
-                    LastReviewDate = enrichedAtom.LastReviewDate,
+                        // Overall Mastery
+                        HasAchievedFullMastery = enrichedAtom.HasAchievedFullMastery,
 
-                    // Next review level information (calculated from actual attempt data)
-                    NextReviewLevel = NextReviewLevelService.DetermineNextReviewLevel(enrichedAtom),
-                    NextReviewLevelText = NextReviewLevelService.GetNextReviewLevelDisplayText(enrichedAtom),
-                    NextReviewStatusReason = NextReviewLevelService.GetNextReviewLevelInfo(enrichedAtom).StatusReason,
-                    IsFullyCompleted = NextReviewLevelService.DetermineNextReviewLevel(enrichedAtom) == 0
-                }
+                        // Progression Status
+                        Level1Status = enrichedAtom.Level1Status,
+                        Level2Status = enrichedAtom.Level2Status,
+                        Level3Status = enrichedAtom.Level3Status,
+
+                        // Current progression state
+                        CurrentLevel = enrichedAtom.CurrentLevel,
+                        MaxLevel = enrichedAtom.MaxLevel,
+                        LastReviewDate = enrichedAtom.LastReviewDate,
+
+                        // Next review level information (calculated from actual attempt data)
+                        NextReviewLevel = calculatedReviewLevel,
+                        NextReviewLevelText = NextReviewLevelService.GetNextReviewLevelDisplayText(enrichedAtom),
+                        NextReviewStatusReason = NextReviewLevelService.GetNextReviewLevelInfo(enrichedAtom).StatusReason,
+                        IsFullyCompleted = calculatedReviewLevel == 0
+                    }
+                };
             }).ToList();
 
             return new GetAllAtomsResponse
@@ -389,7 +398,13 @@ namespace AtomManagementFunction.Services
                 Tags = atom.Tags?.ToList() ?? new List<string>(),
                 CreatedAt = atom.CreatedAt,
                 UpdatedAt = atom.UpdatedAt ?? DateTime.UtcNow,
-                IsArchived = atom.IsArchived
+                IsArchived = atom.IsArchived,
+
+                // Add ReviewLevel field for archived atoms (default to 1 since they're not actively reviewed)
+                ReviewLevel = 1,
+
+                // Add empty level statistics for consistency
+                LevelStatistics = new AtomLevelStatistics()
             }).ToList();
 
             return new GetAllAtomsResponse

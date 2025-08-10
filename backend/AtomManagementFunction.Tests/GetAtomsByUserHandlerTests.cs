@@ -146,7 +146,8 @@ namespace AtomManagementFunction.Tests
                         Content = "Algebra basics",
                         UserId = userId,
                         Type = "concept",
-                        Tags = new List<string> { tag }
+                        Tags = new List<string> { tag },
+                        ReviewLevel = 1 // Add ReviewLevel for test
                     },
                     new AtomResponse
                     {
@@ -155,7 +156,8 @@ namespace AtomManagementFunction.Tests
                         Content = "Quadratic formula",
                         UserId = userId,
                         Type = "formula",
-                        Tags = new List<string> { tag }
+                        Tags = new List<string> { tag },
+                        ReviewLevel = 2 // Add ReviewLevel for test
                     }
                 },
                 TotalCount = 2
@@ -178,6 +180,10 @@ namespace AtomManagementFunction.Tests
             Assert.Equal(2, responseDoc.RootElement.GetProperty("atoms").GetArrayLength());
             Assert.Equal("atom-1", responseDoc.RootElement.GetProperty("atoms")[0].GetProperty("atomId").GetString());
             Assert.Equal("atom-2", responseDoc.RootElement.GetProperty("atoms")[1].GetProperty("atomId").GetString());
+
+            // ✅ NEW: Verify ReviewLevel field is included in response
+            Assert.Equal(1, responseDoc.RootElement.GetProperty("atoms")[0].GetProperty("reviewLevel").GetInt32());
+            Assert.Equal(2, responseDoc.RootElement.GetProperty("atoms")[1].GetProperty("reviewLevel").GetInt32());
 
             // Verify that the service was called with the correct parameters
             _mockAtomServiceWrapper.Verify(x => x.GetAtomsByUserIdAsync(userId, tag), Times.Once);
