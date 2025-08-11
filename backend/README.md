@@ -15,9 +15,6 @@ This project contains serverless AWS Lambda functions for the Microlearning Note
 - **AtomManagementFunction**: Atom (microlearning unit) management
 - **KnowledgeGraphFunction**: Knowledge graph generation and analysis
 - **ReviewSystemFunction**: Priority-based 3-level review system with intelligent scheduling
-- **LearningAnalyticsFunction**: Learning performance analytics
-- **SearchDiscoveryFunction**: Search and content discovery
-- **IntegrationFunction**: External integrations
 - **NotificationFunction**: Notification system
 
 ## Setup and Deployment

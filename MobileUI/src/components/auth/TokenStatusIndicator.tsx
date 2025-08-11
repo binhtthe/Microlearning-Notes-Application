@@ -9,6 +9,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTokenManager } from '../../hooks/auth/useTokenManager';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface TokenStatusIndicatorProps {
   showDetails?: boolean;
@@ -17,6 +18,7 @@ interface TokenStatusIndicatorProps {
 
 export function TokenStatusIndicator({ showDetails = false, style }: TokenStatusIndicatorProps) {
   const { isAuthenticated, user } = useAuth();
+  const { t } = useTranslation();
 
   // Only use TokenManager when authenticated to avoid unnecessary refresh attempts
   const tokenManagerHook = useTokenManager();
@@ -36,15 +38,15 @@ export function TokenStatusIndicator({ showDetails = false, style }: TokenStatus
   };
 
   const getStatusText = () => {
-    if (isRefreshing) return 'Refreshing...';
-    if (tokenStatus.isExpired) return 'Expired';
-    if (tokenStatus.needsCriticalRefresh) return 'Critical';
-    if (tokenStatus.shouldRefresh) return 'Refresh Soon';
-    return 'Valid';
+    if (isRefreshing) return t('mobile.refreshing');
+    if (tokenStatus.isExpired) return t('mobile.expired');
+    if (tokenStatus.needsCriticalRefresh) return t('mobile.critical');
+    if (tokenStatus.shouldRefresh) return t('mobile.refreshSoon');
+    return t('mobile.valid');
   };
 
   const formatTime = (seconds: number) => {
-    if (seconds <= 0) return 'Expired';
+    if (seconds <= 0) return t('mobile.expired');
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
     if (minutes > 0) {
@@ -54,7 +56,7 @@ export function TokenStatusIndicator({ showDetails = false, style }: TokenStatus
   };
 
   const formatLastRefresh = () => {
-    if (lastRefreshTime === 0) return 'Never';
+    if (lastRefreshTime === 0) return t('mobile.never');
     const secondsAgo = Math.floor((Date.now() - lastRefreshTime) / 1000);
     return `${secondsAgo}s ago`;
   };
@@ -78,16 +80,16 @@ export function TokenStatusIndicator({ showDetails = false, style }: TokenStatus
       {showDetails && (
         <View style={styles.detailsContainer}>
           <Text style={styles.detailText}>
-            User: {user?.firstname} {user?.lastname}
+            {t('mobile.user')}: {user?.firstname} {user?.lastname}
           </Text>
           <Text style={styles.detailText}>
-            Time until expiry: {formatTime(tokenStatus.timeUntilExpiry)}
+            {t('mobile.timeUntilExpiry')}: {formatTime(tokenStatus.timeUntilExpiry)}
           </Text>
           <Text style={styles.detailText}>
-            Last refresh: {formatLastRefresh()}
+            {t('mobile.lastRefresh')}: {formatLastRefresh()}
           </Text>
           <Text style={styles.detailText}>
-            Status: {tokenStatus.isValid ? 'Valid' : 'Invalid'}
+            Status: {tokenStatus.isValid ? t('mobile.valid') : 'Invalid'}
           </Text>
         </View>
       )}

@@ -9,10 +9,13 @@ import { SizedAvatar } from '@/src/components/shared/ui';
 import { currentColors } from '@/src/constants';
 import { useAuth } from '@/src/context/AuthContext';
 import { userService, UserProfile, UserPreference } from '@/src/services/api/userService';
+import { useTranslation } from '@/src/hooks/useTranslation';
+import LanguageSelector from '@/src/components/shared/LanguageSelector';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, logout, user } = useAuth();
+  const { t } = useTranslation();
   
   // State for user data
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -414,6 +417,15 @@ export default function ProfileScreen() {
           <ThemedText style={styles.optionText}>Privacy</ThemedText>
           <Ionicons name="chevron-forward" size={20} color={currentColors.muted} />
         </TouchableOpacity>
+
+        {/* Language Selector */}
+        <View style={styles.languageSelectorContainer}>
+          <LanguageSelector
+            variant="inline"
+            showLabel={false}
+            style={styles.languageSelector}
+          />
+        </View>
         
         <TouchableOpacity 
           style={styles.optionItem}
@@ -769,4 +781,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
   },
-}); 
+  languageSelectorContainer: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0, 0, 0, 0.1)',
+  },
+  languageSelector: {
+    backgroundColor: 'transparent',
+  },
+});

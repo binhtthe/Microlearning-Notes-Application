@@ -19,6 +19,7 @@ import {
   FormattingBottomToolbar,
   MoreActionsModal,
 } from '@/src/components/notes';
+import { MindmapModal } from '@/src/components/modals/MindmapModal';
 
 // Hooks
 import { useThemeColor } from '@/src/hooks';
@@ -29,6 +30,7 @@ import {
   useFormattingActions,
 } from '@/src/hooks/notes';
 import { notesService } from '@/src/services/api/notesService';
+import { useToastContext } from '@/src/contexts/ToastContext';
 
 export default function EditNoteScreen() {
   // Get route params first
@@ -39,9 +41,13 @@ export default function EditNoteScreen() {
   // Safe area insets
   const insets = useSafeAreaInsets();
 
+  // Toast context for success messages
+  const { success, error } = useToastContext();
+
   // Initialize all hooks before any conditional logic
   const [isLoading, setIsLoading] = useState(true);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showMindmapModal, setShowMindmapModal] = useState(false);
 
   // Use custom hooks for business logic
   const noteContent = useNoteContent();
@@ -254,6 +260,27 @@ export default function EditNoteScreen() {
     router.back();
   };
 
+  // Handle mindmap generation
+  const handleGenerateMindmap = () => {
+    if (!noteId) {
+      error('Note ID is required to generate mindmap.');
+      return;
+    }
+
+    console.log('🧠 [EditNote] Opening mindmap modal for noteId:', noteId);
+    setShowMindmapModal(true);
+  };
+
+  // Handle mindmap modal close
+  const handleMindmapModalClose = () => {
+    setShowMindmapModal(false);
+  };
+
+  // Handle mindmap generation success
+  const handleMindmapSuccess = () => {
+    success('Mindmap generated successfully!');
+  };
+
   // Render loading state
   if (isLoading) {
     return (
@@ -301,6 +328,7 @@ export default function EditNoteScreen() {
             {...headerProps}
             onExtractAtoms={handleExtractAtoms}
             onViewAtoms={handleViewAtoms}
+            onGenerateMindmap={handleGenerateMindmap}
             onShowMoreMenu={() => setShowMoreMenu(true)}
             onBack={handleBack}
           />
@@ -347,6 +375,19 @@ export default function EditNoteScreen() {
         onDuplicateNote={handleDuplicateNote}
         onClearAll={handleClearAll}
       />
+
+      {/* Mindmap Modal */}
+      {noteId && (
+        <MindmapModal
+          visible={showMindmapModal}
+          noteId={noteId}
+          noteTitle={title || 'Edit Note'}
+          noteContent={content}
+          mode="view"
+          onClose={handleMindmapModalClose}
+          onSuccess={handleMindmapSuccess}
+        />
+      )}
 
     </KeyboardAvoidingView>
   );
