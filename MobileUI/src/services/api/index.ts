@@ -18,6 +18,7 @@ export { userService, UserProfile, UserPreference } from './userService';
 export { aiChatService } from './aiChatService';
 export { paymentService, PaymentService } from './paymentService';
 export { notificationService } from './notificationService';
+export * as mindmapService from './mindmapService';
 
 // Export common types
 export type { ApiResponse } from './notesService';

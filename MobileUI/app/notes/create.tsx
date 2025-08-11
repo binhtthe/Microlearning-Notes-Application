@@ -17,6 +17,7 @@ import {
   MoreActionsModal,
 } from '@/src/components/notes';
 import { ConfirmationModal } from '@/src/components/shared/ConfirmationModal';
+import { MindmapModal } from '@/src/components/modals/MindmapModal';
 
 // Hooks
 import { useThemeColor } from '@/src/hooks';
@@ -51,10 +52,13 @@ export default function CreateNoteScreen() {
   } = noteContent;
 
   // Toast context for success messages
-  const { success } = useToastContext();
+  const { success, warning } = useToastContext();
 
   // State for confirmation modal
   const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
+
+  // State for mindmap modal
+  const [showMindmapModal, setShowMindmapModal] = useState(false);
 
   // Safe area insets
   const insets = useSafeAreaInsets();
@@ -153,10 +157,25 @@ export default function CreateNoteScreen() {
     setShowDiscardConfirmation(false);
   };
 
-  // Handle mindmap generation (placeholder for future implementation)
+  // Handle mindmap generation
   const handleGenerateMindmap = () => {
-    // TODO: Implement mindmap generation logic
-    console.log('Generate mindmap clicked');
+    if (!savedNoteId) {
+      warning('Please save your note before generating a mindmap.');
+      return;
+    }
+
+    console.log('🧠 [CreateNote] Opening mindmap modal for noteId:', savedNoteId);
+    setShowMindmapModal(true);
+  };
+
+  // Handle mindmap modal close
+  const handleMindmapModalClose = () => {
+    setShowMindmapModal(false);
+  };
+
+  // Handle mindmap generation success
+  const handleMindmapSuccess = () => {
+    success('Mindmap generated successfully!');
   };
 
 
@@ -244,6 +263,19 @@ export default function CreateNoteScreen() {
         onConfirm={handleDiscardConfirm}
         onCancel={handleDiscardCancel}
       />
+
+      {/* Mindmap Modal */}
+      {savedNoteId && (
+        <MindmapModal
+          visible={showMindmapModal}
+          noteId={savedNoteId}
+          noteTitle={title || 'New Note'}
+          noteContent={content}
+          mode="create"
+          onClose={handleMindmapModalClose}
+          onSuccess={handleMindmapSuccess}
+        />
+      )}
 
     </KeyboardAvoidingView>
   );

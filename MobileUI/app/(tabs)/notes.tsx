@@ -12,25 +12,27 @@ import { useAuth } from '@/src/context/AuthContext';
 import { AtomCard } from '@/src/components/notes/AtomCard';
 import { useToastContext } from '@/src/contexts/ToastContext';
 import { ArchiveConfirmationModal } from '@/src/components/modals/ArchiveConfirmationModal';
+import { useTranslation } from '@/src/hooks/useTranslation';
 
 interface NoteWithAtoms extends Note {
   atoms: Atom[];
 }
 
 // Custom Delete Confirmation Modal Component
-const DeleteConfirmationModal = ({ 
-  visible, 
-  noteTitle, 
-  onConfirm, 
-  onCancel, 
-  isLoading 
-}: { 
-  visible: boolean; 
-  noteTitle: string; 
-  onConfirm: () => void; 
-  onCancel: () => void; 
-  isLoading: boolean; 
+const DeleteConfirmationModal = ({
+  visible,
+  noteTitle,
+  onConfirm,
+  onCancel,
+  isLoading
+}: {
+  visible: boolean;
+  noteTitle: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  isLoading: boolean;
 }) => {
+  const { t } = useTranslation();
   return (
     <Modal
       visible={visible}
@@ -45,7 +47,7 @@ const DeleteConfirmationModal = ({
             <View style={styles.modalIconContainer}>
               <Ionicons name="warning" size={32} color={currentColors.error} />
             </View>
-            <ThemedText style={styles.modalTitle}>Move to Bin</ThemedText>
+            <ThemedText style={styles.modalTitle}>{t('button.delete')}</ThemedText>
           </View>
 
           {/* Content */}
@@ -73,7 +75,7 @@ const DeleteConfirmationModal = ({
               onPress={onCancel}
               disabled={isLoading}
             >
-              <ThemedText style={styles.cancelButtonText}>Cancel</ThemedText>
+              <ThemedText style={styles.cancelButtonText}>{t('button.cancel')}</ThemedText>
             </TouchableOpacity>
             
             <TouchableOpacity 
@@ -86,7 +88,7 @@ const DeleteConfirmationModal = ({
               ) : (
                 <>
                   <Ionicons name="trash" size={16} color={currentColors.card} style={{ marginRight: 8 }} />
-                  <ThemedText style={styles.deleteButtonText}>Delete</ThemedText>
+                  <ThemedText style={styles.deleteButtonText}>{t('button.delete')}</ThemedText>
                 </>
               )}
             </TouchableOpacity>
@@ -954,6 +956,7 @@ export default function NotesScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user, isAuthenticated, isLoading: authLoading, refreshToken } = useAuth();
   const toast = useToastContext();
+  const { t } = useTranslation();
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabType>(TABS.NOTES);
@@ -1926,7 +1929,7 @@ export default function NotesScreen() {
             <TouchableOpacity style={styles.backButton}>
               <Ionicons name="chevron-back" size={24} color={currentColors.text} />
             </TouchableOpacity>
-            <ThemedText type="title" style={styles.headerTitle}>Contents</ThemedText>
+            <ThemedText type="title" style={styles.headerTitle}>{t('nav.notes')}</ThemedText>
             <TouchableOpacity style={styles.searchButton} onPress={handleSearchToggle}>
               <Ionicons name="search" size={24} color={currentColors.text} />
             </TouchableOpacity>

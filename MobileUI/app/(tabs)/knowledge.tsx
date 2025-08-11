@@ -1,185 +1,425 @@
-import React from 'react';
-import { StyleSheet, View, TouchableOpacity, Dimensions } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  StyleSheet,
+  View,
+  TouchableOpacity,
+  Dimensions,
+  ScrollView,
+  RefreshControl,
+  ActivityIndicator,
+  Text,
+  Alert,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-// We'll need to install react-native-svg
-// import Svg, { Circle, Line, Text as SvgText } from 'react-native-svg';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import { Colors } from '@/src/constants';
-import { useColorScheme } from '@/src/hooks';
+import { useColorScheme, useThemeColor } from '@/src/hooks';
+import { notesService, Note } from '@/src/services/api/notesService';
+import { useMindmap } from '@/src/hooks/useMindmap';
+import * as mindmapService from '@/src/services/api/mindmapService';
+import { MindmapModal } from '@/src/components/modals/MindmapModal';
+import { useToastContext } from '@/src/contexts/ToastContext';
+import { MindmapNode } from '@/src/types/mindmap';
 
 const { width } = Dimensions.get('window');
-const graphWidth = width - 32; // 16px padding on each side
-const graphHeight = 400;
 
-// Mock knowledge graph data
-interface Node {
-  id: number;
-  label: string;
-  x: number;
-  y: number;
-  size: number;
-  color: string;
+// Interface for note with mindmap status
+interface NoteWithMindmap extends Note {
+  hasMindmap: boolean;
+  mindmapNodes: MindmapNode[];
+  isLoadingMindmap: boolean;
 }
 
-interface Edge {
-  source: number;
-  target: number;
+// NoteCard component props
+interface NoteCardProps {
+  note: NoteWithMindmap;
+  onGenerateMindmap: (note: NoteWithMindmap) => void;
+  onMindmapTap: (note: NoteWithMindmap) => void;
+  textColor: string;
+  cardBackground: string;
+  borderColor: string;
+  tintColor: string;
 }
 
-const nodes: Node[] = [
-  { id: 1, label: 'Photosynthesis', x: graphWidth * 0.5, y: graphHeight * 0.3, size: 30, color: '#4CAF50' },
-  { id: 2, label: 'Plants', x: graphWidth * 0.3, y: graphHeight * 0.5, size: 25, color: '#4CAF50' },
-  { id: 3, label: 'Light Energy', x: graphWidth * 0.7, y: graphHeight * 0.5, size: 25, color: '#FF9800' },
-  { id: 4, label: 'Chemical Energy', x: graphWidth * 0.6, y: graphHeight * 0.7, size: 22, color: '#2196F3' },
-  { id: 5, label: 'Chlorophyll', x: graphWidth * 0.4, y: graphHeight * 0.7, size: 22, color: '#4CAF50' },
-  { id: 6, label: 'Carbon Cycle', x: graphWidth * 0.2, y: graphHeight * 0.2, size: 20, color: '#9C27B0' },
-  { id: 7, label: 'Oxygen', x: graphWidth * 0.8, y: graphHeight * 0.2, size: 20, color: '#2196F3' },
-];
+// Individual note card component
+function NoteCard({
+  note,
+  onGenerateMindmap,
+  onMindmapTap,
+  textColor,
+  cardBackground,
+  borderColor,
+  tintColor,
+}: NoteCardProps) {
+  // Render mindmap thumbnail for notes with mindmaps
+  const renderMindmapThumbnail = () => {
+    if (!note.hasMindmap || note.mindmapNodes.length === 0) {
+      return null;
+    }
 
-// Connections between nodes
-const edges: Edge[] = [
-  { source: 1, target: 2 },
-  { source: 1, target: 3 },
-  { source: 1, target: 4 },
-  { source: 1, target: 5 },
-  { source: 1, target: 6 },
-  { source: 1, target: 7 },
-  { source: 2, target: 5 },
-  { source: 3, target: 4 },
-  { source: 6, target: 2 },
-];
+    // Simple tree visualization for thumbnail
+    const rootNodes = note.mindmapNodes.filter(node => !node.parentNodeId);
+    const getChildren = (parentId: string) =>
+      note.mindmapNodes.filter(node => node.parentNodeId === parentId);
 
-export default function KnowledgeScreen() {
+    return (
+      <View style={styles.mindmapThumbnail}>
+        {rootNodes.slice(0, 1).map(rootNode => {
+          const children = getChildren(rootNode.nodeId);
+          return (
+            <View key={rootNode.nodeId} style={styles.thumbnailContainer}>
+              {/* Root node */}
+              <View style={[styles.thumbnailNode, styles.thumbnailRootNode]}>
+                <Text style={styles.thumbnailNodeText} numberOfLines={1}>
+                  {rootNode.title}
+                </Text>
+              </View>
+
+              {/* Children nodes */}
+              {children.slice(0, 3).map((child, index) => (
+                <View
+                  key={child.nodeId}
+                  style={[
+                    styles.thumbnailNode,
+                    styles.thumbnailChildNode,
+                    { top: 30 + (index * 25), left: 10 + (index * 15) }
+                  ]}
+                >
+                  <Text style={styles.thumbnailChildText} numberOfLines={1}>
+                    {child.title}
+                  </Text>
+                </View>
+              ))}
+
+              {/* Show more indicator */}
+              {children.length > 3 && (
+                <View style={[styles.thumbnailNode, styles.thumbnailMoreNode]}>
+                  <Text style={styles.thumbnailMoreText}>
+                    +{children.length - 3}
+                  </Text>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+    );
+  };
+
+  return (
+    <View style={[styles.noteCard, { backgroundColor: cardBackground, borderColor }]}>
+      {/* Note Title */}
+      <Text style={[styles.noteTitle, { color: textColor }]} numberOfLines={2}>
+        {note.title}
+      </Text>
+
+      {/* Mindmap Area */}
+      <View style={styles.mindmapArea}>
+        {note.isLoadingMindmap ? (
+          // Loading state
+          <View style={styles.mindmapLoading}>
+            <ActivityIndicator size="large" color={tintColor} />
+            <Text style={[styles.loadingText, { color: textColor }]}>
+              Generating mindmap...
+            </Text>
+          </View>
+        ) : note.hasMindmap ? (
+          // Has mindmap - show thumbnail with tap to expand
+          <TouchableOpacity
+            style={styles.mindmapThumbnailContainer}
+            onPress={() => onMindmapTap(note)}
+            activeOpacity={0.7}
+          >
+            {renderMindmapThumbnail()}
+            <View style={styles.expandIndicator}>
+              <Ionicons name="expand-outline" size={20} color={tintColor} />
+              <Text style={[styles.expandText, { color: tintColor }]}>
+                Tap to expand
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          // No mindmap - show generate button
+          <TouchableOpacity
+            style={[styles.generateButton, { borderColor }]}
+            onPress={() => onGenerateMindmap(note)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="git-network-outline" size={32} color={tintColor} />
+            <Text style={[styles.generateButtonText, { color: tintColor }]}>
+              Generate Mindmap
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Note Stats */}
+      <View style={styles.noteStats}>
+        <View style={styles.statItem}>
+          <Ionicons name="document-text-outline" size={16} color={textColor} />
+          <Text style={[styles.statText, { color: textColor }]}>
+            {note.wordCount} words
+          </Text>
+        </View>
+        <View style={styles.statItem}>
+          <Ionicons name="library-outline" size={16} color={textColor} />
+          <Text style={[styles.statText, { color: textColor }]}>
+            {note.atomCount} atoms
+          </Text>
+        </View>
+        {note.hasMindmap && (
+          <View style={styles.statItem}>
+            <Ionicons name="git-network-outline" size={16} color={tintColor} />
+            <Text style={[styles.statText, { color: tintColor }]}>
+              {note.mindmapNodes.length} nodes
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export default function MindmapGalleryScreen() {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  
-  // Find node by ID
-  const findNode = (id: number): Node | undefined => nodes.find(node => node.id === id);
-  
+  const textColor = useThemeColor({}, 'text');
+  const tintColor = useThemeColor({}, 'tint');
+  const cardBackground = useThemeColor({}, 'card');
+  const borderColor = useThemeColor({}, 'border');
+
+  // Toast context for notifications
+  const { success, error, warning } = useToastContext();
+
+  // State management
+  const [notes, setNotes] = useState<NoteWithMindmap[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [selectedNote, setSelectedNote] = useState<NoteWithMindmap | null>(null);
+  const [showMindmapModal, setShowMindmapModal] = useState(false);
+
+  // Mindmap hook for generation
+  const mindmapHook = useMindmap();
+
+  // Fetch all notes and check for existing mindmaps
+  const fetchNotesWithMindmaps = useCallback(async () => {
+    try {
+      console.log('🔍 [MindmapGallery] Fetching notes with mindmaps...');
+
+      // Fetch all notes
+      const response = await notesService.getAllNotes(1, 100, false); // Get first 100 notes
+      const allNotes = response.data.notes;
+
+      console.log('📚 [MindmapGallery] Fetched', allNotes.length, 'notes');
+
+      // Check each note for existing mindmaps
+      const notesWithMindmapStatus = await Promise.all(
+        allNotes.map(async (note): Promise<NoteWithMindmap> => {
+          try {
+            const mindmapNodes = await mindmapService.fetchMindmapNodes(note.noteId);
+            return {
+              ...note,
+              hasMindmap: mindmapNodes.length > 0,
+              mindmapNodes,
+              isLoadingMindmap: false,
+            };
+          } catch (error) {
+            console.warn('⚠️ [MindmapGallery] Failed to fetch mindmap for note', note.noteId, error);
+            return {
+              ...note,
+              hasMindmap: false,
+              mindmapNodes: [],
+              isLoadingMindmap: false,
+            };
+          }
+        })
+      );
+
+      console.log('✅ [MindmapGallery] Processed', notesWithMindmapStatus.length, 'notes with mindmap status');
+      setNotes(notesWithMindmapStatus);
+
+    } catch (err) {
+      console.error('❌ [MindmapGallery] Error fetching notes:', err);
+      error('Failed to load notes. Please try again.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [error]);
+
+  // Handle refresh
+  const handleRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    fetchNotesWithMindmaps();
+  }, [fetchNotesWithMindmaps]);
+
+  // Generate mindmap for a note
+  const handleGenerateMindmap = useCallback(async (note: NoteWithMindmap) => {
+    try {
+      console.log('🧠 [MindmapGallery] Generating mindmap for note:', note.noteId);
+
+      // Update note state to show loading
+      setNotes(prev => prev.map(n =>
+        n.noteId === note.noteId
+          ? { ...n, isLoadingMindmap: true }
+          : n
+      ));
+
+      // Generate mindmap using the hook
+      await mindmapHook.generateMindmap(note.noteId);
+
+      // Refresh the specific note's mindmap status
+      try {
+        const mindmapNodes = await mindmapService.fetchMindmapNodes(note.noteId);
+        setNotes(prev => prev.map(n =>
+          n.noteId === note.noteId
+            ? {
+                ...n,
+                hasMindmap: mindmapNodes.length > 0,
+                mindmapNodes,
+                isLoadingMindmap: false
+              }
+            : n
+        ));
+
+        if (mindmapNodes.length > 0) {
+          success('Mindmap generated successfully!');
+        }
+      } catch (fetchError) {
+        console.warn('⚠️ [MindmapGallery] Failed to fetch updated mindmap:', fetchError);
+        setNotes(prev => prev.map(n =>
+          n.noteId === note.noteId
+            ? { ...n, isLoadingMindmap: false }
+            : n
+        ));
+      }
+
+    } catch (err) {
+      console.error('❌ [MindmapGallery] Error generating mindmap:', err);
+      error('Failed to generate mindmap. Please try again.');
+
+      // Reset loading state
+      setNotes(prev => prev.map(n =>
+        n.noteId === note.noteId
+          ? { ...n, isLoadingMindmap: false }
+          : n
+      ));
+    }
+  }, [mindmapHook, success, error]);
+
+  // Handle mindmap card tap (expand existing mindmap)
+  const handleMindmapTap = useCallback((note: NoteWithMindmap) => {
+    if (note.hasMindmap && note.mindmapNodes.length > 0) {
+      console.log('👆 [MindmapGallery] Opening mindmap modal for note:', note.noteId);
+      setSelectedNote(note);
+      setShowMindmapModal(true);
+    }
+  }, []);
+
+  // Load data on component mount and focus
+  useEffect(() => {
+    fetchNotesWithMindmaps();
+  }, [fetchNotesWithMindmaps]);
+
+  // Refresh data when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      fetchNotesWithMindmaps();
+    }, [fetchNotesWithMindmaps])
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
+      {/* Custom Header */}
+      <View style={styles.headerContainer}>
         <View style={styles.headerSpacer} />
-        <ThemedText type="title" style={styles.headerTitle}>Knowledge Graph</ThemedText>
-        <View style={styles.headerButtons}>
-          <TouchableOpacity style={styles.headerButton}>
-            <Ionicons name="search-outline" size={24} color={colors.tint} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.headerButton}>
-            <Ionicons name="options-outline" size={24} color={colors.tint} />
+        <View style={styles.titleContainer}>
+          <Text style={[styles.headerTitle, { color: textColor }]}>
+            Mindmap Gallery
+          </Text>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={handleRefresh}
+            disabled={isRefreshing}
+          >
+            {isRefreshing ? (
+              <ActivityIndicator size="small" color={tintColor} />
+            ) : (
+              <Ionicons name="refresh-outline" size={24} color={tintColor} />
+            )}
           </TouchableOpacity>
         </View>
       </View>
-      
-      {/* Graph Filters */}
-      <View style={styles.filtersContainer}>
-        <TouchableOpacity style={[styles.filterButton, styles.activeFilter]}>
-          <ThemedText style={styles.activeFilterText}>All</ThemedText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.filterButton}>
-          <ThemedText style={styles.filterText}>Biology</ThemedText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.filterButton}>
-          <ThemedText style={styles.filterText}>Physics</ThemedText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.filterButton}>
-          <ThemedText style={styles.filterText}>Economics</ThemedText>
-        </TouchableOpacity>
-      </View>
-      
-      {/* Knowledge Graph */}
-      <ThemedView style={styles.graphContainer}>
-        {/* Since we need to install react-native-svg, we'll show a placeholder for now */}
-        <View style={styles.graphPlaceholder}>
-          <ThemedText style={styles.graphPlaceholderText}>
-            Knowledge Graph Visualization
-          </ThemedText>
-          <ThemedText style={styles.graphPlaceholderSubtext}>
-            (Install react-native-svg to see the actual graph)
-          </ThemedText>
+
+      {/* Main Content */}
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={tintColor} />
+          <Text style={[styles.loadingText, { color: textColor }]}>
+            Loading your notes...
+          </Text>
         </View>
-        
-        {/* Commented out SVG implementation until we install the dependency
-        <Svg width={graphWidth} height={graphHeight}>
-          {edges.map((edge, index) => {
-            const source = findNode(edge.source);
-            const target = findNode(edge.target);
-            if (!source || !target) return null;
-            return (
-              <Line
-                key={`edge-${index}`}
-                x1={source.x}
-                y1={source.y}
-                x2={target.x}
-                y2={target.y}
-                stroke={colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)'}
-                strokeWidth={1.5}
-              />
-            );
-          })}
-          
-          {nodes.map((node) => (
-            <React.Fragment key={`node-${node.id}`}>
-              <Circle
-                cx={node.x}
-                cy={node.y}
-                r={node.size}
-                fill={`${node.color}20`}
-                stroke={node.color}
-                strokeWidth={2}
-              />
-              <SvgText
-                x={node.x}
-                y={node.y}
-                fontSize={node.size / 3}
-                fill={colorScheme === 'dark' ? '#fff' : '#000'}
-                textAnchor="middle"
-                alignmentBaseline="central"
-              >
-                {node.label}
-              </SvgText>
-            </React.Fragment>
+      ) : notes.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons name="document-outline" size={64} color={colors.tabIconDefault} />
+          <Text style={[styles.emptyTitle, { color: textColor }]}>
+            No Notes Found
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: colors.tabIconDefault }]}>
+            Create some notes to see their mindmaps here
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor={tintColor}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {notes.map((note) => (
+            <NoteCard
+              key={note.noteId}
+              note={note}
+              onGenerateMindmap={handleGenerateMindmap}
+              onMindmapTap={handleMindmapTap}
+              textColor={textColor}
+              cardBackground={cardBackground}
+              borderColor={borderColor}
+              tintColor={tintColor}
+            />
           ))}
-        </Svg>
-        */}
-      </ThemedView>
-      
-      {/* Selected Node Info */}
-      <ThemedView style={styles.infoCard}>
-        <ThemedText type="subtitle">Photosynthesis</ThemedText>
-        <View style={styles.infoStats}>
-          <View style={styles.infoStat}>
-            <ThemedText style={styles.infoStatValue}>6</ThemedText>
-            <ThemedText style={styles.infoStatLabel}>Connections</ThemedText>
-          </View>
-          <View style={styles.infoStat}>
-            <ThemedText style={styles.infoStatValue}>85%</ThemedText>
-            <ThemedText style={styles.infoStatLabel}>Retention</ThemedText>
-          </View>
-          <View style={styles.infoStat}>
-            <ThemedText style={styles.infoStatValue}>3</ThemedText>
-            <ThemedText style={styles.infoStatLabel}>Notes</ThemedText>
-          </View>
-        </View>
-        <TouchableOpacity style={styles.viewDetailsButton}>
-          <ThemedText style={styles.viewDetailsText}>View Details</ThemedText>
-          <Ionicons name="chevron-forward" size={16} color={colors.tint} />
-        </TouchableOpacity>
-      </ThemedView>
-      
-      {/* Zoom Controls */}
-      <View style={styles.zoomControls}>
-        <TouchableOpacity style={styles.zoomButton}>
-          <Ionicons name="add" size={24} color={colors.tint} />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.zoomButton}>
-          <Ionicons name="remove" size={24} color={colors.tint} />
-        </TouchableOpacity>
-      </View>
+        </ScrollView>
+      )}
+
+      {/* Mindmap Modal */}
+      {selectedNote && (
+        <MindmapModal
+          visible={showMindmapModal}
+          noteId={selectedNote.noteId}
+          noteTitle={selectedNote.title}
+          noteContent={selectedNote.content}
+          mode="view"
+          onClose={() => {
+            setShowMindmapModal(false);
+            setSelectedNote(null);
+          }}
+          onSuccess={() => {
+            success('Mindmap updated successfully!');
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -187,142 +427,210 @@ export default function KnowledgeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
+    backgroundColor: 'transparent',
   },
-  header: {
+  // Header styles (matching EditNoteHeader)
+  headerContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
+    marginBottom: 16,
   },
   headerSpacer: {
-    width: 40, // Same width as action buttons area for balance
+    width: 40, // Balance for actions
+  },
+  titleContainer: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: 16,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    flex: 1,
     textAlign: 'center',
   },
-  headerButtons: {
+  headerActions: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
   },
   headerButton: {
-    padding: 8,
-    marginLeft: 8,
+    padding: 4,
   },
-  filtersContainer: {
-    flexDirection: 'row',
-    marginBottom: 16,
-  },
-  filterButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    marginRight: 8,
-  },
-  activeFilter: {
-    backgroundColor: '#0a7ea4',
-  },
-  filterText: {
-    fontSize: 14,
-  },
-  activeFilterText: {
-    fontSize: 14,
-    color: 'white',
-  },
-  graphContainer: {
-    borderRadius: 12,
-    padding: 8,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: graphHeight,
-  },
-  graphPlaceholder: {
+  // Loading and empty states
+  loadingContainer: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    width: '100%',
+    alignItems: 'center',
+    paddingVertical: 60,
   },
-  graphPlaceholderText: {
-    fontSize: 18,
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 32,
+  },
+  emptyTitle: {
+    fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 8,
+    marginTop: 16,
+    textAlign: 'center',
   },
-  graphPlaceholderSubtext: {
-    fontSize: 14,
-    opacity: 0.7,
+  emptySubtitle: {
+    fontSize: 16,
+    marginTop: 8,
+    textAlign: 'center',
+    lineHeight: 22,
   },
-  infoCard: {
-    borderRadius: 12,
+  // Scroll view styles
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  // Note card styles
+  noteCard: {
+    borderRadius: 16,
     padding: 16,
     marginBottom: 16,
-    shadowColor: "#000",
+    borderWidth: 1,
+    shadowColor: '#000',
     shadowOffset: {
       width: 0,
       height: 2,
     },
     shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  infoStats: {
+  noteTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 12,
+    lineHeight: 24,
+  },
+  mindmapArea: {
+    minHeight: 120,
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  // Loading state in mindmap area
+  mindmapLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 120,
+  },
+  // Generate button styles
+  generateButton: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 120,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderRadius: 12,
+  },
+  generateButtonText: {
+    marginTop: 8,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  // Mindmap thumbnail styles
+  mindmapThumbnailContainer: {
+    flex: 1,
+    position: 'relative',
+  },
+  mindmapThumbnail: {
+    flex: 1,
+    minHeight: 120,
+    padding: 12,
+  },
+  thumbnailContainer: {
+    position: 'relative',
+    height: 100,
+  },
+  thumbnailNode: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+    borderRadius: 8,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.3)',
+  },
+  thumbnailRootNode: {
+    top: 0,
+    left: 0,
+    backgroundColor: 'rgba(0, 122, 255, 0.2)',
+    borderColor: '#007AFF',
+  },
+  thumbnailChildNode: {
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+  },
+  thumbnailMoreNode: {
+    top: 75,
+    right: 0,
+    backgroundColor: 'rgba(0, 122, 255, 0.15)',
+  },
+  thumbnailNodeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#007AFF',
+    maxWidth: 80,
+  },
+  thumbnailChildText: {
+    fontSize: 10,
+    color: '#007AFF',
+    maxWidth: 60,
+  },
+  thumbnailMoreText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#007AFF',
+  },
+  expandIndicator: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  expandText: {
+    marginLeft: 4,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  // Note stats styles
+  noteStats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: 16,
+    alignItems: 'center',
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0, 0, 0, 0.1)',
   },
-  infoStat: {
+  statItem: {
+    flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
-  infoStatValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  infoStatLabel: {
+  statText: {
+    marginLeft: 4,
     fontSize: 12,
-    opacity: 0.7,
-  },
-  viewDetailsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewDetailsText: {
-    color: '#0a7ea4',
     fontWeight: '500',
-    marginRight: 4,
   },
-  zoomControls: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderRadius: 8,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
-  },
-  zoomButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-}); 
+});

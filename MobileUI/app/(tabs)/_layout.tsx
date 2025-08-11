@@ -7,9 +7,11 @@ import { IconSymbol } from '@/src/components/shared/ui';
 import TabBarBackground from '@/src/components/shared/ui/TabBarBackground';
 import { Colors } from '@/src/constants';
 import { useColorScheme } from '@/src/hooks';
+import { useTranslation } from '@/src/hooks/useTranslation';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const { t } = useTranslation();
 
   return (
     <Tabs
@@ -29,35 +31,35 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('nav.home'),
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
         }}
       />
       <Tabs.Screen
         name="notes"
         options={{
-          title: 'Contents',
+          title: t('nav.notes'),
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="square.and.pencil" color={color} />,
         }}
       />
       <Tabs.Screen
         name="review"
         options={{
-          title: 'Review',
+          title: t('mobile.review'),
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="brain.head.profile" color={color} />,
         }}
       />
       <Tabs.Screen
         name="knowledge"
         options={{
-          title: 'Knowledge',
+          title: t('mobile.knowledge'),
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="network" color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
+          title: t('mobile.profile'),
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="person.circle.fill" color={color} />,
         }}
       />

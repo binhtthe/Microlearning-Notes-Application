@@ -12,6 +12,7 @@ import { SimpleEnhancedAIFloatingButton, EnhancedChatModalWrapper } from '@/src/
 import { currentColors, Shadows } from '@/src/constants';
 import { getReviewLevelColor } from '@/src/utils/unifiedReviewUtils';
 import { userService, UserProfile } from '@/src/services/api/userService';
+import { useTranslation } from '@/src/hooks/useTranslation';
 
 interface BackendAtom {
   atomId: string;
@@ -22,9 +23,10 @@ interface BackendAtom {
 
 const ViewAllButton = ({ onPress }: { onPress: () => void }) => {
   const [isPressed, setIsPressed] = useState(false);
-  
+  const { t } = useTranslation();
+
   return (
-    <Pressable 
+    <Pressable
       onPress={onPress}
       onPressIn={() => setIsPressed(true)}
       onPressOut={() => setIsPressed(false)}
@@ -37,7 +39,7 @@ const ViewAllButton = ({ onPress }: { onPress: () => void }) => {
         styles.viewAllText,
         isPressed && { color: currentColors.primary }
       ]}>
-        View All
+        {t('mobile.viewAll')}
       </Text>
     </Pressable>
   );
@@ -114,6 +116,7 @@ const ScoreIndicator = ({
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, user } = useAuth();
+  const { t } = useTranslation();
   const [userName, setUserName] = useState('');
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [todayReviewAtoms, setTodayReviewAtoms] = useState<ReviewAtom[]>([]);
@@ -138,10 +141,10 @@ export default function HomeScreen() {
   // Get appropriate greeting based on time of day
   const getGreeting = (): string => {
     const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return 'Good morning';
-    if (hour >= 12 && hour < 17) return 'Good afternoon';
-    if (hour >= 17 && hour < 22) return 'Good evening';
-    return 'Good night';
+    if (hour >= 5 && hour < 12) return t('mobile.goodMorning');
+    if (hour >= 12 && hour < 17) return t('mobile.goodAfternoon');
+    if (hour >= 17 && hour < 22) return t('mobile.goodEvening');
+    return t('mobile.goodEvening'); // Use evening for night as well
   };
 
   // Function to get the most recent activity and its type
@@ -163,17 +166,17 @@ export default function HomeScreen() {
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
-    const actionText = action === 'created' ? 'Created' : 'Updated';
+    const actionText = action === 'created' ? t('notes.created') : t('notes.updated');
 
-    if (diffMinutes < 1) return `${actionText} just now`
-    if (diffMinutes < 60) return `${actionText} ${diffMinutes}m ago`
-    if (diffHours < 24) return `${actionText} ${diffHours}h ago`
-    if (diffDays === 0) return `${actionText} today`
-    if (diffDays === 1) return `${actionText} 1 day ago`
-    if (diffDays < 7) return `${actionText} ${diffDays} days ago`
-    if (diffDays < 14) return `${actionText} 1 week ago`
-    if (diffDays < 30) return `${actionText} ${Math.floor(diffDays / 7)} weeks ago`
-    return `${actionText} ${Math.floor(diffDays / 30)} months ago`
+    if (diffMinutes < 1) return `${actionText} ${t('home.justNow')}`
+    if (diffMinutes < 60) return `${actionText} ${diffMinutes}m ${t('time.ago')}`
+    if (diffHours < 24) return `${actionText} ${diffHours}h ${t('time.ago')}`
+    if (diffDays === 0) return `${actionText} ${t('time.today')}`
+    if (diffDays === 1) return `${actionText} 1 ${t('time.day')} ${t('time.ago')}`
+    if (diffDays < 7) return `${actionText} ${diffDays} ${t('time.days')} ${t('time.ago')}`
+    if (diffDays < 14) return `${actionText} 1 ${t('time.week')} ${t('time.ago')}`
+    if (diffDays < 30) return `${actionText} ${Math.floor(diffDays / 7)} ${t('time.weeks')} ${t('time.ago')}`
+    return `${actionText} ${Math.floor(diffDays / 30)} ${t('time.months')} ${t('time.ago')}`
   };
 
   // Function to sort notes by most recent activity
@@ -526,12 +529,12 @@ export default function HomeScreen() {
         <View style={[styles.heroCard, { backgroundColor: currentColors.success }]}>
           <View style={styles.heroContent}>
             <View style={styles.heroLeft}>
-              <Text style={styles.heroLabel}>Knowledge Health</Text>
+              <Text style={styles.heroLabel}>{t('home.knowledgeHealth')}</Text>
               <Text style={styles.heroValue}>{getKnowledgeHealthPercentage()}%</Text>
               <Text style={styles.heroSubtext}>
-                {getKnowledgeHealthPercentage() >= 80 ? 'Excellent progress!' : 
-                 getKnowledgeHealthPercentage() >= 60 ? 'Good progress!' : 
-                 getKnowledgeHealthPercentage() >= 40 ? 'Keep going!' : 'Getting started!'}
+                {getKnowledgeHealthPercentage() >= 80 ? t('home.excellentProgress') :
+                 getKnowledgeHealthPercentage() >= 60 ? t('home.goodProgress') :
+                 getKnowledgeHealthPercentage() >= 40 ? t('home.keepGoing') : t('home.gettingStarted')}
               </Text>
             </View>
             <View style={styles.heroRight}>
@@ -555,7 +558,7 @@ export default function HomeScreen() {
               <Ionicons name="book-outline" size={24} color="#2196F3" />
             </View>
             <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getTotalAtoms()}</Text>
-            <Text style={[styles.statLabel, { color: currentColors.foreground }]}>Total Atoms</Text>
+            <Text style={[styles.statLabel, { color: currentColors.foreground }]}>{t('home.totalAtoms')}</Text>
           </View>
 
           <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
@@ -563,7 +566,7 @@ export default function HomeScreen() {
               <Ionicons name="flame" size={20} color={currentColors.warning} />
             </View>
             <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getDayStreak()}</Text>
-            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Day Streak</Text>
+            <Text style={[styles.statLabel, { color: currentColors.muted }]}>{t('home.dayStreak')}</Text>
           </View>
 
           <View style={[styles.statItem, { backgroundColor: currentColors.card }]}>
@@ -571,7 +574,7 @@ export default function HomeScreen() {
               <Ionicons name="trending-up" size={20} color={currentColors.secondary} />
             </View>
             <Text style={[styles.statValue, { color: currentColors.foreground }]}>{getWeeklyProgressPercentage()}%</Text>
-            <Text style={[styles.statLabel, { color: currentColors.muted }]}>Weekly Goal</Text>
+            <Text style={[styles.statLabel, { color: currentColors.muted }]}>{t('home.weeklyGoal')}</Text>
           </View>
         </View>
 
@@ -585,9 +588,9 @@ export default function HomeScreen() {
           {isLoadingReviews ? (
             <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
               <ActivityIndicator size="large" color={currentColors.primary} style={styles.emptyIcon} />
-              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>Loading your reviews...</Text>
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>{t('home.loadingReviews')}</Text>
               <Text style={[styles.emptyText, { color: currentColors.muted }]}>
-                Fetching your atoms for today's review session
+                {t('home.fetchingAtoms')}
                 {reviewMetadata?.estimatedReviewTimeMinutes && reviewMetadata.estimatedReviewTimeMinutes > 0 && (
                   ` • ~${reviewMetadata.estimatedReviewTimeMinutes} min`
                 )}
@@ -596,7 +599,7 @@ export default function HomeScreen() {
           ) : reviewError ? (
             <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
               <Ionicons name="alert-circle" size={48} color={currentColors.error} style={styles.emptyIcon} />
-              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>Unable to load reviews</Text>
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>{t('home.unableToLoadReviews')}</Text>
               <Text style={[styles.emptyText, { color: currentColors.muted }]}>
                 {reviewError}
               </Text>
@@ -625,15 +628,15 @@ export default function HomeScreen() {
                   }
                 }}
               >
-                <Text style={styles.retryButtonText}>Try Again</Text>
+                <Text style={styles.retryButtonText}>{t('home.tryAgain')}</Text>
               </TouchableOpacity>
             </View>
           ) : todayReviewAtoms.length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: currentColors.card }]}>
               <Ionicons name="checkmark-circle" size={48} color={currentColors.success} style={styles.emptyIcon} />
-              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>All caught up!</Text>
+              <Text style={[styles.emptyTitle, { color: currentColors.foreground }]}>{t('home.allCaughtUp')}</Text>
               <Text style={[styles.emptyText, { color: currentColors.muted }]}>
-                You've completed all your reviews for today. Great work!
+                {t('home.completedAllReviews')}
               </Text>
             </View>
           ) : (
@@ -749,7 +752,7 @@ export default function HomeScreen() {
                 onPress={handleStartReview}
               >
                 <Ionicons name="play-circle" size={20} color="white" />
-                <Text style={styles.startReviewButtonText}>Start Review Session</Text>
+                <Text style={styles.startReviewButtonText}>{t('home.startReviewSession')}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -766,7 +769,7 @@ export default function HomeScreen() {
               <View style={[styles.actionIcon, { backgroundColor: `${currentColors.primary}15` }]}>
                 <Ionicons name="add" size={24} color={currentColors.primary} />
               </View>
-              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Create Note</Text>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>{t('home.createNote')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
@@ -776,7 +779,7 @@ export default function HomeScreen() {
               <View style={[styles.actionIcon, { backgroundColor: '#1E88E515' }]}>
                 <Ionicons name="git-network" size={24} color="#1E88E5" />
               </View>
-              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Knowledge Graph</Text>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>{t('home.knowledgeGraph')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
@@ -786,7 +789,7 @@ export default function HomeScreen() {
               <View style={[styles.actionIcon, { backgroundColor: `${currentColors.warning}15` }]}>
                 <Ionicons name="analytics" size={24} color={currentColors.warning} />
               </View>
-              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Analytics</Text>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>{t('home.analytics')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity 
@@ -796,7 +799,7 @@ export default function HomeScreen() {
               <View style={[styles.actionIcon, { backgroundColor: `${currentColors.success}15` }]}>
                 <Ionicons name="school" size={24} color={currentColors.success} />
               </View>
-              <Text style={[styles.actionText, { color: currentColors.foreground }]}>Study Mode</Text>
+              <Text style={[styles.actionText, { color: currentColors.foreground }]}>{t('home.studyMode')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -812,19 +815,19 @@ export default function HomeScreen() {
             <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="small" color={currentColors.primary} />
-                <Text style={[styles.loadingText, { color: currentColors.muted }]}>Loading recent notes...</Text>
+                <Text style={[styles.loadingText, { color: currentColors.muted }]}>{t('home.loadingRecentNotes')}</Text>
               </View>
             </View>
           ) : recentNotes.length === 0 ? (
             <View style={[styles.recentCard, { backgroundColor: currentColors.card }]}>
               <View style={styles.emptyRecentContainer}>
                 <Ionicons name="document-outline" size={32} color={currentColors.muted} style={{ opacity: 0.5 }} />
-                <Text style={[styles.emptyRecentText, { color: currentColors.muted }]}>No notes yet</Text>
+                <Text style={[styles.emptyRecentText, { color: currentColors.muted }]}>{t('home.noNotesYet')}</Text>
                 <TouchableOpacity 
                   style={[styles.createNoteButton, { backgroundColor: currentColors.primary }]}
                   onPress={() => router.push('/notes/create')}
                 >
-                  <Text style={styles.createNoteButtonText}>Create your first note</Text>
+                  <Text style={styles.createNoteButtonText}>{t('home.createFirstNote')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -848,7 +851,7 @@ export default function HomeScreen() {
                         {note.title}
                       </Text>
                       <Text style={[styles.noteTime, { color: currentColors.muted }]}>
-                        {note.atomCount} {note.atomCount <= 1 ? 'atom' : 'atoms'}  •  {formatRelativeTimeWithAction(activity.time, activity.type)}
+                        {note.atomCount} {note.atomCount <= 1 ? t('home.atom') : t('home.atoms')}  •  {formatRelativeTimeWithAction(activity.time, activity.type)}
                       </Text>
                     </View>
                   </TouchableOpacity>

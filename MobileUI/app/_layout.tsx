@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/src/hooks';
 import { AuthProvider } from '@/src/context/AuthContext';
 import { ToastProvider } from '@/src/contexts/ToastContext';
+import { LanguageProvider } from '@/src/contexts/LanguageContext';
 
 // Import error suppression utility - this must be imported as early as possible
 import '@/src/utils/errorSuppression';
@@ -54,14 +55,16 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AuthProvider>
-          <ToastProvider>
-            <RootLayoutNav />
-          </ToastProvider>
-        </AuthProvider>
-        <StatusBar style="auto" />
-      </ThemeProvider>
+      <LanguageProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <AuthProvider>
+            <ToastProvider>
+              <RootLayoutNav />
+            </ToastProvider>
+          </AuthProvider>
+          <StatusBar style="auto" />
+        </ThemeProvider>
+      </LanguageProvider>
     </GestureHandlerRootView>
   );
 }
