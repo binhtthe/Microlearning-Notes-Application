@@ -446,12 +446,16 @@ export default function Sidebar({
                   sidebarCollapsed
                     ? "justify-center h-11 rounded-lg"
                     : "space-x-3 px-2 py-2 rounded-lg"
-                } hover:bg-[var(--accent)] transition-all hover:shadow-sm`}
-                title={sidebarCollapsed ? t("nav.knowledgeGraph") : ""}
+                } ${
+                  pathname === "/mindmaps"
+                    ? "bg-[var(--accent)] text-[var(--primary)]"
+                    : "hover:bg-[var(--accent)] transition-all hover:shadow-sm"
+                }`}
+                title={sidebarCollapsed ? t("nav.mindmaps") : ""}
               >
                 <Network className={sidebarCollapsed ? "w-5 h-5" : "w-4 h-4"} />
                 {!sidebarCollapsed && (
-                  <span className="text-sm">{t("nav.knowledgeGraph")}</span>
+                  <span className="text-sm">{t("nav.mindmaps")}</span>
                 )}
               </Link>
               <Link

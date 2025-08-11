@@ -82,7 +82,8 @@ namespace MindmapOrchestrationFunction.Handlers
                 {
                     _logger.LogInformation("[Pipeline] Using provided mindmap");
                     var mindmapJson = payload.Mindmap.Value.GetRawText();
-                    await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson);
+                    // Truyền full raw payload để service có thể build atom lookup từ root 'atoms'
+                    await _mindmapService.SaveMindmapToNoteAsync(payload.NoteId, payload.UserId, mindmapJson, alsoParseNodes: true, parseJsonOverride: rawJson);
                     _logger.LogInformation("✅ Saved mindmap to note.");
                     return;
                 }

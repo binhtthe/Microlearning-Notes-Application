@@ -68,16 +68,38 @@ export default function NoteDetailPage() {
   const { noteId } = useParams();
   const [noteData, setNoteData] = useState<NoteData | null>(null);
   const [showMindmapModal, setShowMindmapModal] = useState(false);
+  const [mindmapMode, setMindmapMode] = useState<'view' | 'create'>('view');
   const [isSharing, setIsSharing] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
   // Sidebar state for slide effect
   const [notification, setNotification] = useState<UINotificationData | null>(null);
+  // Bubble thông báo chưa có mindmap
+
+  const refreshNote = async () => {
+    try {
+      const res = await axiosInstance.get(`/notes/${noteId}`);
+      setNoteData(res.data.data);
+      return res.data.data as NoteData;
+    } catch (err) {
+      console.error("❌ Failed to refresh note:", err);
+      return null;
+    }
+  };
 
   useEffect(() => {
     const fetchNote = async () => {
       try {
         const res = await axiosInstance.get(`/notes/${noteId}`);
         setNoteData(res.data.data);
+        // Thông báo nếu chưa có mindmap
+        const mindmapVal = res.data.data.mindmap?.trim().toLowerCase();
+        if (!mindmapVal || mindmapVal === '' || mindmapVal === '<empty>') {
+          setNotification({
+            title: 'This note has no mindmap',
+            message: 'Click the "Generate Mindmap" button to create a mindmap for this note!',
+            type: 'info',
+          });
+        }
       } catch (err) {
         console.error("❌ Failed to fetch note:", err);
       }
@@ -139,6 +161,7 @@ export default function NoteDetailPage() {
     <div className="bg-[var(--background)] text-[var(--foreground)] h-screen">
       {/* Main Content Grid */}
       <main className="w-full min-h-screen bg-[var(--background-secondary)] transition-all duration-500">
+        {/* Removed bubble; using Notification instead */}
         <div className="flex items-center px-4 py-3">
           <div className="flex items-center space-x-3">
             <Link
@@ -247,15 +270,24 @@ export default function NoteDetailPage() {
                     </Button>
                   </Link>
                   <Button
-                    onClick={() => setShowMindmapModal(true)}
-                    variant="outline"
-                    className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
-                  >
-                    <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
-                    <Network className="w-4 h-4" />
-                    </div>
-                    <span className="text-sm">View Mindmap</span>
-                  </Button>
+                onClick={() => {
+                  const mindmapVal = noteData?.mindmap?.trim().toLowerCase();
+                  if (mindmapVal && mindmapVal !== '' && mindmapVal !== '<empty>') {
+                    setMindmapMode('view');
+                    setShowMindmapModal(true);
+                  } else {
+                    setMindmapMode('create');
+                    setShowMindmapModal(true);
+                  }
+                }}
+                variant="outline"
+                className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
+              >
+                <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
+                  <Network className="w-4 h-4" />
+                </div>
+                <span className="text-sm">{(() => { const v = noteData?.mindmap?.trim().toLowerCase(); return v && v !== '' && v !== '<empty>' ? 'View Mindmap' : 'Generate Mindmap'; })()}</span>
+              </Button>
                   <Link href={`/notes/${noteId}/statistics`} className="block">
                     <Button
                       variant="outline"
@@ -299,11 +331,23 @@ export default function NoteDetailPage() {
         </div>
         {showMindmapModal && (
           <MindmapModal
-            mode="view"
+            mode={mindmapMode}
             noteId={noteData.noteId}
             title={noteData.title}
             content={noteData.content}
-            onClose={() => setShowMindmapModal(false)}
+            onClose={async () => {
+              setShowMindmapModal(false);
+              // Sau khi đóng modal: làm tươi note để cập nhật trạng thái mindmap
+              const updated = await refreshNote();
+              const v = updated?.mindmap?.trim().toLowerCase();
+              if (v && v !== '' && v !== '<empty>') {
+                setNotification({
+                  title: 'Mindmap created',
+                  message: 'You can now view the mindmap for this note.',
+                  type: 'success',
+                });
+              }
+            }}
             readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
           />
         )}

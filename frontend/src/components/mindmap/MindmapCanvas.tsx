@@ -113,86 +113,70 @@ function MindmapCanvas({
     return `#${(r << 16 | g << 8 | b).toString(16).padStart(6, '0')}`;
   }
 
-  const buildTree = useCallback(() => {
-    console.log("🔍 [buildTree] Input mindmapNodes:", mindmapNodes);
-    const map: Record<string, MindmapNode & { children: MindmapNode[] }> = {};
-    mindmapNodes.forEach((n) => (map[n.nodeId] = { ...n, children: [] }));
+  // Removed unused buildTree to satisfy linter
 
-    // Bước 1: Xây dựng parent-child relationships
-    mindmapNodes.forEach((n) => {
-      const parentId = n.parentNodeId ?? (n as MindmapNode & { parentAtomId?: string }).parentAtomId;
-      if (parentId && map[parentId]) {
-        map[parentId].children.push(map[n.nodeId]);
-        console.log("🔍 [buildTree] Added child", n.nodeId, "to parent", parentId);
-      }
-    });
+  // Xóa hoàn toàn feynmanStyleLayout và runLayout - chỉ dùng vị trí từ backend
 
-    // Bước 2: Tìm root node thật sự (có children)
-    let root: MindmapNode | null = null;
-    mindmapNodes.forEach((n) => {
-      const parentId = n.parentNodeId ?? (n as MindmapNode & { parentAtomId?: string }).parentAtomId;
-      if (!parentId) {
-        const nodeWithChildren = map[n.nodeId];
-        if (nodeWithChildren.children.length > 0) {
-          root = nodeWithChildren;
-          console.log("🔍 [buildTree] Found root node with children:", n.nodeId, "children count:", nodeWithChildren.children.length);
-        } else {
-          console.log("🔍 [buildTree] Found orphan node (no parent, no children):", n.nodeId);
-        }
-      }
-    });
-
-    console.log("🔍 [buildTree] Final root:", root);
-    console.log("🔍 [buildTree] Root children count:", root ? (root as MindmapNode & { children?: MindmapNode[] })?.children?.length || 0 : 0);
-    return root;
-  }, [mindmapNodes]);
-
-  // Logic FeynmanAI: Tầng hình tròn riêng biệt với khoảng cách đều
-  const feynmanStyleLayout = useCallback(
-    (
-      node: MindmapNode & { children?: MindmapNode[] },
-      centerX: number,
-      centerY: number,
-      level: number,
-      angleStart: number,
-      angleEnd: number,
-      nodes: Node.Metadata[],
-      edges: Edge.Metadata[]
-    ) => {
-      // Cấu hình khoảng cách giữa các tầng như FeynmanAI
-      const baseRadius = 200; // Khoảng cách cơ bản giữa các tầng
-      const radius = level === 0 ? 0 : level * baseRadius; // Level 0 (root nodes) ở tâm, tầng 1 cách tâm 200px...
+  // Hàm đơn giản để render nodes theo vị trí có sẵn
+  const renderNodesFromBackendPositions = useCallback(() => {
+    const nodes: Node.Metadata[] = [];
+    const edges: Edge.Metadata[] = [];
+    
+    // Tính toán level/depth cho từng node
+    const nodeLevels = new Map<string, number>();
+    const nodeMap = new Map<string, MindmapNode>();
+    
+    // Tạo map để truy cập nhanh
+    mindmapNodes.forEach(node => nodeMap.set(node.nodeId, node));
+    
+    // Tính level cho từng node
+    const calculateLevel = (nodeId: string, visited = new Set<string>()): number => {
+      if (visited.has(nodeId)) return 0; // Tránh circular reference
+      visited.add(nodeId);
       
-      // Xử lý vị trí đặc biệt cho level 0 (root nodes)
-      let x, y;
-      if (level === 0) {
-        // Root nodes được đặt xung quanh tâm với bán kính nhỏ
-        const rootRadius = 50; // Bán kính nhỏ cho root nodes
-        const angleMid = (angleStart + angleEnd) / 2;
-        x = centerX + rootRadius * Math.cos(angleMid);
-        y = centerY + rootRadius * Math.sin(angleMid);
-      } else {
-        // Các node khác được đặt theo góc và bán kính
-        const angleMid = (angleStart + angleEnd) / 2;
-        x = centerX + radius * Math.cos(angleMid);
-        y = centerY + radius * Math.sin(angleMid);
+      const node = nodeMap.get(nodeId);
+      if (!node || !node.parentNodeId) {
+        nodeLevels.set(nodeId, 0); // Root node = level 0
+        return 0;
       }
-
-      // Ưu tiên vị trí từ backend nếu có, nếu không thì dùng vị trí tính toán
-      const saved = savedPositionsRef.current[node.nodeId];
-      const finalX = typeof saved?.x === 'number' ? saved.x : (typeof node.positionX === 'number' ? node.positionX : x);
-      const finalY = typeof saved?.y === 'number' ? saved.y : (typeof node.positionY === 'number' ? node.positionY : y);
-      const fill = levelColors[level % levelColors.length];
-
-      // Cấu hình layout node
+      
+      const parentLevel = calculateLevel(node.parentNodeId, visited);
+      const currentLevel = parentLevel + 1;
+      nodeLevels.set(nodeId, currentLevel);
+      return currentLevel;
+    };
+    
+    // Tính level cho tất cả nodes
+    mindmapNodes.forEach(node => {
+      if (!nodeLevels.has(node.nodeId)) {
+        calculateLevel(node.nodeId);
+      }
+    });
+    
+    // Log cấu trúc phân cấp để debug
+    console.log("🔍 [renderNodesFromBackendPositions] Node levels:", Object.fromEntries(nodeLevels));
+    console.log("🔍 [renderNodesFromBackendPositions] Total nodes:", mindmapNodes.length);
+    
+    // Render từng node theo vị trí từ backend
+    mindmapNodes.forEach((node) => {
+      // Sử dụng vị trí từ backend, fallback về tâm nếu không có
+      const x = node.positionX ?? 0;
+      const y = node.positionY ?? 0;
+      
+      // Lấy level của node để phân biệt màu sắc và kích thước
+      const level = nodeLevels.get(node.nodeId) || 0;
+      const fill = levelColors[level % levelColors.length]; // Màu theo level
+      
+      // Cấu hình layout node theo level
       const minWidth = 100;
       const maxWidth = 240;
       const paddingX = 16;
       const paddingY = 20;
 
-      // Ước lượng chiều rộng ban đầu
-      const approxWidth = node.title.length * 7.5 + paddingX;
-      const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
+      // Root node (level 0) lớn hơn, children nhỏ dần
+      const levelScale = level === 0 ? 1.2 : Math.max(0.8, 1.0 - (level * 0.1));
+      const baseWidth = Math.max(minWidth, Math.min(maxWidth, node.title.length * 7.5 + paddingX));
+      const finalWidth = baseWidth * levelScale;
 
       // Tính số ký tự trên mỗi dòng để wrap
       const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
@@ -214,12 +198,27 @@ function MindmapCanvas({
 
       const wrappedText = wrapText(node.title, charsPerLine);
       const lineCount = wrappedText.split('\n').length;
-      const finalHeight = paddingY + lineCount * 18;
+      const finalHeight = (paddingY + lineCount * 18) * levelScale;
+
+      // Stroke width và shadow theo level
+      const strokeWidth = level === 0 ? 3 : 2;
+      const shadowFilter = level === 0 ? 'drop-shadow(0 4px 12px rgba(0,0,0,0.15))' : 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))';
+
+      // Thêm level indicator cho root node
+      const levelIndicator = level === 0 ? {
+        text: "ROOT",
+        fontSize: 10,
+        fontWeight: "bold",
+        fill: "#666",
+        textAnchor: "middle",
+        refX: "50%",
+        refY: -8,
+      } : null;
 
       nodes.push({
         id: node.nodeId,
-        x: finalX,
-        y: finalY,
+        x: x,
+        y: y,
         shape: "rect",
         label: wrappedText,
         data: node,
@@ -228,15 +227,15 @@ function MindmapCanvas({
           body: {
             fill,
             stroke: node.nodeId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
-            strokeWidth: 2,
+            strokeWidth,
             rx: 12,
             ry: 12,
-            filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
+            filter: shadowFilter,
           },
           label: {
             text: wrappedText,
-            fontSize: 13,
-            fontWeight: "bold",
+            fontSize: level === 0 ? 15 : 13, // Root node font lớn hơn
+            fontWeight: level === 0 ? "bold" : "bold",
             fill: "#000",
             textVerticalAnchor: "middle",
             refX: "50%",
@@ -244,145 +243,22 @@ function MindmapCanvas({
             textAnchor: "middle",
             lineHeight: 18,
           },
+          // Thêm level indicator nếu là root node
+          ...(levelIndicator && { levelIndicator }),
         },
         interactable: true,
       });
+    });
 
-      const children = node.children ?? [];
-      
-      if (children.length > 0) {
-        // Logic FeynmanAI: Chia đều góc cho node con trong sector của node cha
-        const anglePadding = 0.05; // Giảm padding để tạo khoảng cách nhỏ hơn
-        const totalAngle = angleEnd - angleStart;
-        const adjustedAngle = totalAngle - anglePadding * (children.length - 1);
-        const angleStep = adjustedAngle / Math.max(children.length, 1);
-
-        children.forEach((child, index) => {
-          // Tính sector cho node con: chia đều góc của node cha
-          const childAngleStart = angleStart + index * angleStep;
-          const childAngleEnd = childAngleStart + angleStep;
-
-          const edgeColor = levelColors[level % levelColors.length];
-          edges.push({
-            source: node.nodeId,
-            target: child.nodeId,
-            connector: { name: "smooth" },
-            zIndex: 0,
-            attrs: {
-              line: {
-                stroke: edgeColor,
-                strokeWidth: 2,
-                targetMarker: null,
-              },
-            },
-          });
-
-          feynmanStyleLayout(
-            child,
-            centerX,
-            centerY,
-            level + 1,
-            childAngleStart,
-            childAngleEnd,
-            nodes,
-            edges
-          );
-        });
-      }
-    },
-    [levelColors, selectedNodeId]
-  );
-
-
-  const runLayout = useCallback(
-    (root: MindmapNode & { children?: MindmapNode[] }) => {
-      const nodes: Node.Metadata[] = [];
-      const edges: Edge.Metadata[] = [];
-      
-      // Logic FeynmanAI: Root node ở tâm, các tầng khác tỏa ra xung quanh
-      const centerX = 400;
-      const centerY = 300;
-      
-      // Xử lý root node: đặt ở tâm
-      if (root) {
-        const saved = savedPositionsRef.current[root.nodeId];
-        const finalX = typeof saved?.x === 'number' ? saved.x : (typeof root.positionX === 'number' ? root.positionX : centerX);
-        const finalY = typeof saved?.y === 'number' ? saved.y : (typeof root.positionY === 'number' ? root.positionY : centerY);
+    // Tạo edges dựa trên parent-child relationships với màu theo level
+    mindmapNodes.forEach((node) => {
+      if (node.parentNodeId) {
+        const parentLevel = nodeLevels.get(node.parentNodeId) || 0;
+        const edgeColor = levelColors[parentLevel % levelColors.length];
         
-        const fill = levelColors[0];
-        const minWidth = 100;
-        const maxWidth = 240;
-        const paddingX = 16;
-        const paddingY = 20;
-        
-        const approxWidth = root.title.length * 7.5 + paddingX;
-        const finalWidth = Math.min(Math.max(approxWidth, minWidth), maxWidth);
-        
-        const charsPerLine = Math.floor((finalWidth - paddingX) / 7.5);
-        const wrapText = (text: string, maxChars: number): string => {
-          const words = text.split(' ');
-          const lines: string[] = [];
-          let currentLine = '';
-          for (const word of words) {
-            if ((currentLine + ' ' + word).trim().length <= maxChars) {
-              currentLine += (currentLine ? ' ' : '') + word;
-            } else {
-              lines.push(currentLine);
-              currentLine = word;
-            }
-          }
-          if (currentLine) lines.push(currentLine);
-          return lines.join('\n');
-        };
-        
-        const wrappedText = wrapText(root.title, charsPerLine);
-        const lineCount = wrappedText.split('\n').length;
-        const finalHeight = paddingY + lineCount * 18;
-        
-        nodes.push({
-          id: root.nodeId,
-          x: finalX,
-          y: finalY,
-          shape: "rect",
-          label: wrappedText,
-          data: root,
-          size: { width: finalWidth, height: finalHeight },
-          attrs: {
-            body: {
-              fill,
-              stroke: root.nodeId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
-              strokeWidth: 2,
-              rx: 12,
-              ry: 12,
-              filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.10))',
-            },
-            label: {
-              text: wrappedText,
-              fontSize: 13,
-              fontWeight: "bold",
-              fill: "#000",
-              textVerticalAnchor: "middle",
-              refX: "50%",
-              refY: "50%",
-              textAnchor: "middle",
-              lineHeight: 18,
-            },
-          },
-          interactable: true,
-        });
-        
-        // Xử lý children của root với logic FeynmanAI
-        const children = root.children ?? [];
-        if (children.length > 0) {
-          const angleStep = (2 * Math.PI) / children.length;
-          children.forEach((child, index) => {
-            const childAngleStart = index * angleStep;
-            const childAngleEnd = (index + 1) * angleStep;
-            
-            const edgeColor = levelColors[0];
             edges.push({
-              source: root.nodeId,
-              target: child.nodeId,
+          source: node.parentNodeId,
+          target: node.nodeId,
               connector: { name: "smooth" },
               zIndex: 0,
               attrs: {
@@ -393,25 +269,11 @@ function MindmapCanvas({
                 },
               },
             });
-            
-            feynmanStyleLayout(
-              child,
-              centerX,
-              centerY,
-              1, // Level 1 cho children của root
-              childAngleStart,
-              childAngleEnd,
-              nodes,
-              edges
-            );
-          });
-        }
       }
+    });
       
       return { nodes, edges };
-    },
-    [feynmanStyleLayout, levelColors, selectedNodeId]
-  );
+  }, [mindmapNodes, levelColors, selectedNodeId]);
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
@@ -565,12 +427,8 @@ function MindmapCanvas({
       patchPosition(node);
     });
 
-    // ✅ Render layout
-    const root = buildTree();
-    if (!root) return;
-
-    const { nodes, edges } = runLayout(root);
-    // graph.fromJSON({ nodes, edges });
+    // ✅ Render layout - chỉ dùng vị trí từ backend
+    const { nodes, edges } = renderNodesFromBackendPositions();
     graphRef.current.fromJSON({ nodes, edges });
 
     if (autoZoomToFit) {
@@ -657,7 +515,7 @@ function MindmapCanvas({
         node.setAttrs({ body: { stroke: "#FF8800" } });
       }
     }
-  }, [mindmapNodes, theme, readOnly, autoZoomToFit, buildTree, runLayout, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
+  }, [mindmapNodes, theme, readOnly, autoZoomToFit, renderNodesFromBackendPositions, onGraphReady, onNodeClick, onNodePositionUpdate, selectedNodeId]); 
 
   // Thêm effect để update background khi theme thay đổi
   useEffect(() => {

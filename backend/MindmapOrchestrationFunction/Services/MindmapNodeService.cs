@@ -567,82 +567,49 @@ namespace MindmapOrchestrationFunction.Services
                 return (200, 200);
             }
 
-            // Lấy tất cả nodes của note để kiểm tra collision
+            // Lấy tất cả nodes của note để xác định siblings
             var allNodes = await _mindmapNodeRepository.GetByNoteIdAsync(request.NoteId);
             var siblings = allNodes?.Where(n => n.ParentNodeId == request.ParentNodeId).ToList() ?? new List<MindmapNode>();
             var siblingCount = siblings.Count;
 
-            // Các tham số cho Feynman AI style layout - tăng khoảng cách để tránh overlap
-            const double baseRadius = 220.0; // Tăng từ 180 lên 220 để tránh overlap
-            const double nodeSize = 120.0; // Tăng kích thước node để tính toán chính xác hơn
-            const double minDistance = nodeSize * 1.8; // Tăng từ 1.4 lên 1.8 để đảm bảo không overlap
-            const int maxAttempts = 16; // Tăng số lần thử
+            // Tham số layout theo kiểu radial cố định theo tầng
+            const double baseRadius = 220.0; // khoảng cách từ parent tới con theo tầng
+
+            // Tính sector hợp lệ cho các con: hướng ra xa grandparent để hạn chế chồng chéo giữa các nhánh
+            MindmapNode grandParent = null;
+            if (!string.IsNullOrEmpty(parentNode.ParentNodeId))
+            {
+                grandParent = await _mindmapNodeRepository.GetByIdAsync(parentNode.ParentNodeId);
+            }
 
             double parentX = parentNode.PositionX ?? 0.0;
             double parentY = parentNode.PositionY ?? 0.0;
 
-            // Thử các vị trí khác nhau cho đến khi tìm được vị trí không bị collision
-            for (int attempt = 0; attempt < maxAttempts; attempt++)
+            // Nếu không có grandparent, dùng full vòng tròn cho root's children
+            double sectorCenterAngle;
+            if (grandParent == null || !grandParent.PositionX.HasValue || !grandParent.PositionY.HasValue)
             {
-                double angle, radius;
-
-                if (attempt == 0)
-                {
-                    // Lần đầu: phân bố đều theo hình tròn quanh parent
-                    double angleStep = (2 * Math.PI) / Math.Max(siblingCount + 1, 8); // Tối thiểu 8 sector
-                    angle = angleStep * siblingCount;
-                    radius = baseRadius;
-                }
-                else if (attempt < 6)
-                {
-                    // Các lần thử đầu: thử các góc khác nhau với cùng bán kính
-                    angle = (2 * Math.PI) / 6 * attempt;
-                    radius = baseRadius;
-                }
-                else
-                {
-                    // Các lần thử sau: tăng bán kính dần dần
-                    angle = (2 * Math.PI) / (maxAttempts - 6) * (attempt - 6);
-                    radius = baseRadius + ((attempt - 5) * 60); // Tăng 60px mỗi lần để tránh overlap
-                }
-
-                double positionX = parentX + Math.Cos(angle) * radius;
-                double positionY = parentY + Math.Sin(angle) * radius;
-
-                // Kiểm tra collision với tất cả nodes hiện có
-                bool hasCollision = false;
-                foreach (var existingNode in allNodes)
-                {
-                    if (existingNode.PositionX.HasValue && existingNode.PositionY.HasValue)
-                    {
-                        double distance = Math.Sqrt(
-                            Math.Pow(positionX - existingNode.PositionX.Value, 2) +
-                            Math.Pow(positionY - existingNode.PositionY.Value, 2)
-                        );
-
-                        if (distance < minDistance)
-                        {
-                            hasCollision = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!hasCollision)
-                {
-                    _logger.LogInformation($"Smart position calculation: Parent({parentX}, {parentY}) -> Child({positionX}, {positionY}) with {siblingCount} siblings, attempt {attempt + 1}");
-                    return ((float)positionX, (float)positionY);
-                }
+                // Root's children: chia đều 360 độ
+                double angleStepFull = (2 * Math.PI) / Math.Max(siblingCount + 1, 1);
+                double angleFull = angleStepFull * (siblingCount + 0.5);
+                double posXFull = parentX + Math.Cos(angleFull) * baseRadius;
+                double posYFull = parentY + Math.Sin(angleFull) * baseRadius;
+                _logger.LogInformation($"Smart position (root children): Parent({parentX}, {parentY}) -> Child({posXFull}, {posYFull}) with {siblingCount} siblings");
+                return ((float)posXFull, (float)posYFull);
             }
 
-            // Fallback: đặt ở vị trí xa hơn với góc ngẫu nhiên
-            double fallbackAngle = (2 * Math.PI) / maxAttempts * maxAttempts;
-            double fallbackRadius = baseRadius + (maxAttempts * 60);
-            double fallbackX = parentX + Math.Cos(fallbackAngle) * fallbackRadius;
-            double fallbackY = parentY + Math.Sin(fallbackAngle) * fallbackRadius;
+            // Có grandparent: xác định hướng từ grandparent -> parent
+            sectorCenterAngle = Math.Atan2((parentY - (grandParent.PositionY ?? 0.0)), (parentX - (grandParent.PositionX ?? 0.0)));
+            const double sectorWidth = Math.PI * 0.9; // ~162 độ, tránh tràn sang các nhánh khác
+            double sectorStart = sectorCenterAngle - (sectorWidth / 2.0);
+            double sectorEnd = sectorCenterAngle + (sectorWidth / 2.0);
+            double sectorStep = (sectorEnd - sectorStart) / Math.Max(siblingCount + 1, 1);
+            double childAngle = sectorStart + sectorStep * (siblingCount + 0.5);
 
-            _logger.LogWarning($"Could not find collision-free position after {maxAttempts} attempts, using fallback position: ({fallbackX}, {fallbackY})");
-            return ((float)fallbackX, (float)fallbackY);
+            double positionXFinal = parentX + Math.Cos(childAngle) * baseRadius;
+            double positionYFinal = parentY + Math.Sin(childAngle) * baseRadius;
+            _logger.LogInformation($"Smart position (sector-based): Parent({parentX}, {parentY}) -> Child({positionXFinal}, {positionYFinal}) with {siblingCount} siblings, sectorCenter={sectorCenterAngle}");
+            return ((float)positionXFinal, (float)positionYFinal);
         }
 
         /// <summary>
@@ -771,89 +738,48 @@ namespace MindmapOrchestrationFunction.Services
 
                 _logger.LogInformation($"[Rearrange] 📊 Sắp xếp lại {children.Count} node con quanh parent {parentNodeId}");
 
-                // Các tham số cho Feynman AI style layout - tăng khoảng cách để tránh overlap
-                const double baseRadius = 220.0; // Tăng từ 180 lên 220 để tránh overlap
-                const double nodeSize = 120.0; // Tăng kích thước node để tính toán chính xác hơn
-                const double minDistance = nodeSize * 1.8; // Tăng từ 1.4 lên 1.8 để đảm bảo không overlap
-
+                // Tham số layout theo tầng
+                const double baseRadius = 220.0;
                 double parentX = parentNode.PositionX ?? 0.0;
                 double parentY = parentNode.PositionY ?? 0.0;
 
-                // Tính toán vị trí mới cho từng node con
+                // Xác định sector cho các con dựa trên hướng từ grandparent -> parent
+                MindmapNode grandParent = null;
+                if (!string.IsNullOrEmpty(parentNode.ParentNodeId))
+                {
+                    grandParent = await _mindmapNodeRepository.GetByIdAsync(parentNode.ParentNodeId);
+                }
+
+                double sectorStart, sectorEnd;
+                if (grandParent == null || !grandParent.PositionX.HasValue || !grandParent.PositionY.HasValue)
+                {
+                    // Parent là root: dùng full 360 độ
+                    sectorStart = 0.0;
+                    sectorEnd = 2 * Math.PI;
+                }
+                else
+                {
+                    var centerAngle = Math.Atan2((parentY - (grandParent.PositionY ?? 0.0)), (parentX - (grandParent.PositionX ?? 0.0)));
+                    const double sectorWidth = Math.PI * 0.9; // ~162 độ
+                    sectorStart = centerAngle - (sectorWidth / 2.0);
+                    sectorEnd = centerAngle + (sectorWidth / 2.0);
+                }
+
+                // Chia đều các con trong sector, cùng một bán kính để giữ vòng đồng đều
+                var angleStep = (sectorEnd - sectorStart) / children.Count;
                 for (int i = 0; i < children.Count; i++)
                 {
                     var child = children[i];
-                    
-                    // Tính góc đều đặn quanh parent
-                    double angleStep = (2 * Math.PI) / children.Count;
-                    double angle = angleStep * i;
-                    double radius = baseRadius;
+                    var angleMid = sectorStart + angleStep * (i + 0.5);
+                    var newPositionX = parentX + Math.Cos(angleMid) * baseRadius;
+                    var newPositionY = parentY + Math.Sin(angleMid) * baseRadius;
 
-                    // Tính vị trí mới
-                    double newPositionX = parentX + Math.Cos(angle) * radius;
-                    double newPositionY = parentY + Math.Sin(angle) * radius;
-
-                    // Kiểm tra collision với các node khác (trừ chính node này)
-                    bool hasCollision = false;
-                    foreach (var otherNode in allNodes)
-                    {
-                        if (otherNode.NodeId != child.NodeId && 
-                            otherNode.PositionX.HasValue && 
-                            otherNode.PositionY.HasValue)
-                        {
-                            double distance = Math.Sqrt(
-                                Math.Pow(newPositionX - otherNode.PositionX.Value, 2) +
-                                Math.Pow(newPositionY - otherNode.PositionY.Value, 2)
-                            );
-
-                            if (distance < minDistance)
-                            {
-                                hasCollision = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    // Nếu có collision, thử tăng bán kính
-                    if (hasCollision)
-                    {
-                        for (int attempt = 1; attempt <= 5; attempt++)
-                        {
-                            double adjustedRadius = baseRadius + (attempt * 60);
-                            newPositionX = parentX + Math.Cos(angle) * adjustedRadius;
-                            newPositionY = parentY + Math.Sin(angle) * adjustedRadius;
-
-                            hasCollision = false;
-                            foreach (var otherNode in allNodes)
-                            {
-                                if (otherNode.NodeId != child.NodeId && 
-                                    otherNode.PositionX.HasValue && 
-                                    otherNode.PositionY.HasValue)
-                                {
-                                    double distance = Math.Sqrt(
-                                        Math.Pow(newPositionX - otherNode.PositionX.Value, 2) +
-                                        Math.Pow(newPositionY - otherNode.PositionY.Value, 2)
-                                    );
-
-                                    if (distance < minDistance)
-                                    {
-                                        hasCollision = true;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if (!hasCollision) break;
-                        }
-                    }
-
-                    // Cập nhật vị trí mới cho node con
                     child.PositionX = (float)newPositionX;
                     child.PositionY = (float)newPositionY;
                     child.UpdatedAt = DateTime.UtcNow;
                     await _mindmapNodeRepository.UpdateAsync(child);
 
-                    _logger.LogInformation($"[Rearrange] ✅ Node {child.NodeId} được sắp xếp lại tại ({newPositionX}, {newPositionY})");
+                    _logger.LogInformation($"[Rearrange] ✅ Node {child.NodeId} arranged to ({newPositionX}, {newPositionY}) within sector [{sectorStart}, {sectorEnd}]");
                 }
 
                 _logger.LogInformation($"[Rearrange] ✅ Hoàn tất sắp xếp lại {children.Count} node con quanh parent {parentNodeId}");

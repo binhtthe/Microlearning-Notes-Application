@@ -164,7 +164,8 @@ function EditNotePage() {
         // Check if mindmap exists for this note
         try {
           // Check if note has mindmap field populated
-          if (noteData.mindmap && noteData.mindmap.trim() !== '') {
+          const mindmapVal = noteData.mindmap?.trim().toLowerCase();
+          if (mindmapVal && mindmapVal !== '' && mindmapVal !== '<empty>') {
             setHasExistingMindmap(true);
           } else {
             setHasExistingMindmap(false);
@@ -514,7 +515,7 @@ function EditNotePage() {
               onMenuToggle={toggleMenu}
               onExtractAtoms={handleExtractAtoms}
               onMindmapClick={handleMindmapClick}
-              onViewMindmap={handleViewMindmap}
+              onViewMindmap={hasExistingMindmap ? handleViewMindmap : undefined}
               hasContent={hasContent}
               isExtracting={isExtracting}
               hasExtractedCurrentContent={hasExtractedCurrentContent}

@@ -9,46 +9,100 @@ interface MindmapViewerProps {
   readOnly?: boolean;
 }
 
+// ---------- Typed helpers (no 'any') ----------
+interface NodesContainer {
+  nodes?: MindmapNode[];
+  totalCount?: number;
+}
+interface DataContainer {
+  data?: MindmapNode[] | NodesContainer;
+}
+
+type ApiEnvelope = MindmapNode[] | NodesContainer | DataContainer;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+function extractNodes(root: unknown): MindmapNode[] {
+  if (Array.isArray(root)) {
+    return root as MindmapNode[];
+  }
+  if (isRecord(root)) {
+    // Case: { nodes: [...] }
+    const maybeNodes = (root as { nodes?: unknown }).nodes;
+    if (Array.isArray(maybeNodes)) {
+      return maybeNodes as MindmapNode[];
+    }
+    // Case: { data: { nodes: [...] } } or { data: [...] }
+    const dataField = (root as { data?: unknown }).data;
+    if (Array.isArray(dataField)) {
+      return dataField as MindmapNode[];
+    }
+    if (isRecord(dataField)) {
+      const nodesField = (dataField as { nodes?: unknown }).nodes;
+      if (Array.isArray(nodesField)) {
+        return nodesField as MindmapNode[];
+      }
+    }
+  }
+  return [];
+}
+
+function normalizeNodesResponse(apiResponse: unknown): MindmapNode[] {
+  const data = extractNodes(apiResponse);
+  // Map legacy keys if present without using 'any'
+  const mapped: MindmapNode[] = data.map((n) => {
+    const withLegacy = n as MindmapNode & { parentAtomId?: string | null; childAtomIds?: string[] };
+    return {
+      ...n,
+      parentNodeId: n.parentNodeId ?? withLegacy.parentAtomId ?? null,
+      childNodeIds: n.childNodeIds ?? (withLegacy.childAtomIds ?? []),
+    };
+  });
+  return mapped;
+}
+// ---------- End helpers ----------
+
 function MindmapViewer({ noteId, readOnly = true }: MindmapViewerProps) {
   const [nodes, setNodes] = useState<MindmapNode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const graphRef = useRef<Graph | null>(null);
+  const attemptsRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   const fetchNodes = useCallback(async () => {
-    setIsLoading(true);
     try {
       const res = await axiosInstance.get(`/nodes?noteId=${noteId}`);
-      // Normalize possible API response envelope
-      const root = (res as { data?: { data?: { nodes?: MindmapNode[] } | MindmapNode[] } | MindmapNode[] })?.data;
-      let data: MindmapNode[] = [];
-      
-      if (root && typeof root === 'object' && 'data' in root) {
-        const dataField = root.data;
-        if (dataField && typeof dataField === 'object' && 'nodes' in dataField && Array.isArray(dataField.nodes)) {
-          data = dataField.nodes;
-        } else if (Array.isArray(dataField)) {
-          data = dataField;
-        }
-      } else if (Array.isArray(root)) {
-        data = root;
-      }
-
-      // Map legacy backend keys (ParentAtomId/ChildAtomIds) if present
-      data = data.map((n: MindmapNode & { parentAtomId?: string; childAtomIds?: string[] }) => ({
-        ...n,
-        parentNodeId: n.parentNodeId ?? n.parentAtomId ?? null,
-        childNodeIds: n.childNodeIds ?? n.childAtomIds ?? [],
-      }));
+      const data = normalizeNodesResponse(res.data as ApiEnvelope);
       setNodes(data);
+      return data.length;
     } catch {
       setNodes([]);
+      return 0;
     } finally {
       setIsLoading(false);
     }
   }, [noteId]);
 
+  // Initial load + short polling to wait for backend to finish
   useEffect(() => {
-    if (noteId) fetchNodes();
+    isMountedRef.current = true;
+    attemptsRef.current = 0;
+    setIsLoading(true);
+    setNodes([]);
+
+    const poll = async () => {
+      if (!isMountedRef.current) return;
+      const count = await fetchNodes();
+      if (count === 0 && attemptsRef.current < 8) {
+        attemptsRef.current += 1;
+        setTimeout(poll, 1500);
+      }
+    };
+
+    poll();
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [noteId, fetchNodes]);
 
   if (isLoading) {
@@ -72,7 +126,6 @@ function MindmapViewer({ noteId, readOnly = true }: MindmapViewerProps) {
 
   return (
     <div className="w-full h-full flex flex-col">
-      {/* Mindmap content */}
       <div className="flex-1">
         <MindmapCanvas
           mindmapNodes={nodes}

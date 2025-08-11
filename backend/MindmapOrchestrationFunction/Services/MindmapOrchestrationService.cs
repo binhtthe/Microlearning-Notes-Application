@@ -142,112 +142,218 @@ namespace MindmapOrchestrationFunction.Services
                 _logger.LogInformation("[ParseMindmap] Mindmap JSON length: {Length}", mindmapJson?.Length ?? 0);
                 _logger.LogInformation("[ParseMindmap] Mindmap JSON preview: {Preview}", mindmapJson?.Substring(0, Math.Min(200, mindmapJson?.Length ?? 0)));
 
-                // Parse mindmap JSON - xử lý cả trường hợp trực tiếp và wrapped trong response
-                var mindmapData = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
-                _logger.LogInformation("[ParseMindmap] Parsed JSON keys: {Keys}", string.Join(", ", mindmapData.Keys));
-                
-                object? mindmapElement = null;
-                
-                // Kiểm tra nếu có trường "mindmap" trực tiếp (case insensitive)
-                if (mindmapData.ContainsKey("mindmap"))
+                // Parse ra dictionary để kiểm tra root keys
+                Dictionary<string, object>? rootData = null;
+                try
                 {
-                    _logger.LogInformation("[ParseMindmap] Tìm thấy trường 'mindmap' trực tiếp");
-                    mindmapElement = mindmapData["mindmap"];
+                    rootData = JsonHelper.Deserialize<Dictionary<string, object>>(mindmapJson);
                 }
-                else if (mindmapData.ContainsKey("Mindmap"))
+                catch
                 {
-                    _logger.LogInformation("[ParseMindmap] Tìm thấy trường 'Mindmap' (uppercase)");
-                    mindmapElement = mindmapData["Mindmap"];
+                    _logger.LogWarning("[ParseMindmap] Dữ liệu không phải dictionary — sẽ thử parse trực tiếp như một node tree");
                 }
-                // Kiểm tra nếu có trường "body" (response từ Lambda function)
-                else if (mindmapData.ContainsKey("body"))
+
+                // Xây dựng atom lookup nếu có 'atoms' ở root
+                _currentAtomLookup = null;
+                if (rootData != null && rootData.ContainsKey("atoms"))
                 {
-                    _logger.LogInformation("[ParseMindmap] Tìm thấy trường 'body', parsing nested JSON");
-                    var bodyString = mindmapData["body"]?.ToString();
-                    if (!string.IsNullOrEmpty(bodyString))
+                    try
                     {
-                        try
+                        var atomsJson = JsonHelper.Serialize(rootData["atoms"]);
+                        var atoms = JsonHelper.Deserialize<List<AtomModel>>(atomsJson) ?? new List<AtomModel>();
+                        _currentAtomLookup = new Dictionary<string, AtomModel>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var a in atoms)
                         {
-                            var bodyData = JsonHelper.Deserialize<Dictionary<string, object>>(bodyString);
-                            _logger.LogInformation("[ParseMindmap] Body JSON keys: {Keys}", string.Join(", ", bodyData.Keys));
-                            
-                            if (bodyData.ContainsKey("mindmap"))
+                            var key = !string.IsNullOrWhiteSpace(a.AtomId) ? a.AtomId : (a.Id ?? string.Empty);
+                            if (!string.IsNullOrWhiteSpace(key) && !_currentAtomLookup.ContainsKey(key))
                             {
-                                _logger.LogInformation("[ParseMindmap] Tìm thấy trường 'mindmap' trong body");
-                                mindmapElement = bodyData["mindmap"];
-                            }
-                            else if (bodyData.ContainsKey("Mindmap"))
-                            {
-                                _logger.LogInformation("[ParseMindmap] Tìm thấy trường 'Mindmap' (uppercase) trong body");
-                                mindmapElement = bodyData["Mindmap"];
-                            }
-                            else
-                            {
-                                _logger.LogWarning("[ParseMindmap] Không tìm thấy trường 'mindmap' trong body");
-                                _logger.LogWarning("[ParseMindmap] Available body keys: {Keys}", string.Join(", ", bodyData.Keys));
-                                return;
+                                _currentAtomLookup[key] = a;
                             }
                         }
-                        catch (Exception ex)
-                        {
-                            _logger.LogError(ex, "[ParseMindmap] Lỗi khi parse body JSON");
-                            return;
-                        }
+                        _logger.LogInformation("[ParseMindmap] Built atom lookup with {Count} items from root 'atoms'", _currentAtomLookup.Count);
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        _logger.LogWarning("[ParseMindmap] Body string rỗng hoặc null");
-                        return;
+                        _logger.LogWarning(ex, "[ParseMindmap] Không thể build atom lookup từ root 'atoms'");
                     }
                 }
-                else
+
+                // Nếu root có 'mindmap' thì parse từ đó; nếu không, coi mindmapJson chính là node tree
+                string rootMindmapJsonToParse = mindmapJson;
+                if (rootData != null && rootData.ContainsKey("mindmap"))
                 {
-                    _logger.LogWarning("[ParseMindmap] Không tìm thấy trường 'mindmap' hoặc 'body'");
-                    _logger.LogWarning("[ParseMindmap] Available keys: {Keys}", string.Join(", ", mindmapData.Keys));
-                    
-                    // Log tất cả các keys để debug
-                    foreach (var kvp in mindmapData)
-                    {
-                        _logger.LogInformation("[ParseMindmap] Key: '{Key}', Value type: {ValueType}", kvp.Key, kvp.Value?.GetType().Name ?? "null");
-                    }
-                    return;
+                    rootMindmapJsonToParse = JsonHelper.Serialize(rootData["mindmap"]);
                 }
 
-                if (mindmapElement == null)
-                {
-                    _logger.LogWarning("[ParseMindmap] Mindmap element null sau khi parse");
-                    return;
-                }
-
-                _logger.LogInformation("[ParseMindmap] Mindmap element type: {Type}", mindmapElement?.GetType().Name);
-                
-                var mindmapJsonString = JsonHelper.Serialize(mindmapElement);
-                _logger.LogInformation("[ParseMindmap] Serialized mindmap element: {Element}", mindmapJsonString);
-                
-                var rootNode = JsonHelper.Deserialize<MindmapNodeModel>(mindmapJsonString);
-
+                // Thử parse trực tiếp mindmap structure (tree format)
+                _logger.LogInformation("[ParseMindmap] Parse root mindmap structure");
+                var rootNode = ParseNode(rootMindmapJsonToParse);
                 if (rootNode == null)
                 {
-                    _logger.LogWarning("[ParseMindmap] Không thể parse root node");
+                    _logger.LogWarning("[ParseMindmap] Không parse được root node");
                     return;
                 }
 
-                _logger.LogInformation("[ParseMindmap] Root node parsed successfully: {Title}", rootNode.Title);
-                _logger.LogInformation("[ParseMindmap] Root node has {Count} children", rootNode.Children?.Count ?? 0);
+                _logger.LogInformation("[ParseMindmap] Root node parsed: Title='{Title}', Content.Len={ContentLen}, Children={ChildrenCount}",
+                    rootNode.Title, (rootNode.Content?.Length ?? 0), rootNode.Children?.Count ?? 0);
 
-                // Xóa các node cũ của note này (nếu có)
                 await DeleteExistingNodesForNoteAsync(noteId);
-
-                // Tạo các node mới từ mindmap
                 var processedNodeIds = new HashSet<string>();
                 await CreateNodesFromMindmapAsync(rootNode, noteId, userId, processedNodeIds, null);
-
                 _logger.LogInformation("[ParseMindmap] Hoàn tất tạo {Count} nodes cho NoteId: {NoteId}", processedNodeIds.Count, noteId);
+
+                // Sau khi tạo cây đầy đủ, tính layout radial theo tầng để gọn gàng
+                await ComputeRadialLayoutAsync(noteId, radiusStep: 260);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[ParseMindmap] Lỗi khi parse mindmap và tạo nodes cho NoteId: {NoteId}", noteId);
                 throw;
+            }
+            finally
+            {
+                // Clear atom lookup sau khi parse xong
+                _currentAtomLookup = null;
+            }
+        }
+
+        /// <summary>
+        /// Parse node JSON một cách thông minh theo gợi ý của GPT
+        /// Xử lý atoms array và đảm bảo Content luôn có giá trị
+        /// </summary>
+        private MindmapNodeModel ParseNode(string jsonString)
+        {
+            try
+            {
+                var nodeJson = JsonHelper.Deserialize<Dictionary<string, object>>(jsonString);
+                if (nodeJson == null) return null;
+
+                var node = new MindmapNodeModel();
+
+                // Lấy title
+                node.Title = nodeJson.ContainsKey("title") ? nodeJson["title"]?.ToString() : null;
+
+                // Nếu có mảng atoms
+                if (nodeJson.ContainsKey("atoms"))
+                {
+                    var atomsElement = nodeJson["atoms"];
+                    if (atomsElement is JsonElement atomsJsonElement && atomsJsonElement.ValueKind == JsonValueKind.Array)
+                    {
+                        var atomsArray = atomsJsonElement.EnumerateArray().ToList();
+                        _logger.LogInformation("[ParseNode] Phát hiện atoms array với {Count} atoms", atomsArray.Count);
+                        
+                        // Nếu Content rỗng → ghép từ atoms
+                        var contents = new List<string>();
+                        foreach (var atomElement in atomsArray)
+                        {
+                            if (atomElement.ValueKind == JsonValueKind.Object)
+                            {
+                                var atomDict = JsonHelper.Deserialize<Dictionary<string, object>>(atomElement.GetRawText());
+                                if (atomDict != null && atomDict.ContainsKey("content"))
+                                {
+                                    var content = atomDict["content"]?.ToString();
+                                    if (!string.IsNullOrWhiteSpace(content))
+                                    {
+                                        contents.Add(content);
+                                    }
+                                }
+                            }
+                        }
+
+                        if (contents.Any())
+                        {
+                            node.Content = string.Join("\n\n", contents);
+                            _logger.LogInformation("[ParseNode] Ghép Content từ {Count} atoms: {Content}", contents.Count, node.Content);
+                        }
+                        
+                        // Nếu title rỗng → lấy từ atom đầu tiên
+                        if (string.IsNullOrWhiteSpace(node.Title) && atomsArray.Count > 0)
+                        {
+                            var firstAtomElement = atomsArray[0];
+                            if (firstAtomElement.ValueKind == JsonValueKind.Object)
+                            {
+                                var firstAtomDict = JsonHelper.Deserialize<Dictionary<string, object>>(firstAtomElement.GetRawText());
+                                if (firstAtomDict != null && firstAtomDict.ContainsKey("title"))
+                                {
+                                    node.Title = firstAtomDict["title"]?.ToString();
+                                    _logger.LogInformation("[ParseNode] Lấy Title từ atom đầu tiên: {Title}", node.Title);
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Nếu node chứa atomIds và có lookup → ghép content từ các atom liên quan
+                if (string.IsNullOrWhiteSpace(node.Content) && nodeJson.ContainsKey("atomIds") && _currentAtomLookup != null)
+                {
+                    var atomIdsObj = nodeJson["atomIds"];
+                    if (atomIdsObj is JsonElement idsEl && idsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        var ids = idsEl.EnumerateArray()
+                                       .Where(e => e.ValueKind == JsonValueKind.String)
+                                       .Select(e => e.GetString())
+                                       .Where(s => !string.IsNullOrWhiteSpace(s))
+                                       .ToList();
+                        var parts = new List<string>();
+                        foreach (var id in ids)
+                        {
+                            if (id != null && _currentAtomLookup.TryGetValue(id, out var atom))
+                            {
+                                if (!string.IsNullOrWhiteSpace(atom.Content)) parts.Add(atom.Content);
+                                if (string.IsNullOrWhiteSpace(node.Title) && !string.IsNullOrWhiteSpace(atom.Title)) node.Title = atom.Title;
+                            }
+                        }
+                        if (parts.Count > 0)
+                        {
+                            node.Content = string.Join("\n\n", parts);
+                            _logger.LogInformation("[ParseNode] Ghép Content từ {Count} atomIds: {Content}", parts.Count, node.Content);
+                        }
+                    }
+                }
+
+                // Nếu không có atoms hoặc Content vẫn rỗng, fallback
+                if (string.IsNullOrWhiteSpace(node.Content))
+                {
+                    node.Content = node.Title ?? "Untitled";
+                    _logger.LogInformation("[ParseNode] Fallback: Content = Title = {Content}", node.Content);
+                }
+
+                // Parse children
+                if (nodeJson.ContainsKey("children"))
+                {
+                    var childrenElement = nodeJson["children"];
+                    if (childrenElement is JsonElement childrenJsonElement && childrenJsonElement.ValueKind == JsonValueKind.Array)
+                    {
+                        var childrenArray = childrenJsonElement.EnumerateArray().ToList();
+                        _logger.LogInformation("[ParseNode] Phát hiện {Count} children", childrenArray.Count);
+                        
+                        node.Children = new List<MindmapNodeModel>();
+                        foreach (var childElement in childrenArray)
+                        {
+                            if (childElement.ValueKind == JsonValueKind.Object)
+                            {
+                                var childJson = childElement.GetRawText();
+                                var childNode = ParseNode(childJson);
+                                if (childNode != null)
+                                {
+                                    node.Children.Add(childNode);
+                                }
+                            }
+                        }
+                        
+                        _logger.LogInformation("[ParseNode] Parsed {Count} children successfully", node.Children.Count);
+                    }
+                }
+
+                _logger.LogInformation("[ParseNode] Final node: Title='{Title}', Content='{Content}', Children={ChildrenCount}", 
+                    node.Title, node.Content, node.Children?.Count ?? 0);
+
+                return node;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[ParseNode] Lỗi khi parse node JSON: {JsonString}", jsonString);
+                return null;
             }
         }
 
@@ -297,6 +403,8 @@ namespace MindmapOrchestrationFunction.Services
             try
             {
                 _logger.LogInformation("[CreateNode] Bắt đầu tạo node với title: {Title}, parentId: {ParentId}", node.Title, parentNodeId ?? "none");
+                _logger.LogInformation("[CreateNode] Node data: Title='{Title}', Content='{Content}', Description='{Description}'", 
+                    node.Title, node.Content, node.Description);
                 
                 // Tạo node mới
                 var newNode = new MindmapNode
@@ -304,7 +412,13 @@ namespace MindmapOrchestrationFunction.Services
                     NodeId = Guid.NewGuid().ToString(),
                     NoteId = noteId,
                     Title = node.Title ?? "Untitled",
-                    Content = node.Description ?? node.Title ?? "No content",
+                    // Đảm bảo Content luôn có giá trị hữu ích
+                    // Ưu tiên: Content > Description > Title (fallback để tránh Content trống)
+                    Content = !string.IsNullOrWhiteSpace(node.Content) 
+                              ? node.Content 
+                              : (!string.IsNullOrWhiteSpace(node.Description) 
+                                  ? node.Description 
+                                  : node.Title ?? "Untitled"),
                     ParentNodeId = parentNodeId,
                     PositionX = 0, // Sẽ được tính toán sau
                     PositionY = 0, // Sẽ được tính toán sau
@@ -313,6 +427,7 @@ namespace MindmapOrchestrationFunction.Services
                     UpdatedAt = null
                 };
 
+                _logger.LogInformation("[CreateNode] Final node values: Title='{Title}', Content='{Content}'", newNode.Title, newNode.Content);
                 _logger.LogInformation("[CreateNode] Node object created: {NodeId}, Title: {Title}, NoteId: {NoteId}", 
                     newNode.NodeId, newNode.Title, newNode.NoteId);
 
@@ -459,27 +574,26 @@ namespace MindmapOrchestrationFunction.Services
             }
         }
 
-        public async Task SaveMindmapToNoteAsync(string noteId, string userId, string mindmapJson)
+        public async Task SaveMindmapToNoteAsync(string noteId, string userId, string mindmapJson, bool alsoParseNodes = true, string? parseJsonOverride = null)
         {
             var table = Table.LoadTable(_dynamoDb, "Notes");
-            var document = await table.GetItemAsync(noteId, userId);
-            if (document == null)
+ 
+            // Only update Mindmap and UpdatedAt to avoid overwriting other fields (title/content/etc.)
+            var updateDoc = new Document
             {
-                throw new Exception($"Note not found for NoteId: {noteId}, UserId: {userId}");
-            }
-            document["Mindmap"] = mindmapJson;
-            await table.PutItemAsync(document);
-
-            // Sau khi lưu mindmap vào note, parse và tạo các node
-            if (!string.IsNullOrEmpty(mindmapJson))
+                ["NoteId"] = noteId,
+                ["UserId"] = userId,
+                ["Mindmap"] = mindmapJson,
+                ["UpdatedAt"] = DateTime.UtcNow
+            };
+            await table.UpdateItemAsync(updateDoc);
+ 
+            // Sau khi lưu mindmap vào note, parse và tạo các node (có thể override JSON để parse, ví dụ: dùng full payload chứa 'atoms')
+            if (alsoParseNodes && !string.IsNullOrEmpty(mindmapJson))
             {
                 _logger.LogInformation("[SaveMindmap] Bắt đầu parse và tạo nodes cho NoteId: {NoteId}", noteId);
-                await ParseMindmapAndCreateNodesAsync(noteId, userId, mindmapJson);
+                await ParseMindmapAndCreateNodesAsync(noteId, userId, parseJsonOverride ?? mindmapJson);
                 _logger.LogInformation("[SaveMindmap] Đã parse và tạo nodes thành công cho NoteId: {NoteId}", noteId);
-            }
-            else
-            {
-                _logger.LogWarning("[SaveMindmap] Mindmap JSON rỗng hoặc null, không thể tạo nodes cho NoteId: {NoteId}", noteId);
             }
         }
 
@@ -514,13 +628,98 @@ namespace MindmapOrchestrationFunction.Services
         /// <summary>
         /// Model để parse mindmap JSON
         /// </summary>
-        public class MindmapNodeModel
+        private sealed class MindmapNodeModel
         {
             public string Title { get; set; }
             public List<string> AtomIds { get; set; } = new();
             public List<MindmapNodeModel> Children { get; set; } = new();
             public string? Icon { get; set; }
             public string? Description { get; set; }
+            // Một số pipeline có thể trả về trường Content; thêm để không mất dữ liệu
+            public string? Content { get; set; }
+        }
+
+        // Atom DTO cho format 'atoms' từ pipeline
+        public class AtomModel
+        {
+            public string? Id { get; set; }
+            public string? AtomId { get; set; }
+            public string? Title { get; set; }
+            public string? Content { get; set; }
+            public string? Type { get; set; }
+            public double? Importance { get; set; }
+        }
+
+        // Atom lookup cho lần parse hiện tại (khi raw JSON có cả 'mindmap' và 'atoms')
+        private Dictionary<string, AtomModel>? _currentAtomLookup;
+
+        /// <summary>
+        /// Radial layout theo tầng: mỗi depth là một vòng tròn, chia góc theo kích thước subtree để gọn nhóm
+        /// </summary>
+        private async Task ComputeRadialLayoutAsync(string noteId, double radiusStep)
+        {
+            var nodes = await _mindmapNodeRepository.GetByNoteIdAsync(noteId);
+            if (nodes == null || nodes.Count == 0) return;
+
+            // Guard against null NodeId and null ParentNodeId group key
+            var dict = nodes.Where(n => !string.IsNullOrWhiteSpace(n.NodeId))
+                            .ToDictionary(n => n.NodeId!);
+            var children = nodes.Where(n => !string.IsNullOrWhiteSpace(n.ParentNodeId))
+                                .GroupBy(n => n.ParentNodeId)
+                                .ToDictionary(g => g.Key!, g => g.ToList());
+
+            MindmapNode? root = nodes.FirstOrDefault(n => string.IsNullOrEmpty(n.ParentNodeId));
+            if (root == null) root = nodes.First();
+
+            // Tính size subtree để chia góc công bằng
+            var subtreeSize = new Dictionary<string, int>();
+            int DfsSize(MindmapNode n)
+            {
+                int size = 1;
+                if (!string.IsNullOrWhiteSpace(n.NodeId) && children.TryGetValue(n.NodeId, out var list))
+                {
+                    foreach (var c in list)
+                    {
+                        size += DfsSize(c);
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(n.NodeId))
+                {
+                    subtreeSize[n.NodeId] = size;
+                }
+                return size;
+            }
+            DfsSize(root);
+
+            // Gán vị trí bằng DFS theo sector
+            void Assign(MindmapNode n, double start, double end, int depth)
+            {
+                double angleMid = (start + end) / 2.0;
+                double r = depth == 0 ? 0 : depth * radiusStep;
+                n.PositionX = (float)(r * Math.Cos(angleMid));
+                n.PositionY = (float)(r * Math.Sin(angleMid));
+                n.UpdatedAt = DateTime.UtcNow;
+
+                if (string.IsNullOrWhiteSpace(n.NodeId) || !children.TryGetValue(n.NodeId, out var list) || list.Count == 0) return;
+                double total = list.Sum(c => (double)subtreeSize[c.NodeId]);
+                double cursor = start;
+                foreach (var c in list)
+                {
+                    double span = (end - start) * (subtreeSize[c.NodeId] / total);
+                    double childStart = cursor;
+                    double childEnd = cursor + span;
+                    Assign(c, childStart, childEnd, depth + 1);
+                    cursor += span;
+                }
+            }
+
+            Assign(root, 0, 2 * Math.PI, 0);
+
+            // Cập nhật tất cả nodes
+            foreach (var n in nodes)
+            {
+                await _mindmapNodeRepository.UpdateAsync(n);
+            }
         }
     }
 }

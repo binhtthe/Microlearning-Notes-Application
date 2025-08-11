@@ -11,7 +11,7 @@ export const en: Translations = {
   'nav.recycleBin': 'Recycle Bin',
   'nav.allAtoms': 'All Atoms',
   'nav.archive': 'Archive',
-  'nav.knowledgeGraph': 'Knowledge Graph',
+  'nav.mindmaps': 'Mindmaps',
   'nav.recallStudio': 'Recall Studio',
   'nav.chatAI': 'Chat AI',
   'nav.reviewQueue': 'Review Queue',

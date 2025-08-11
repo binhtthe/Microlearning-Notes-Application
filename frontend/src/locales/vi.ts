@@ -11,7 +11,7 @@ export const vi: Translations = {
   'nav.recycleBin': 'Thùng Rác',
   'nav.allAtoms': 'Tất Cả Atoms',
   'nav.archive': 'Lưu Trữ',
-  'nav.knowledgeGraph': 'Đồ Thị Tri Thức',
+  'nav.mindmaps': 'Sơ đồ tư duy',
   'nav.recallStudio': 'Studio Ghi Nhớ',
   'nav.chatAI': 'Chat AI',
   'nav.reviewQueue': 'Hàng Đợi Ôn Tập',
