@@ -1,5 +1,4 @@
 import AllAtomsCard from './AllAtomsCard'
-import { AtomLevelStatistics } from '@/services/levelStatisticsService'
 
 interface AllAtomsGridProps {
   atoms: Array<{
@@ -18,7 +17,7 @@ interface AllAtomsGridProps {
       estimatedStudyTime: string
     }
     // Enhanced with level statistics for consistent display
-    levelStatistics?: AtomLevelStatistics
+    levelStatistics?: Record<string, unknown>
   }>,
   onDelete?: (atomId: string) => void
 }

@@ -12,10 +12,10 @@ import { Atom, convertUIAtomToAtom } from '@/utils/atomConversion'
 import { UIAtom } from '@/types/atom'
 
 // Import components for All Atoms page
-import AllAtomsGrid from '@/components/atoms/AllAtomsGrid'
+import AtomGrid from '@/components/review/AtomGrid'
 import { LoadingState } from '@/components/review/ReviewStates'
-import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal'
 import Notification from '@/components/common/Notification'
+
 
 // Custom header component for All Atoms page
 function AllAtomsHeader({
@@ -99,14 +99,48 @@ export default function AllAtomsPage() {
   const [searchMode, setSearchMode] = useState(false) // Track if we're in search mode
   const [totalSearchResults, setTotalSearchResults] = useState(0)
   const [searchDebounceTimer, setSearchDebounceTimer] = useState<NodeJS.Timeout | null>(null)
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null);
   const [allTags, setAllTags] = useState<string[]>([])
   const [selectedTag, setSelectedTag] = useState<string>('All')
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null)
 
   const atomsPerPage = 4
   const totalAtoms = searchMode ? totalSearchResults : filteredAtoms.length
+
+  // Check for notification parameters on page load
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      const notificationType = url.searchParams.get('notification')
+      const atomTitle = url.searchParams.get('atomTitle')
+
+      if (notificationType && atomTitle) {
+        // Show notification based on type
+        if (notificationType === 'deleted') {
+          setNotification({
+            title: 'Atom Deleted',
+            message: `"${atomTitle}" has been moved to the trash successfully.`,
+            type: 'success'
+          })
+        } else if (notificationType === 'archived') {
+          setNotification({
+            title: 'Atom Archived',
+            message: `"${atomTitle}" has been archived successfully.`,
+            type: 'success'
+          })
+        }
+
+        // Clean up URL parameters
+        url.searchParams.delete('notification')
+        url.searchParams.delete('atomTitle')
+        window.history.replaceState({}, '', url.toString())
+
+        // Auto-hide notification after 3 seconds
+        setTimeout(() => {
+          setNotification(null)
+        }, 3000)
+      }
+    }
+  }, [])
 
   // Fetch all atoms on component mount
   useEffect(() => {
@@ -325,38 +359,7 @@ export default function AllAtomsPage() {
     }
   };
 
-  // Hàm gọi khi bấm nút delete trên atom card
-  const handleDeleteRequest = (atomId: string) => {
-    setPendingDeleteId(atomId);
-    setShowConfirm(true);
-  };
 
-  // Hàm xác nhận xóa (chuyển vào recycle bin)
-  const handleConfirmDelete = async () => {
-    if (!pendingDeleteId) return;
-    setShowConfirm(false);
-    try {
-      const success = await atomService.softDeleteAtom(pendingDeleteId);
-      if (success) {
-        setAllAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
-        setFilteredAtoms((prev) => prev.filter((a) => a.id !== pendingDeleteId));
-        setNotification({ title: 'Moved to Recycle Bin', message: 'The atom has been moved to the recycle bin successfully!', type: 'success' });
-        setTimeout(() => setNotification(null), 2000);
-      } else {
-        alert('Failed to move atom to recycle bin.');
-      }
-    } catch {
-      alert('Error moving atom to recycle bin.');
-    } finally {
-      setPendingDeleteId(null);
-    }
-  };
-//test
-  // Hàm hủy popup
-  const handleCancelDelete = () => {
-    setShowConfirm(false);
-    setPendingDeleteId(null);
-  };
 
   return (
     <div className="no-scroll bg-[var(--background)] text-[var(--foreground)] h-screen">
@@ -461,7 +464,15 @@ export default function AllAtomsPage() {
 
             {/* Atoms Grid */}
             {!loading && !isSearching && filteredAtoms.length > 0 && (
-              <AllAtomsGrid atoms={currentAtoms.map(atom => ({ ...atom, content: htmlToText(atom.content), preview: htmlToText(atom.content) }))} onDelete={handleDeleteRequest} />
+              <AtomGrid
+                atoms={currentAtoms.map(atom => ({
+                  ...atom,
+                  content: htmlToText(atom.content),
+                  preview: htmlToText(atom.content)
+                }))}
+                useEnhancedCards={false}
+                showReviewButton={false}
+              />
             )}
 
             {/* Pagination Controls */}
@@ -530,27 +541,20 @@ export default function AllAtomsPage() {
               </div>
             )}
 
-            {showConfirm && (
-              <DeleteConfirmationModal
-                noteId={pendingDeleteId || ''}
-                onCancel={handleCancelDelete}
-                onConfirm={() => handleConfirmDelete()}
-                confirmText="Move to Recycle Bin"
-                confirmColor="yellow"
-              />
-            )}
 
-            {notification && (
-              <Notification
-                title={notification.title}
-                message={notification.message}
-                type={notification.type}
-                onClose={() => setNotification(null)}
-              />
-            )}
           </div>
         </div>
       </main>
+
+      {/* Notification */}
+      {notification && (
+        <Notification
+          title={notification.title}
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
+      )}
     </div>
   )
 }

@@ -10,11 +10,11 @@ import { Atom, convertReviewAtomToAtom } from '@/utils/atomConversion'
 
 // Import review components
 import ReviewHeader from '@/components/review/ReviewHeader'
-import ReviewProgressBar from '@/components/review/ReviewProgressBar'
 import AtomGrid from '@/components/review/AtomGrid'
 import PaginationControls from '@/components/review/PaginationControls'
 import { LoadingState, ErrorState, EmptyState } from '@/components/review/ReviewStates'
 import { usePauseSessionNotification } from '@/components/review/PauseSessionNotification'
+import Notification from '@/components/common/Notification'
 
 function TodaysAtomReviewPageContent() {
   const router = useRouter()
@@ -29,6 +29,7 @@ function TodaysAtomReviewPageContent() {
   const [startingSession, setStartingSession] = useState(false)
   const [hasExistingSession, setHasExistingSession] = useState(false)
   const [isExistingSessionPaused, setIsExistingSessionPaused] = useState(false)
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null)
 
   // Pause session notification hook
   const { showNotification, NotificationContainer } = usePauseSessionNotification()
@@ -114,6 +115,42 @@ function TodaysAtomReviewPageContent() {
     };
   }, []);
 
+  // Check for notification parameters on page load
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      const notificationType = url.searchParams.get('notification')
+      const atomTitle = url.searchParams.get('atomTitle')
+
+      if (notificationType && atomTitle) {
+        // Show notification based on type
+        if (notificationType === 'deleted') {
+          setNotification({
+            title: 'Atom Deleted',
+            message: `"${atomTitle}" has been moved to the trash successfully.`,
+            type: 'success'
+          })
+        } else if (notificationType === 'archived') {
+          setNotification({
+            title: 'Atom Archived',
+            message: `"${atomTitle}" has been archived successfully.`,
+            type: 'success'
+          })
+        }
+
+        // Clean up URL parameters
+        url.searchParams.delete('notification')
+        url.searchParams.delete('atomTitle')
+        window.history.replaceState({}, '', url.toString())
+
+        // Auto-hide notification after 3 seconds
+        setTimeout(() => {
+          setNotification(null)
+        }, 3000)
+      }
+    }
+  }, [])
+
   // Check for pause session notification on page load
   useEffect(() => {
     // Prevent duplicate notifications
@@ -157,10 +194,7 @@ function TodaysAtomReviewPageContent() {
     const checkExistingSession = async () => {
       try {
         const userId = getCurrentUserId();
-        if (!userId) {
-          console.log('⚠️ No user ID available, skipping session check');
-          return;
-        }
+        console.log('✅ Successfully got user ID for session check:', userId);
 
         console.log('🔍 Checking for existing DAILY session (backend-based)...');
         console.log('🔍 User ID:', userId);
@@ -340,9 +374,6 @@ function TodaysAtomReviewPageContent() {
     setStartingSession(true);
     try {
       const userId = getCurrentUserId();
-      if (!userId) {
-        throw new Error('User not authenticated');
-      }
 
       console.log('🚀 Starting Today\'s priority-based review session...');
       
@@ -444,10 +475,7 @@ function TodaysAtomReviewPageContent() {
           onGuideClick={() => router.push('/reviews/unified/review-intro')}
         />
 
-        {/* Progress Bar */}
-        <div className="px-6 pb-4">
-          <ReviewProgressBar learnedToday={learnedToday} totalAtoms={totalAtoms} />
-        </div>
+
 
         {/* Main Content Area */}
         <div className="flex-1 overflow-hidden p-6">
@@ -472,7 +500,7 @@ function TodaysAtomReviewPageContent() {
               <AtomGrid
                 atoms={currentAtoms}
                 reviewAtoms={currentRawAtoms}
-                useEnhancedCards={true}
+                useEnhancedCards={false}
                 onStartReview={(atomId) => {
                   // Navigate to review session for this specific atom
                   router.push(`/reviews/unified/session?atomId=${atomId}&sessionType=daily`);
@@ -495,6 +523,16 @@ function TodaysAtomReviewPageContent() {
           </div>
         </div>
       </main>
+
+      {/* Notification */}
+      {notification && (
+        <Notification
+          title={notification.title}
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
+      )}
     </div>
   )
 }

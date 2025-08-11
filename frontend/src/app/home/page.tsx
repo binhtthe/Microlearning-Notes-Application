@@ -14,6 +14,7 @@ import { getCurrentUserId } from "@/utils/auth";
 // components/home/page.tsx - THÊM vào imports
 import { UpgradePopup } from "@/components/notes/UpgradePopup";
 import { useAuthorization } from "@/hooks/useAuthorization";
+import { useRouter } from "next/navigation";
 //import { useUserContext } from '@/contexts/UserContext'
 
 // Import home page components
@@ -33,6 +34,7 @@ interface JwtPayload {
 }
 
 export default function Dashboard() {
+  const router = useRouter();
   const [userName, setUserName] = useState("");
   const [todayReviewAtoms, setTodayReviewAtoms] = useState<UIReviewAtom[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
@@ -52,6 +54,18 @@ export default function Dashboard() {
   const [totalAtomsCount, setTotalAtomsCount] = useState(0);
   const { authState } = useAuthorization();
   const [showGlobalUpgradePopup, setShowGlobalUpgradePopup] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+
+  // Check authentication on mount
+  useEffect(() => {
+    const userId = getCurrentUserId();
+    setIsAuthenticated(!!userId);
+
+    if (!userId) {
+      console.warn("User not authenticated, redirecting to login");
+      router.push('/login?redirect=/home');
+    }
+  }, [router]);
 
   // Fetch review data on component mount
   useEffect(() => {
@@ -62,6 +76,12 @@ export default function Dashboard() {
 
         // Get the current user ID
         const userId = getCurrentUserId();
+        if (!userId) {
+          console.warn("User not authenticated, skipping review data fetch");
+          setTodayReviewAtoms([]);
+          setReviewMetadata(null);
+          return;
+        }
 
         // Get today's review atoms (read-only, no session creation), limited to 15 atoms for daily session
         const metadata = await reviewService.getTodayReviewAtoms(userId, 15);
@@ -112,6 +132,12 @@ export default function Dashboard() {
     const fetchRecentNotes = async () => {
       try {
         const userId = getCurrentUserId()
+        if (!userId) {
+          console.warn("User not authenticated, skipping recent notes fetch");
+          setRecentNotes([]);
+          return;
+        }
+
         const notes: Note[] = await noteService.getRecentNotesByUser(userId, 3)
 
         // Get atom counts from statistics API for each note
@@ -173,6 +199,13 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchTotalAtomsCount = async () => {
       try {
+        const userId = getCurrentUserId();
+        if (!userId) {
+          console.warn("User not authenticated, skipping atoms count fetch");
+          setTotalAtomsCount(0);
+          return;
+        }
+
         const allAtoms = await atomService.getAllAtomsByUser();
         setTotalAtomsCount(allAtoms.length);
       } catch (error) {
@@ -190,6 +223,26 @@ export default function Dashboard() {
     reviewStreak: 12,
     totalNotes: totalNotesCount,
   };
+
+  // Show authentication message if not authenticated
+  if (isAuthenticated === false) {
+    return (
+      <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold mb-4">Authentication Required</h1>
+          <p className="text-gray-600 mb-4">Please log in to access your dashboard.</p>
+          <div className="mt-4">
+            <a
+              href="/login"
+              className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+            >
+              Go to Login
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">

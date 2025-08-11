@@ -23,6 +23,10 @@ export interface Atom {
   tags?: string[]
   // Enhanced with level statistics for consistent next review level display
   levelStatistics?: AtomLevelStatistics // Level statistics from backend
+  // Today's review status for UI display
+  todayReviewStatus?: string // "not_reviewed", "completed", "failed", "reviewed"
+  todayReviewCompleted?: boolean
+  todayFailedAtLevel?: number // 1, 2, or 3 if failed
   details: {
     fullContent: string
     examples: string[]
@@ -132,6 +136,10 @@ export const convertReviewAtomToAtom = (reviewAtom: ReviewAtom, index: number): 
     reviewLevel: reviewAtom.reviewLevel || 1, // Default to Level 1 if not specified
     reviewedToday, // Whether this atom has been reviewed today
     tags: reviewAtom.tags || [],
+    // Map today's review status fields
+    todayReviewStatus: reviewAtom.todayReviewStatus || 'not_reviewed',
+    todayReviewCompleted: reviewAtom.todayReviewCompleted || false,
+    todayFailedAtLevel: reviewAtom.todayFailedAtLevel,
     details: {
       fullContent: content,
       examples: [], // We don't have examples in ReviewAtom, so empty array

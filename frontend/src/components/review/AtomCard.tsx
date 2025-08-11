@@ -1,9 +1,11 @@
 import { useRouter } from 'next/navigation'
-import { BookOpen, Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
+import { Brain, Star, Edit3, Archive, Trash2 } from 'lucide-react'
 import { getMasteryColorClass, getCategoryColor, getReviewLevelColor } from '@/utils/unifiedReviewUtils'
 import { atomService } from '@/services/atomService'
 import { API_URL } from '@/API/URIB'
 import { useState } from 'react'
+import DeleteConfirmationModal from '@/components/notes/DeleteConfirmationModal'
+import Notification from '@/components/common/Notification'
 
 interface AtomCardProps {
   atom: {
@@ -24,6 +26,10 @@ interface AtomCardProps {
     details: {
       estimatedStudyTime: string
     }
+    // Today's review status for UI display
+    todayReviewStatus?: string // "not_reviewed", "completed", "failed", "reviewed"
+    todayReviewCompleted?: boolean
+    todayFailedAtLevel?: number // 1, 2, or 3 if failed
   }
 }
 
@@ -103,12 +109,42 @@ function capitalizeFirstLetter(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+// Helper function to get review status display text
+function getReviewStatusText(todayReviewStatus?: string, todayFailedAtLevel?: number): string | null {
+  if (!todayReviewStatus || todayReviewStatus === 'not_reviewed') {
+    return null;
+  }
+
+  if (todayReviewStatus === 'completed') {
+    return 'Completed';
+  }
+
+  if (todayReviewStatus === 'failed' && todayFailedAtLevel) {
+    return `Failed at Level ${todayFailedAtLevel}`;
+  }
+
+  return null;
+}
+
+// Helper function to determine if atom should be dimmed
+function shouldDimAtom(todayReviewStatus?: string): boolean {
+  return todayReviewStatus === 'completed' || todayReviewStatus === 'failed';
+}
+
 export default function AtomCard({ atom }: AtomCardProps) {
   const router = useRouter()
   const [isArchiving, setIsArchiving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [notification, setNotification] = useState<{ title: string; message: string; type: 'success' | 'error' } | null>(null)
+
+  // Get review status display information
+  const reviewStatusText = getReviewStatusText(atom.todayReviewStatus, atom.todayFailedAtLevel)
+  const isDimmed = shouldDimAtom(atom.todayReviewStatus)
 
   const handleCardClick = () => {
+    // Prevent navigation if delete confirmation is showing or delete is in progress
+    if (showDeleteConfirm || isDeleting) return
     router.push(`/atoms/${atom.id}?sessionType=daily`)
   }
 
@@ -144,37 +180,46 @@ export default function AtomCard({ atom }: AtomCardProps) {
       const result = await response.json()
       console.log('✅ [REVIEW] Atom archived successfully:', result)
 
-      // Refresh the parent component to update the list
-      // if (onRefresh) {
-      //   onRefresh()
-      // }
+      // Reload page with success notification parameters
+      const url = new URL(window.location.href)
+      url.searchParams.set('notification', 'archived')
+      url.searchParams.set('atomTitle', atom.title)
+      window.location.href = url.toString()
 
     } catch (error) {
       console.error('❌ [REVIEW] Error archiving atom:', error)
-      // You could add a toast notification here
+
+      // Show error notification
+      setNotification({
+        title: 'Archive Failed',
+        message: 'Failed to archive atom. Please try again.',
+        type: 'error'
+      })
+
+      // Auto-hide error notification after 4 seconds
+      setTimeout(() => {
+        setNotification(null)
+      }, 4000)
     } finally {
       setIsArchiving(false)
     }
   }
 
-  const handleDeleteClick = async (e: React.MouseEvent) => {
+  const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation()
-
     if (isDeleting) return
+    setShowDeleteConfirm(true)
+  }
 
-    // Confirm deletion
-    const confirmed = window.confirm(
-      `Are you sure you want to delete the atom "${atom.title}"?\n\nThis will move it to the trash where it can be restored later.`
-    )
-
-    if (!confirmed) return
+  const handleConfirmDelete = async (atomId: string) => {
+    setShowDeleteConfirm(false)
 
     try {
       setIsDeleting(true)
-      console.log('📚 [REVIEW] Deleting atom:', atom.id)
+      console.log('📚 [REVIEW] Deleting atom:', atomId)
 
       // Use the atomService soft delete function
-      const success = await atomService.softDeleteAtom(atom.id)
+      const success = await atomService.softDeleteAtom(atomId)
 
       if (!success) {
         throw new Error('Soft delete failed')
@@ -182,24 +227,42 @@ export default function AtomCard({ atom }: AtomCardProps) {
 
       console.log('✅ [REVIEW] Atom deleted successfully')
 
-      // Refresh the parent component to update the list
-      // if (onRefresh) {
-      //   onRefresh()
-      // }
+      // Reload page with success notification parameters
+      const url = new URL(window.location.href)
+      url.searchParams.set('notification', 'deleted')
+      url.searchParams.set('atomTitle', atom.title)
+      window.location.href = url.toString()
 
     } catch (error) {
       console.error('❌ [REVIEW] Error deleting atom:', error)
-      alert('Failed to delete atom. Please try again.')
-    } finally {
+
+      // Show error notification
+      setNotification({
+        title: 'Delete Failed',
+        message: 'Failed to delete atom. Please try again.',
+        type: 'error'
+      })
+
+      // Auto-hide error notification after 4 seconds
+      setTimeout(() => {
+        setNotification(null)
+      }, 4000)
+
       setIsDeleting(false)
     }
+  }
+
+  const handleCancelDelete = () => {
+    setShowDeleteConfirm(false)
   }
 
   return (
     <div
       key={atom.id}
       onClick={handleCardClick}
-      className="bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 cursor-pointer group relative"
+      className={`bg-[var(--card)] rounded-xl p-6 hover:shadow-lg transition-all duration-200 group relative ${
+        showDeleteConfirm || isDeleting ? 'cursor-default' : 'cursor-pointer'
+      } ${isDimmed ? 'opacity-60 blur-[1px]' : ''}`}
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
@@ -210,9 +273,13 @@ export default function AtomCard({ atom }: AtomCardProps) {
           <span className={`px-2 py-1 rounded-md text-xs font-medium border ${getReviewLevelColor(atom.reviewLevel)}`}>
             Level {atom.reviewLevel}
           </span>
-          {atom.reviewedToday && (
-            <span className="px-2 py-1 rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200">
-              ✓ Reviewed
+          {reviewStatusText && (
+            <span className={`px-2 py-1 rounded-md text-xs font-medium border ${
+              atom.todayReviewStatus === 'completed'
+                ? 'bg-green-100 text-green-700 border-green-200'
+                : 'bg-red-100 text-red-700 border-red-200'
+            }`}>
+              {reviewStatusText}
             </span>
           )}
         </div>
@@ -229,10 +296,10 @@ export default function AtomCard({ atom }: AtomCardProps) {
         <p className="text-sm text-[var(--foreground-secondary)] line-clamp-2 mb-3">
           {atom.preview}
         </p>
-        <div className="flex items-center space-x-1 text-xs text-[var(--muted)]">
-          <BookOpen className="w-3 h-3" />
-          <span>{atom.source}</span>
-        </div>
+        {/* Source note */}
+        <p className="text-xs text-[var(--foreground-secondary)] italic">
+          Source: {atom.source}
+        </p>
       </div>
 
       {/* Footer - Difficulty, Importance, Review Count, and Action Buttons */}
@@ -287,6 +354,28 @@ export default function AtomCard({ atom }: AtomCardProps) {
           </button>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <DeleteConfirmationModal
+          noteId={atom.id}
+          onCancel={handleCancelDelete}
+          onConfirm={handleConfirmDelete}
+          confirmText="Move to Trash"
+          confirmColor="red"
+          confirmType="atom"
+        />
+      )}
+
+      {/* Notification */}
+      {notification && (
+        <Notification
+          title={notification.title}
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
+      )}
     </div>
   )
 }

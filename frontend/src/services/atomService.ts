@@ -318,26 +318,42 @@ export const atomService = {
         // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
         type?: string;
         level?: number;
-        levelStatistics?: Record<string, unknown>; // Level statistics from backend
-      }) => ({
-        id: atom.atomId || atom.id,
-        title: atom.title || this.generateTitleFromContent(atom.content || ''),
-        content: atom.content || '',
-        tags: atom.tags || [],
-        importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
-        difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
-        // Additional metadata
-        noteId: atom.noteId,
-        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
-        atomType: atom.type || 'concept',
-        reviewLevel: atom.level || 1, // Use actual review level from database
-        createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt,
-        // Enhanced with level statistics for consistent next review level display
-        levelStatistics: atom.levelStatistics
-        // Legacy review fields removed - calculated dynamically from backend:
-        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
-      }));
+        levelStatistics?: {
+          nextReviewLevel?: number;
+          nextReviewLevelText?: string;
+          currentLevel?: number;
+          level1Status?: string;
+          level2Status?: string;
+          level3Status?: string;
+          [key: string]: unknown;
+        }; // Level statistics from backend
+      }) => {
+        // Calculate final review level from backend statistics
+        const atomId = atom.atomId || atom.id;
+        const nextReviewLevel = atom.levelStatistics?.nextReviewLevel;
+        const currentLevel = atom.levelStatistics?.currentLevel;
+        const finalReviewLevel = nextReviewLevel || currentLevel || atom.level || 1;
+
+        return {
+          id: atomId,
+          title: atom.title || this.generateTitleFromContent(atom.content || ''),
+          content: atom.content || '',
+          tags: atom.tags || [],
+          importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
+          difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
+          // Additional metadata
+          noteId: atom.noteId,
+          noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
+          atomType: atom.type || 'concept',
+          reviewLevel: finalReviewLevel, // Use NextReviewLevel from backend
+          createdAt: atom.createdAt,
+          updatedAt: atom.updatedAt,
+          // Enhanced with level statistics for consistent next review level display
+          levelStatistics: atom.levelStatistics
+          // Legacy review fields removed - calculated dynamically from backend:
+          // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
+        };
+      });
     } catch (error) {
       console.error('Error fetching all atoms by user:', error);
       return [];
@@ -612,22 +628,39 @@ export const atomService = {
         // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
         type?: string;
         level?: number;
-      }) => ({
-        id: atom.atomId || atom.id,
-        title: atom.title || this.generateTitleFromContent(atom.content || ''),
-        content: atom.content || '',
-        tags: atom.tags || [],
-        importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
-        difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
-        noteId: atom.noteId,
-        noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
-        atomType: atom.type || 'concept',
-        reviewLevel: atom.level || 1,
-        createdAt: atom.createdAt,
-        updatedAt: atom.updatedAt
-        // Legacy review fields removed - calculated dynamically from backend:
-        // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
-      }));
+        levelStatistics?: {
+          NextReviewLevel?: number;
+          NextReviewLevelText?: string;
+          CurrentLevel?: number;
+          Level1Status?: string;
+          Level2Status?: string;
+          Level3Status?: string;
+          [key: string]: unknown;
+        }; // Level statistics from backend
+      }) => {
+        // Calculate final review level from backend statistics
+        const atomId = atom.atomId || atom.id;
+        const nextReviewLevel = atom.levelStatistics?.NextReviewLevel;
+        const currentLevel = atom.levelStatistics?.CurrentLevel;
+        const finalReviewLevel = nextReviewLevel || currentLevel || atom.level || 1;
+
+        return {
+          id: atomId,
+          title: atom.title || this.generateTitleFromContent(atom.content || ''),
+          content: atom.content || '',
+          tags: atom.tags || [],
+          importance: typeof atom.importanceScore === 'number' ? atom.importanceScore : 3,
+          difficulty: typeof atom.difficultyScore === 'number' ? atom.difficultyScore : 3,
+          noteId: atom.noteId,
+          noteTitle: atom.noteTitle || 'No Source Note', // Use noteTitle from backend
+          atomType: atom.type || 'concept',
+          reviewLevel: finalReviewLevel, // Use NextReviewLevel from backend
+          createdAt: atom.createdAt,
+          updatedAt: atom.updatedAt
+          // Legacy review fields removed - calculated dynamically from backend:
+          // - reviewCount, nextReviewDate, lastReviewDate, easeFactor, currentInterval
+        };
+      });
 
       return {
         atoms,

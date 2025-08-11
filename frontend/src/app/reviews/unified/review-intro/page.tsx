@@ -42,6 +42,10 @@ export default function ReviewIntroPage() {
     const fetchAtomsCount = async () => {
       try {
         const userId = getCurrentUserId()
+        if (!userId) {
+          console.warn('No user ID available')
+          return
+        }
         const metadata = await reviewService.getDueReviewsWithMetadata(userId)
         setAtomsCount(metadata?.totalCount || 0)
       } catch (error) {

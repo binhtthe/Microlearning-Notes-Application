@@ -395,6 +395,10 @@ export function useUnifiedSession(sessionId?: string) {
       const { getCurrentUserId } = await import('@/utils/auth');
       const userId = getCurrentUserId();
 
+      if (!userId) {
+        throw new Error('No user ID available');
+      }
+
       console.log('🔍 Initializing session with sessionId:', sessionId, 'userId:', userId);
 
       if (sessionId) {

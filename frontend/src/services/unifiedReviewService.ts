@@ -126,6 +126,10 @@ export interface ReviewAtom {
   noteTitle?: string;
   reviewLevel?: number;
   levelStatistics?: AtomLevelStatistics;
+  // Today's review status for UI display
+  todayReviewStatus?: string; // "not_reviewed", "completed", "failed", "reviewed"
+  todayReviewCompleted?: boolean;
+  todayFailedAtLevel?: number; // 1, 2, or 3 if failed
 }
 
 export interface GetDueReviewsResponse {
