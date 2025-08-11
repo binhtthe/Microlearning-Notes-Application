@@ -9,10 +9,7 @@ const THEME_OPTIONS = [
   { value: 'dark', label: 'Dark' },
   { value: 'auto', label: 'Auto' },
 ];
-const REVIEW_DIFFICULTY_OPTIONS = ['Easy', 'Medium', 'Hard'];
-const REVIEW_MODE_OPTIONS = ['Spaced', 'Classic'];
 const NOTIFICATION_OPTIONS = ['Daily', 'None'];
-const LEARNING_STYLE_OPTIONS = ['Visual', 'Auditory', 'Reading', 'Writing', 'Kinesthetic'];
 
 // CustomDropdown component
 interface CustomDropdownProps {
@@ -119,38 +116,6 @@ const PreferenceSection = () => {
             />
           </div>
         </div>
-        {/* Review */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center mb-4">
-            <span className="text-lg font-semibold text-gray-900">Review</span>
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <span className="text-sm font-medium text-gray-700">Difficulty</span>
-                <p className="text-xs text-gray-500">How hard should your reviews be?</p>
-              </div>
-              <CustomDropdown
-                options={REVIEW_DIFFICULTY_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
-                value={preferences.reviewDifficulty}
-                onChange={val => handleChange('reviewDifficulty', val)}
-                disabled={updating}
-              />
-            </div>
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <span className="text-sm font-medium text-gray-700">Mode</span>
-                <p className="text-xs text-gray-500">Choose your review mode</p>
-              </div>
-              <CustomDropdown
-                options={REVIEW_MODE_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
-                value={preferences.reviewMode}
-                onChange={val => handleChange('reviewMode', val)}
-                disabled={updating}
-              />
-            </div>
-          </div>
-        </div>
         {/* Notifications */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
           <div className="flex items-center mb-4">
@@ -167,49 +132,6 @@ const PreferenceSection = () => {
               onChange={val => handleChange('notificationSettings', val)}
               disabled={updating}
             />
-          </div>
-        </div>
-        {/* Learning Style */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center mb-4">
-            <span className="text-lg font-semibold text-gray-900">Learning Style</span>
-          </div>
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <span className="text-sm font-medium text-gray-700">Style</span>
-              <p className="text-xs text-gray-500">Your preferred learning style</p>
-            </div>
-            <CustomDropdown
-              options={LEARNING_STYLE_OPTIONS.map(opt => ({ value: opt.toLowerCase(), label: opt }))}
-              value={preferences.learningStyle}
-              onChange={val => handleChange('learningStyle', val)}
-              disabled={updating}
-            />
-          </div>
-        </div>
-        {/* Auto-save */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center mb-4">
-            <span className="text-lg font-semibold text-gray-900">Auto-save</span>
-          </div>
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <span className="text-sm font-medium text-gray-700">Auto-save</span>
-              <p className="text-xs text-gray-500">Automatically save changes</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <button
-                type="button"
-                aria-label="Toggle Auto-save"
-                className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors duration-300 focus:outline-none border-2 border-white shadow-md ${preferences.autoExtractAtoms ? 'bg-purple-600' : 'bg-gray-300'}`}
-                onClick={() => handleChange('autoExtractAtoms', !preferences.autoExtractAtoms)}
-                disabled={updating}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-1 ring-purple-200 transition-transform duration-300 ${preferences.autoExtractAtoms ? 'translate-x-5' : 'translate-x-1'}`}
-                />
-              </button>
-            </div>
           </div>
         </div>
       </div>
