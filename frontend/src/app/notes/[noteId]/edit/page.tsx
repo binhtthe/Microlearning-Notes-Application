@@ -433,6 +433,8 @@ function EditNotePage() {
       return;
     }
 
+    console.log("🔄 Opening Mindmap Modal - Starting in Edit Mode for new mindmap creation");
+    console.log("📝 Edit Mode: Users can create and modify mindmap structure");
     setShowMindmapModal(true);
   };
 
@@ -445,6 +447,8 @@ function EditNotePage() {
       );
       return;
     }
+    console.log("👁️ Opening Mindmap in View Mode - Initial read-only display");
+    console.log("📖 View Mode: Users can explore the mindmap without making changes");
     setMindmapViewMode('view');
     setShowMindmapViewer(true);
     // Show helpful guidance
@@ -457,6 +461,8 @@ function EditNotePage() {
 
   // Handle switching to edit mode
   const handleSwitchToEditMode = () => {
+    console.log("🔄 Switching to Edit Mode - User can now modify mindmap structure");
+    console.log("📝 Edit Mode capabilities: Add nodes, edit nodes, delete nodes, modify connections");
     setShowMindmapViewer(false);
     setShowMindmapModal(true);
     showNotification(
@@ -468,6 +474,8 @@ function EditNotePage() {
 
   // Handle switching back to view mode
   const handleSwitchToViewMode = () => {
+    console.log("👁️ Switching to View Mode - Read-only display of mindmap");
+    console.log("📖 View Mode capabilities: Navigate, zoom, pan, but no modifications allowed");
     setShowMindmapModal(false);
     setMindmapViewMode('view');
     setShowMindmapViewer(true);
@@ -657,7 +665,7 @@ function EditNotePage() {
                     noteId={savedNoteId}
                     title={title}
                     content={editor?.getHTML() || ""}
-                    mode="create"
+                    mode={hasExistingMindmap ? "view" : "create"}
                     onClose={() => {
                       setShowMindmapModal(false);
                       // Set hasExistingMindmap to true after successful mindmap creation
