@@ -399,12 +399,19 @@ def lambda_handler(event, context):
     """Advanced Lambda handler for high-quality Level 3 question generation based on semantic understanding"""
     try:
         logger.info("🚀 High-Quality Level 3 Question Generation - Processing request")
+        logger.info(f"Received event: {json.dumps(event)}")
+
+        # Parse request body (handle both direct invocation and API Gateway)
+        if isinstance(event.get('body'), str):
+            body = json.loads(event['body'])
+        else:
+            body = event.get('body', event)
 
         # Extract input parameters
-        atom_content = event.get('atomContent', '') or event.get('content', '')
-        note_content = event.get('noteContent', '')
-        difficulty_level = event.get('difficultyLevel', 'medium')
-        question_type = event.get('questionType', 'application')
+        atom_content = body.get('atomContent', '') or body.get('content', '')
+        note_content = body.get('noteContent', '')
+        difficulty_level = body.get('difficultyLevel', 'medium')
+        question_type = body.get('questionType', 'application')
 
         if not atom_content.strip():
             logger.error("No atom content provided")
@@ -420,7 +427,7 @@ def lambda_handler(event, context):
         question_data = generate_comprehensive_question(atom_content, note_content, difficulty_level, language)
 
         # Build response structure
-        response = {
+        response_data = {
             "meaningSummary": question_data.get('MEANING_SUMMARY', ''),
             "scenario": question_data.get('CONTEXT', ''),
             "question": question_data.get('question', ''),
@@ -430,8 +437,30 @@ def lambda_handler(event, context):
         }
 
         logger.info("✅ Successfully generated high-quality Level 3 question")
-        return response
+
+        # Return API Gateway compatible response
+        return {
+            'statusCode': 200,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps(response_data)
+        }
 
     except Exception as e:
         logger.error(f"❌ Error in lambda_handler: {str(e)}")
-        raise ValueError(f"Error generating question: {str(e)}")
+
+        # Return API Gateway compatible error response
+        return {
+            'statusCode': 500,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps({'error': f"Error generating question: {str(e)}"})
+        }
