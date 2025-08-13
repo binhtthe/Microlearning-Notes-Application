@@ -334,10 +334,10 @@ function TodaysAtomReviewPageContent() {
             setReviewAtoms([]);
           }
         } else {
-          // No data available from due atoms API
-          console.warn('❌ No Today\'s review atoms data received from due atoms API');
+          // No data available from due atoms API - this is a normal state, not an error
+          console.log('📭 No Today\'s review atoms available - user has completed all reviews for today');
           setReviewAtoms([]);
-          setError('No atoms available for Today\'s review. This could be due to all atoms being reviewed today or no atoms being due for review.');
+          // Don't set error - this will show the EmptyState component instead of ErrorState
         }
       } catch (err) {
         console.error('❌ Error fetching review atoms:', err);
