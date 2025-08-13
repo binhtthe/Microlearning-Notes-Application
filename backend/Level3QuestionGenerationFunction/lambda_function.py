@@ -117,8 +117,10 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     ]
 }}
 
-**LƯU Ý**:
-- Chỉ trả về JSON hợp lệ, không bao gồm văn bản, markdown, hoặc ký tự thừa trước/sau JSON.
+**YÊU CẦU QUAN TRỌNG VỀ ĐỊNH DẠNG JSON**:
+- Chỉ trả về JSON hợp lệ KHÔNG có dấu phẩy thừa, KHÔNG có văn bản thêm, KHÔNG có markdown, KHÔNG có ký tự thừa trước/sau JSON.
+- Đảm bảo tất cả phần tử mảng và thuộc tính đối tượng kết thúc KHÔNG có dấu phẩy thừa.
+- Sử dụng dấu ngoặc kép đúng cho tất cả chuỗi và khóa.
 - Nếu không thể tạo JSON hợp lệ hoặc câu hỏi không đạt yêu cầu, không trả về gì cả (hệ thống sẽ xử lý lỗi).
 """
     else:
@@ -164,8 +166,10 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     ]
 }}
 
-**NOTE**:
-- Return only valid JSON, with no extra text, markdown, or characters before/after the JSON.
+**CRITICAL JSON FORMATTING REQUIREMENTS**:
+- Return ONLY valid JSON with NO trailing commas, NO extra text, NO markdown, NO characters before/after the JSON.
+- Ensure all array elements and object properties end WITHOUT trailing commas.
+- Use proper double quotes for all strings and keys.
 - If valid JSON cannot be generated or the question does not meet requirements, return nothing (the system will handle the error).
 """
 
@@ -173,11 +177,14 @@ def parse_json_response(content_text: str) -> dict:
     """Parse JSON response from OpenAI with robust error handling"""
     try:
         # Log raw response for debugging
-        logger.debug(f"Raw OpenAI response: {content_text[:1000]}...")
+        logger.info(f"Raw OpenAI response: {content_text[:500]}...")
 
         # Method 1: Direct JSON parsing
-        if content_text.startswith('{') and content_text.endswith('}'):
-            return json.loads(content_text)
+        try:
+            if content_text.startswith('{') and content_text.endswith('}'):
+                return json.loads(content_text)
+        except json.JSONDecodeError:
+            pass
 
         # Method 2: Remove markdown code blocks
         if '```json' in content_text:
@@ -185,30 +192,49 @@ def parse_json_response(content_text: str) -> dict:
             end = content_text.find('```', start)
             if end != -1:
                 json_content = content_text[start:end].strip()
-                return json.loads(json_content)
+                try:
+                    return json.loads(json_content)
+                except json.JSONDecodeError:
+                    pass
 
         # Method 3: Find JSON object within text
         start = content_text.find('{')
         end = content_text.rfind('}')
         if start != -1 and end != -1 and end > start:
             json_content = content_text[start:end+1]
-            return json.loads(json_content)
+            try:
+                return json.loads(json_content)
+            except json.JSONDecodeError:
+                pass
 
         # Method 4: Advanced JSON cleanup
-        cleaned_content = content_text
-        # Remove trailing commas
-        cleaned_content = re.sub(r',\s*}', '}', cleaned_content)
-        cleaned_content = re.sub(r',\s*\]', ']', cleaned_content)
-        # Fix missing quotes
-        cleaned_content = re.sub(r'([{,]\s*)(\w+):', r'\1"\2":', cleaned_content)
-        # Remove newlines and control characters
-        cleaned_content = re.sub(r'[\n\r\t]', '', cleaned_content)
-        # Fix unterminated strings
-        cleaned_content = re.sub(r'("[^"]*?)\s*([,}])', r'\1"\2', cleaned_content)
+        cleaned_content = content_text.strip()
+
+        # Extract JSON object if embedded in text
+        start = cleaned_content.find('{')
+        end = cleaned_content.rfind('}')
+        if start != -1 and end != -1 and end > start:
+            cleaned_content = cleaned_content[start:end+1]
+
+        # Comprehensive JSON cleanup
+        # Remove trailing commas before closing brackets/braces
+        cleaned_content = re.sub(r',(\s*[}\]])', r'\1', cleaned_content)
+
+        # Fix missing quotes around keys
+        cleaned_content = re.sub(r'([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:', r'\1"\2":', cleaned_content)
+
+        # Remove extra whitespace and newlines
+        cleaned_content = re.sub(r'\s+', ' ', cleaned_content)
+
+        # Fix common JSON formatting issues
+        cleaned_content = cleaned_content.replace('\\n', '\\\\n')  # Escape newlines in strings
+        cleaned_content = cleaned_content.replace('\\"', '"')  # Fix escaped quotes
+
         try:
             return json.loads(cleaned_content)
-        except:
-            pass
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON cleanup failed: {str(e)}")
+            logger.error(f"Cleaned content: {cleaned_content[:500]}...")
 
         logger.error("Could not extract valid JSON from OpenAI response")
         raise ValueError("Invalid JSON response from OpenAI")
@@ -353,7 +379,7 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
         'messages': [
             {
                 'role': 'system',
-                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY (30-200 characters), CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively. CRITICAL: Keep MEANING_SUMMARY concise and within character limits.'
+                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY (30-200 characters), CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. CRITICAL: NO trailing commas in JSON, use proper double quotes, keep MEANING_SUMMARY concise. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively.'
             },
             {
                 'role': 'user',
@@ -381,7 +407,21 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
                 raise ValueError(f"OpenAI API error: {response.status_code} - {response.text}")
 
             result = response.json()
+
+            # Validate OpenAI response structure
+            if 'choices' not in result or not result['choices']:
+                logger.error("Invalid OpenAI response: no choices found")
+                raise ValueError("Invalid OpenAI response: no choices found")
+
+            if 'message' not in result['choices'][0] or 'content' not in result['choices'][0]['message']:
+                logger.error("Invalid OpenAI response: no content found")
+                raise ValueError("Invalid OpenAI response: no content found")
+
             content_text = result['choices'][0]['message']['content'].strip()
+
+            if not content_text:
+                logger.error("Empty response from OpenAI")
+                raise ValueError("Empty response from OpenAI")
 
             # Parse JSON response
             question_data = parse_json_response(content_text)
@@ -411,7 +451,7 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
                 raise ValueError(f"Error generating question after {max_retries} attempts: {str(e)}")
             # Adjust payload for retry
             payload['temperature'] = max(0.1, payload['temperature'] - 0.1)
-            payload['messages'][0]['content'] += " Ensure response is valid JSON with no extra text, markdown, or incomplete objects."
+            payload['messages'][0]['content'] += " CRITICAL: Ensure response is valid JSON with NO trailing commas, NO extra text, NO markdown. Use proper double quotes for all strings and keys."
 
 def lambda_handler(event, context):
     """Advanced Lambda handler for high-quality Level 3 question generation based on semantic understanding"""
