@@ -84,7 +84,7 @@ export function SimplifiedLevel3Display({
     null;
 
   return (
-    <div className="space-y-4 min-h-0">
+    <div className="space-y-4 min-h-0 pb-6">
 
       {/* Meaning Summary (if available) */}
       {meaningSummary && (
@@ -243,7 +243,7 @@ export function SimplifiedLevel3Display({
       )}
 
       {/* Answer Input Section */}
-      <div className="bg-white border border-blue-200 rounded-lg shadow-md flex-1 min-h-0">
+      <div className="bg-white border border-blue-200 rounded-lg shadow-md">
         <div className="px-4 py-3 border-b border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-lg">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -261,9 +261,9 @@ export function SimplifiedLevel3Display({
             </div>
           </div>
         </div>
-        <div className="p-4 bg-blue-50/30 flex-1 min-h-0">
+        <div className="p-4 bg-blue-50/30">
           {/* Text Area */}
-          <div className="relative flex-1 min-h-0">
+          <div className="relative">
             <textarea
               value={userAnswer}
               onChange={(e) => onAnswerChange(e.target.value)}
@@ -323,7 +323,7 @@ export function SimplifiedLevel3Display({
           )}
 
           {/* Submit Button */}
-          <div className="flex justify-end mt-4">
+          <div className="flex justify-end mt-4 mb-4">
             <button
               onClick={handleSubmit}
               disabled={isSubmitting || hasAnswered || userAnswer.trim().length === 0}
