@@ -73,13 +73,39 @@ export default function NoteDetailPage() {
   const [shareLink, setShareLink] = useState<string | null>(null);
   // Sidebar state for slide effect
   const [notification, setNotification] = useState<UINotificationData | null>(null);
-  // Bubble thông báo chưa có mindmap
+  // State to track if mindmap button should be highlighted
+  const [shouldHighlightMindmapButton, setShouldHighlightMindmapButton] = useState(false);
+  // Timer for button highlighting
+  const [highlightTimer, setHighlightTimer] = useState<NodeJS.Timeout | null>(null);
 
   const refreshNote = async () => {
     try {
       const res = await axiosInstance.get(`/notes/${noteId}`);
-      setNoteData(res.data.data);
-      return res.data.data as NoteData;
+      const note = res.data.data;
+      setNoteData(note);
+      
+      // Update highlight state and notification after refresh
+      const mindmapVal = note.mindmap?.trim().toLowerCase();
+      if (!mindmapVal || mindmapVal === '' || mindmapVal === '<empty>') {
+        setShouldHighlightMindmapButton(true);
+        setNotification({
+          title: 'This note has no mindmap',
+          message: 'Click the "Generate Mindmap" button to create a mindmap for this note!',
+          type: 'info',
+        });
+        
+        // Set timer to stop highlighting after 5 seconds
+        const timer = setTimeout(() => {
+          setShouldHighlightMindmapButton(false);
+        }, 5000);
+        setHighlightTimer(timer);
+      } else {
+        setShouldHighlightMindmapButton(false);
+        // Clear any existing notification if mindmap exists
+        setNotification(null);
+      }
+      
+      return note as NoteData;
     } catch (err) {
       console.error("❌ Failed to refresh note:", err);
       return null;
@@ -91,14 +117,23 @@ export default function NoteDetailPage() {
       try {
         const res = await axiosInstance.get(`/notes/${noteId}`);
         setNoteData(res.data.data);
-        // Thông báo nếu chưa có mindmap
+        // Check if mindmap exists and show notification if missing
         const mindmapVal = res.data.data.mindmap?.trim().toLowerCase();
         if (!mindmapVal || mindmapVal === '' || mindmapVal === '<empty>') {
+          setShouldHighlightMindmapButton(true);
           setNotification({
             title: 'This note has no mindmap',
             message: 'Click the "Generate Mindmap" button to create a mindmap for this note!',
             type: 'info',
           });
+          
+          // Set timer to stop highlighting after 5 seconds (same as notification display time)
+          const timer = setTimeout(() => {
+            setShouldHighlightMindmapButton(false);
+          }, 5000);
+          setHighlightTimer(timer);
+        } else {
+          setShouldHighlightMindmapButton(false);
         }
       } catch (err) {
         console.error("❌ Failed to fetch note:", err);
@@ -106,6 +141,13 @@ export default function NoteDetailPage() {
     };
 
     if (noteId) fetchNote();
+    
+    // Cleanup timer on unmount
+    return () => {
+      if (highlightTimer) {
+        clearTimeout(highlightTimer);
+      }
+    };
   }, [noteId]);
 
   const handleShare = async () => {
@@ -281,9 +323,13 @@ export default function NoteDetailPage() {
                   }
                 }}
                 variant="outline"
-                className="w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md hover:scale-105"
-              >
-                <div className="p-0.5 rounded group-hover:bg-[var(--primary)]/20 transition-colors">
+                className={`w-full border-[var(--border)] hover:border-[var(--primary)]/40 bg-gradient-to-r from-[#dbeafe] to-[#bfdbfe] text-[var(--foreground)] font-bold py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center space-x-2 hover:shadow-md relative ${
+                  shouldHighlightMindmapButton 
+                    ? 'animate-pulse border-[var(--primary)] shadow-[0_0_20px_rgba(59,130,246,0.5)]' 
+                    : ''
+                }`}
+              >        
+                <div className="p-0.5 rounded">
                   <Network className="w-4 h-4" />
                 </div>
                 <span className="text-sm">{(() => { const v = noteData?.mindmap?.trim().toLowerCase(); return v && v !== '' && v !== '<empty>' ? 'View Mindmap' : 'Generate Mindmap'; })()}</span>
@@ -338,15 +384,8 @@ export default function NoteDetailPage() {
             onClose={async () => {
               setShowMindmapModal(false);
               // Sau khi đóng modal: làm tươi note để cập nhật trạng thái mindmap
-              const updated = await refreshNote();
-              const v = updated?.mindmap?.trim().toLowerCase();
-              if (v && v !== '' && v !== '<empty>') {
-                setNotification({
-                  title: 'Mindmap created',
-                  message: 'You can now view the mindmap for this note.',
-                  type: 'success',
-                });
-              }
+              await refreshNote();
+              // Notification and highlight state are already updated in refreshNote function
             }}
             readOnly={false} // Cho phép thao tác CRUD và lưu vị trí node
           />
