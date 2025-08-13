@@ -43,7 +43,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     # Define difficulty-specific instructions with semantic focus
     difficulty_guidance = {
         "easy": """
-        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Summarize the core meaning and main ideas of the atom content in 1-2 concise sentences (50-150 characters) before designing the question.
         - Design a simple, engaging question requiring direct application of the core meaning of the atom content.
         - Create a highly specific and relatable scenario with a single stakeholder or straightforward real-world situation (e.g., a rural village of 5,000 people facing a local issue, a small business with 20 employees) that aligns with the summarized meaning.
         - The question should focus on one clear, practical outcome or benefit tied to the core meaning (e.g., a specific improvement or action).
@@ -61,7 +61,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
         - Use clear, professional language suitable for intermediate learners or practitioners, balancing accessibility with analytical depth.
         """,
         "hard": """
-        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Summarize the core meaning and main ideas of the atom content in 1-2 concise sentences (50-150 characters) before designing the question.
         - Design a complex, multi-dimensional question requiring the development of a long-term strategy or comprehensive plan integrating the core meaning of the atom content and, if available, the note content.
         - Create a rich, detailed scenario involving diverse stakeholders, complex constraints, and long-term implications (e.g., a regional government initiative for 1 million residents, a national sustainability program) that aligns with the summarized meaning.
         - The question should demand critical thinking, creative problem-solving, and consideration of economic, social, and environmental factors, with a clear structure (e.g., multiple phases or steps).
@@ -85,7 +85,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 {difficulty_instruction}
 
 **YÊU CẦU CHUNG**:
-- Trước tiên, tóm tắt ý nghĩa cốt lõi và các ý tưởng chính của nội dung atom (và note nếu có) trong 1-2 câu (50-100 ký tự) để đảm bảo hiểu rõ nội dung trước khi tạo câu hỏi.
+- Trước tiên, tóm tắt ý nghĩa cốt lõi và các ý tưởng chính của nội dung atom (và note nếu có) trong 1-2 câu ngắn gọn (50-150 ký tự) để đảm bảo hiểu rõ nội dung trước khi tạo câu hỏi.
 - Câu hỏi phải dựa chặt chẽ trên ý nghĩa cốt lõi của nội dung atom, phản ánh đúng mục đích, lợi ích, hoặc thách thức được đề cập, thay vì chỉ sử dụng các từ khóa.
 - Nếu có note content, sử dụng nó để làm phong phú bối cảnh hoặc thêm các ràng buộc thực tế, nhưng không được vượt quá phạm vi của note.
 - Tạo bối cảnh (CONTEXT) chi tiết, thực tế, và cụ thể (ví dụ: một thành phố ven biển với 200.000 dân đối mặt với ô nhiễm rác thải, một doanh nghiệp nhỏ với ngân sách 50 triệu đồng mỗi năm), gắn liền với ý nghĩa cốt lõi của nội dung atom.
@@ -100,7 +100,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 
 **TRẢ VỀ JSON CHÍNH XÁC**:
 {{
-    "MEANING_SUMMARY": "Tóm tắt ý nghĩa cốt lõi của atom content (và note content nếu có) trong 1-2 câu (50-100 ký tự)",
+    "MEANING_SUMMARY": "Tóm tắt ý nghĩa cốt lõi của atom content (và note content nếu có) trong 1-2 câu ngắn gọn (50-150 ký tự)",
     "CONTEXT": "Bối cảnh chi tiết, thực tế, cụ thể, gắn chặt với ý nghĩa cốt lõi của nội dung atom",
     "question": "Câu hỏi ứng dụng yêu cầu phân tích sâu sắc, giải pháp cụ thể, và sáng tạo, phù hợp với mức độ khó",
     "hints": [
@@ -132,7 +132,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 {difficulty_instruction}
 
 **GENERAL REQUIREMENTS**:
-- First, summarize the core meaning and main ideas of the atom content (and note content if provided) in 1-2 sentences (50-100 characters) to ensure a deep understanding before designing the question.
+- First, summarize the core meaning and main ideas of the atom content (and note content if provided) in 1-2 concise sentences (50-150 characters) to ensure a deep understanding before designing the question.
 - The question must be tightly based on the core meaning of the atom content, reflecting its purpose, benefits, or challenges, rather than relying solely on keywords.
 - If note content is provided, use it to enrich the context or add realistic constraints, but do not exceed its scope.
 - Create a detailed, realistic, and specific context (CONTEXT) tightly tied to the core meaning of the atom content (e.g., a coastal city with 200,000 residents facing waste pollution, a small business with an annual budget of $50,000).
@@ -147,7 +147,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 
 **RETURN EXACT JSON**:
 {{
-    "MEANING_SUMMARY": "Summary of the core meaning of the atom content (and note content if provided) in 1-2 sentences (50-100 characters)",
+    "MEANING_SUMMARY": "Summary of the core meaning of the atom content (and note content if provided) in 1-2 concise sentences (50-150 characters)",
     "CONTEXT": "Detailed, realistic, specific context tightly tied to the core meaning of the atom content",
     "question": "Application question requiring deep analysis, specific and creative solution, aligned with difficulty level",
     "hints": [
@@ -231,10 +231,12 @@ def validate_comprehensive_response(question_data: dict, atom_content: str, diff
         logger.error(f"Missing required fields. Found: {list(question_data.keys())}")
         return False
 
+    logger.info(f"Validating question data: MEANING_SUMMARY length: {len(question_data.get('MEANING_SUMMARY', ''))}, difficulty: {difficulty_level}")
+
     # Validate field quality
     meaning_summary = question_data.get('MEANING_SUMMARY', '').strip()
-    if len(meaning_summary) < 50 or len(meaning_summary) > 100:
-        logger.error("MEANING_SUMMARY must be 50-100 characters")
+    if len(meaning_summary) < 30 or len(meaning_summary) > 200:
+        logger.error(f"MEANING_SUMMARY must be 30-200 characters, got {len(meaning_summary)} characters")
         return False
 
     if len(question_data.get('question', '').strip()) < 50:
@@ -281,14 +283,30 @@ def validate_comprehensive_response(question_data: dict, atom_content: str, diff
         logger.error("Expected approach too vague or short")
         return False
 
-    # Check semantic alignment (basic check)
-    meaning_summary = meaning_summary.lower()
+    # Check semantic alignment (relaxed check)
+    meaning_summary_lower = meaning_summary.lower()
     question_text = (question_data.get('CONTEXT', '') + ' ' + question_data.get('question', '')).lower()
-    summary_words = set(word for word in meaning_summary.split() if len(word) > 4)
-    question_words = set(word for word in question_text.split() if len(word) > 4)
+
+    # Check for key concepts (words longer than 3 characters)
+    summary_words = set(word for word in meaning_summary_lower.split() if len(word) > 3)
+    question_words = set(word for word in question_text.split() if len(word) > 3)
     common_concepts = summary_words.intersection(question_words)
-    if len(common_concepts) < 2:
-        logger.error(f"Question lacks semantic alignment with meaning summary. Common concepts: {common_concepts}")
+
+    # Also check for partial word matches and related concepts
+    has_semantic_connection = len(common_concepts) >= 1
+
+    # Additional check for related concepts (basic stemming)
+    if not has_semantic_connection:
+        for summary_word in summary_words:
+            for question_word in question_words:
+                if (summary_word in question_word or question_word in summary_word) and len(summary_word) > 4:
+                    has_semantic_connection = True
+                    break
+            if has_semantic_connection:
+                break
+
+    if not has_semantic_connection:
+        logger.error(f"Question lacks semantic alignment with meaning summary. Summary words: {summary_words}, Question words: {question_words}")
         return False
 
     # Check for generic or repetitive content
@@ -335,7 +353,7 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
         'messages': [
             {
                 'role': 'system',
-                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY, CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively.'
+                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY (30-200 characters), CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively. CRITICAL: Keep MEANING_SUMMARY concise and within character limits.'
             },
             {
                 'role': 'user',
@@ -410,7 +428,7 @@ def lambda_handler(event, context):
         # Extract input parameters
         atom_content = body.get('atomContent', '') or body.get('content', '')
         note_content = body.get('noteContent', '')
-        difficulty_level = body.get('difficultyLevel', 'medium')
+        difficulty_level = body.get('difficultyLevel', 'medium').strip() or 'medium'
         question_type = body.get('questionType', 'application')
 
         if not atom_content.strip():
