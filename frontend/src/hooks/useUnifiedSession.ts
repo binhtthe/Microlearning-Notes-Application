@@ -174,6 +174,8 @@ export interface UnifiedEvaluationResult {
   practiceActivities?: string[];
   evaluationReasoning?: string;
   metadata?: Record<string, unknown>;
+  // Evaluation metadata from Level 3 Evaluation Function
+  evaluationMetadata?: EvaluationMetadata;
   detailedAnalysis?: {
     scoreBreakdown?: {
       overallScore: number;
@@ -193,6 +195,17 @@ export interface UnifiedEvaluationResult {
     };
     recommendations?: string[];
   };
+}
+
+// Evaluation metadata interface for Level 3 evaluations
+export interface EvaluationMetadata {
+  questionId?: string;
+  evaluationTime?: string;
+  textSimilarity?: number;
+  penaltyApplied?: boolean;
+  evaluationMethod?: string;
+  modelVersion?: string;
+  additionalData?: Record<string, any>;
 }
 
 export interface UnifiedSessionMetrics {
