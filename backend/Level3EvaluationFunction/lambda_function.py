@@ -9,9 +9,6 @@ import os
 import re
 import unicodedata
 import boto3
-from openai import OpenAI
-import asyncio
-import aiohttp
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -23,7 +20,21 @@ from dataclasses import dataclass
 from enum import Enum
 import traceback
 from functools import lru_cache
-import redis
+
+# Optional imports with fallbacks
+try:
+    from openai import OpenAI
+    openai_available = True
+except ImportError:
+    OpenAI = None
+    openai_available = False
+
+try:
+    import redis
+    redis_available_import = True
+except ImportError:
+    redis = None
+    redis_available_import = False
 
 # Configure logging
 logging.basicConfig(
@@ -34,20 +45,30 @@ logger = logging.getLogger(__name__)
 
 # Initialize clients
 try:
-    openai_client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    if openai_available and OpenAI:
+        openai_client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    else:
+        openai_client = None
+        logger.warning("OpenAI client not available, will use fallback evaluation")
+
     dynamodb = boto3.resource('dynamodb')
     
     # Redis for caching (optional, falls back to in-memory)
     try:
-        redis_client = redis.Redis(
-            host=os.environ.get('REDIS_HOST', 'localhost'),
-            port=int(os.environ.get('REDIS_PORT', 6379)),
-            decode_responses=True,
-            socket_timeout=2,
-            socket_connect_timeout=2
-        )
-        redis_client.ping()  # Test connection
-        redis_available = True
+        if redis_available_import and redis:
+            redis_client = redis.Redis(
+                host=os.environ.get('REDIS_HOST', 'localhost'),
+                port=int(os.environ.get('REDIS_PORT', 6379)),
+                decode_responses=True,
+                socket_timeout=2,
+                socket_connect_timeout=2
+            )
+            redis_client.ping()  # Test connection
+            redis_available = True
+        else:
+            redis_client = None
+            redis_available = False
+            logger.info("Redis module not available, using in-memory cache")
     except:
         redis_client = None
         redis_available = False
@@ -809,10 +830,15 @@ class OptimizedOpenAIEvaluator:
         
         return suggestions[:4]  # Return top 4 suggestions
     
-    def _evaluate_with_openai_optimized(self, request_data: Dict, evaluation_data: Dict, 
+    def _evaluate_with_openai_optimized(self, request_data: Dict, evaluation_data: Dict,
                                       features: Dict, language: str, rule_based_result: Dict) -> Dict:
         """Optimized OpenAI evaluation with intelligent prompting"""
-        
+
+        # Check if OpenAI is available
+        if not openai_available or not openai_client:
+            logger.warning("OpenAI not available, using fallback evaluation")
+            return None
+
         # Create context-rich prompt optimized for GPT-3.5
         prompt = self._create_optimized_prompt(request_data, evaluation_data, features, language, rule_based_result)
         
