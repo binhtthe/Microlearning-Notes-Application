@@ -9,6 +9,7 @@ import os
 import re
 import unicodedata
 import boto3
+from boto3.dynamodb.conditions import Key, Attr
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -622,22 +623,62 @@ class OptimizedOpenAIEvaluator:
         """Get evaluation data from DynamoDB or request"""
         if question_id and dynamodb_available and dynamodb:
             try:
-                table = dynamodb.Table(os.environ.get('QUESTIONS_TABLE_NAME', 'Questions'))
-                response = table.get_item(Key={'QuestionId': question_id})
+                # Use the correct table name for unified session questions
+                table = dynamodb.Table(os.environ.get('QUESTIONS_TABLE_NAME', 'UnifiedSessionQuestions'))
 
-                if 'Item' in response and 'EvaluationData' in response['Item']:
-                    return response['Item']['EvaluationData']
+                # Try to get the question data using GSI if we have AtomId and Level
+                atom_id = request_data.get('atomId', '')
+                level = request_data.get('level', 3)
+
+                if atom_id:
+                    # Query using the GSI AtomId_Level-QuestionSequence-index
+                    atom_level_key = f"{atom_id}#{level}"
+                    response = table.query(
+                        IndexName='AtomId_Level-QuestionSequence-index',
+                        KeyConditionExpression=Key('AtomId_Level').eq(atom_level_key),
+                        FilterExpression=Attr('QuestionId').eq(question_id),
+                        Limit=1
+                    )
+
+                    if response.get('Items'):
+                        item = response['Items'][0]
+                        # Parse the QuestionData JSON to get evaluation data
+                        question_data_str = item.get('QuestionData', '{}')
+                        try:
+                            question_data = json.loads(question_data_str)
+                            metadata = question_data.get('Metadata', {})
+                            python_response = metadata.get('pythonLambdaResponse', {})
+
+                            # Extract evaluation data from the metadata
+                            # Check if evaluation data is in the inner metadata
+                            inner_metadata = python_response.get('metadata', {})
+
+                            return {
+                                'expected_approach': inner_metadata.get('expectedApproach', python_response.get('expectedApproach', '')),
+                                'evaluation_points': inner_metadata.get('evaluationPoints', python_response.get('evaluationPoints', [])),
+                                'context': question_data.get('AtomContent', ''),
+                                'difficulty_level': inner_metadata.get('difficultyLevel', python_response.get('difficultyLevel', 'hard')),  # Level 3 is typically hard
+                                'question_type': 'application',
+                                'hints': question_data.get('Hints', []),
+                                'scenario': question_data.get('Scenario', ''),
+                                'evaluation_criteria': question_data.get('EvaluationCriteria', [])
+                            }
+                        except json.JSONDecodeError as e:
+                            logger.warning(f"Failed to parse QuestionData JSON: {str(e)}")
+
+                logger.info(f"Could not find question data for QuestionId: {question_id}")
+
             except Exception as e:
                 logger.warning(f"Failed to retrieve evaluation data: {str(e)}")
         elif question_id and not dynamodb_available:
             logger.info(f"DynamoDB not available, using request data for question: {question_id}")
-        
+
         # Fallback to request data
         return {
             'expected_approach': request_data.get('expectedApproach', ''),
             'evaluation_points': request_data.get('evaluationPoints', []),
             'context': request_data.get('noteContent', ''),
-            'difficulty_level': request_data.get('difficultyLevel', 'medium'),
+            'difficulty_level': request_data.get('difficultyLevel', 'hard'),  # Level 3 is typically hard
             'question_type': 'application',
             'hints': request_data.get('hints', [])
         }

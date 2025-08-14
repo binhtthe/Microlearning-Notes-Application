@@ -20,10 +20,10 @@ Resources:
       Environment:
         Variables:
           LOG_LEVEL: INFO
-          QUESTIONS_TABLE_NAME: Questions
+          QUESTIONS_TABLE_NAME: UnifiedSessionQuestions
       Policies:
         - DynamoDBReadPolicy:
-            TableName: Questions
+            TableName: UnifiedSessionQuestions
       Events:
         Level3EvaluationApi:
           Type: HttpApi
