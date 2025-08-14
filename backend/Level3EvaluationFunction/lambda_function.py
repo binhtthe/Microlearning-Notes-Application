@@ -51,7 +51,13 @@ try:
         openai_client = None
         logger.warning("OpenAI client not available, will use fallback evaluation")
 
-    dynamodb = boto3.resource('dynamodb')
+    try:
+        dynamodb = boto3.resource('dynamodb')
+        dynamodb_available = True
+    except Exception as e:
+        dynamodb = None
+        dynamodb_available = False
+        logger.warning(f"DynamoDB not available: {e}")
     
     # Redis for caching (optional, falls back to in-memory)
     try:
@@ -559,7 +565,7 @@ class OptimizedOpenAIEvaluator:
             if cached_result:
                 cached_result['processing_time'] = time.time() - start_time
                 cached_result['cache_hit'] = True
-                cached_result['evaluation_method'] = EvaluationMethod.CACHED
+                cached_result['evaluation_method'] = EvaluationMethod.CACHED.value
                 return cached_result
             
             # Step 4: Language detection and feature extraction
@@ -580,14 +586,14 @@ class OptimizedOpenAIEvaluator:
                 
                 # Combine rule-based insights with OpenAI results
                 final_result = self._combine_evaluations(openai_result, rule_based_result, features)
-                final_result['evaluation_method'] = EvaluationMethod.OPENAI_ENHANCED
+                final_result['evaluation_method'] = EvaluationMethod.OPENAI_ENHANCED.value
                 
             except Exception as e:
                 logger.warning(f"OpenAI evaluation failed: {str(e)}, using advanced fallback")
                 final_result = self._enhanced_fallback_evaluation(
                     user_response, evaluation_data, features, language, rule_based_result
                 )
-                final_result['evaluation_method'] = EvaluationMethod.RULE_BASED_ADVANCED
+                final_result['evaluation_method'] = EvaluationMethod.RULE_BASED_ADVANCED.value
                 self.evaluation_stats['fallback_uses'] += 1
             
             # Step 7: Post-processing and quality assurance
@@ -614,15 +620,17 @@ class OptimizedOpenAIEvaluator:
     
     def _get_evaluation_data(self, request_data: Dict, question_id: str) -> Dict:
         """Get evaluation data from DynamoDB or request"""
-        if question_id:
+        if question_id and dynamodb_available and dynamodb:
             try:
                 table = dynamodb.Table(os.environ.get('QUESTIONS_TABLE_NAME', 'Questions'))
                 response = table.get_item(Key={'QuestionId': question_id})
-                
+
                 if 'Item' in response and 'EvaluationData' in response['Item']:
                     return response['Item']['EvaluationData']
             except Exception as e:
                 logger.warning(f"Failed to retrieve evaluation data: {str(e)}")
+        elif question_id and not dynamodb_available:
+            logger.info(f"DynamoDB not available, using request data for question: {question_id}")
         
         # Fallback to request data
         return {
@@ -1335,7 +1343,7 @@ CRITICAL REQUIREMENTS:
             'score': base_score,
             'is_correct': base_score >= 50,
             'confidence': 0.3,
-            'evaluation_method': EvaluationMethod.EMERGENCY_FALLBACK,
+            'evaluation_method': EvaluationMethod.EMERGENCY_FALLBACK.value,
             'feedback': feedback,
             'detailed_feedback': detailed_feedback,
             'conceptual_understanding': base_score,
@@ -1370,12 +1378,27 @@ CRITICAL REQUIREMENTS:
             'system_health': {
                 'openai_available': bool(os.environ.get("OPENAI_API_KEY")),
                 'redis_available': redis_available,
-                'dynamodb_available': True  # Assumed available
+                'dynamodb_available': dynamodb_available
             }
         }
 
 # Global evaluator instance
 evaluator = OptimizedOpenAIEvaluator()
+
+def _make_json_serializable(obj):
+    """Convert objects to JSON serializable format"""
+    if isinstance(obj, dict):
+        return {k: _make_json_serializable(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [_make_json_serializable(item) for item in obj]
+    elif isinstance(obj, Enum):
+        return obj.value
+    elif hasattr(obj, '__dict__'):
+        return _make_json_serializable(obj.__dict__)
+    elif isinstance(obj, (str, int, float, bool, type(None))):
+        return obj
+    else:
+        return str(obj)
 
 def lambda_handler(event, context):
     """Optimized Lambda handler for OpenAI GPT-3.5 evaluation"""
@@ -1413,7 +1436,16 @@ def lambda_handler(event, context):
         
         # Return single result or array based on input
         final_results = processed_results[0] if len(processed_results) == 1 else processed_results
-        
+
+        # Ensure JSON serializable
+        try:
+            json.dumps(final_results, ensure_ascii=False)
+        except TypeError as e:
+            logger.error(f"JSON serialization error: {str(e)}")
+            logger.error(f"Problematic data: {final_results}")
+            # Convert any remaining non-serializable objects
+            final_results = _make_json_serializable(final_results)
+
         return {
             'statusCode': 200,
             'headers': {
