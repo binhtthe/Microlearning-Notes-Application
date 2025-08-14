@@ -70,9 +70,18 @@ export const chatAPI = {
     abortSignal?: AbortSignal
   ): Promise<LangGraphResponse | null> => {
     try {
+      const token = localStorage.getItem("token");
+
+      // ✅ THÊM: Add user_token vào payload
+      const enhancedPayload = {
+        ...payload,
+        user_token: token,
+      };
+
       const response = await axios.post<LangGraphResponse>(
         `${API_BASE_URL}/agent/query`,
-        payload,
+        //payload,
+        enhancedPayload,
         {
           timeout: 60000,
           headers: { "Content-Type": "application/json" },

@@ -187,7 +187,10 @@ class AgentOrchestrator:
         
         try:
             executor = ActionExecutor()
-            tool_result = executor.execute_action(action, data, user_id)
+            #tool_result = executor.execute_action(action, data, user_id)
+            user_token = state.get("user_token") if action == "create_note" else None  # ✅ ADD: Chỉ cho create_note
+            tool_result = executor.execute_action(action, data, user_id, user_token)  # ✅ ADD: Pass token
+
             
             print(f"🔧 ActionExecutor result keys: {list(tool_result.keys())}")
             
@@ -777,6 +780,7 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
             initial_state = {
                 "messages": [HumanMessage(content=user_input)],
                 "user_id": user_id,
+                "user_token": state.get("user_token"),
                 "user_input": user_input,
                 "conversation_context": {
                     "user_id": user_id, 
