@@ -25,7 +25,6 @@ agent = AgentOrchestrator()
 class QueryRequest(BaseModel):
     query: str
     user_id: str
-    user_token: Optional[str] = None  # ✅ ADD: Thêm dòng này
     conversation_id: Optional[str] = None
     confirmed: bool = True
     chat_mode: Optional[str] = "ask"
@@ -39,7 +38,6 @@ async def query_agent(request: QueryRequest):
     """Simple timeout version"""
     
     print(f"🔄 Processing: {request.query[:50]}...")
-    print(f"🔑 Has token: {'Yes' if request.user_token else 'No'}")  # ✅ ADD: Thêm dòng này
     
     try:
         # Simple timeout wrapper
@@ -79,7 +77,6 @@ async def process_query_simple(request: QueryRequest):
     state = AgentState(
         user_input=request.query,
         user_id=request.user_id,
-        user_token=request.user_token,
         conversation_id=request.conversation_id,
         confirmed=request.confirmed,
         intents=[],

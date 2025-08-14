@@ -46,7 +46,6 @@ class Intent:
 class AgentState(TypedDict):
     user_input: str
     user_id: str
-    user_token: Optional[str]
     conversation_id: Optional[str]
     confirmed: bool
     intents: list[Intent]

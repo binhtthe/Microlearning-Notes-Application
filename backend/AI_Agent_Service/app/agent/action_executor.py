@@ -20,7 +20,7 @@ class ActionExecutor:
         self.api_base = "https://2s042tnyea.execute-api.ap-southeast-1.amazonaws.com"
         self.timeout = 45
     
-    def execute_action(self, action: str, data: Dict[str, Any], user_id: str, user_token: str = None) -> Dict[str, Any]:
+    def execute_action(self, action: str, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
         Main entry point for action execution
         """
@@ -28,7 +28,7 @@ class ActionExecutor:
         
         try:
             if action == "create_note":
-                return self.create_note(data, user_id, user_token)
+                return self.create_note(data, user_id)
             elif action == "extract_atoms":
                 return self.extract_atoms(data, user_id)
             elif action == "show_details":
@@ -47,7 +47,7 @@ class ActionExecutor:
                 "action_completed": False
             }
     
-    def create_note(self, data: Dict[str, Any], user_id: str, user_token: str = None) -> Dict[str, Any]:
+    def create_note(self, data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         """
         ✅ FIXED: Create note action with proper syntax and logic flow
         """
@@ -95,18 +95,14 @@ class ActionExecutor:
                 "sourceUrl": "ai-research-generated",
                 "createdAt": datetime.now().isoformat()
             }
-            headers = {"Content-Type": "application/json"}
-            if user_token:
-                headers["Authorization"] = f"Bearer {user_token}"
             
             # Make API call
             print(f"🔗 Calling notes API...")
             response = requests.post(
                 f"{self.api_base}/notes",
                 json=note_payload,
-                headers=headers,
                 timeout=self.timeout,
-                
+                headers={"Content-Type": "application/json"}
             )
             
             print(f"📡 API Response: {response.status_code}")
