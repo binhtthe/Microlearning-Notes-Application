@@ -1005,9 +1005,9 @@ Hãy đánh giá toàn diện và trả về JSON với format chính xác sau:
     "relevance": [0-100],
     "feedback": "Nhận xét tổng quan tích cực và khuyến khích (tối thiểu 40 ký tự)",
     "detailed_feedback": "Phân tích chi tiết, xây dựng với gợi ý cụ thể (tối thiểu 200 ký tự)",
-    "correct_aspects": ["Điểm mạnh cụ thể 1", "Điểm mạnh cụ thể 2", "Điểm mạnh cụ thể 3"],
-    "incorrect_aspects": ["Lỗi hoặc thiếu sót 1", "Lỗi hoặc thiếu sót 2"],
-    "missing_aspects": ["Khía cạnh thiếu 1", "Khía cạnh thiếu 2", "Khía cạnh thiếu 3"],
+    "correctAspects": ["Điểm mạnh cụ thể 1", "Điểm mạnh cụ thể 2", "Điểm mạnh cụ thể 3"],
+    "incorrectAspects": ["Lỗi hoặc thiếu sót 1", "Lỗi hoặc thiếu sót 2"],
+    "missingAspects": ["Khía cạnh thiếu 1", "Khía cạnh thiếu 2", "Khía cạnh thiếu 3"],
     "improvements": ["Cải thiện cụ thể 1", "Cải thiện cụ thể 2", "Cải thiện cụ thể 3"],
     "semantic_similarity": [0.0-1.0],
     "language_quality": [0.0-1.0]
@@ -1050,9 +1050,9 @@ Please provide a comprehensive evaluation and return JSON in exactly this format
     "relevance": [0-100],
     "feedback": "Positive and encouraging overall assessment (minimum 40 characters)",
     "detailed_feedback": "Detailed constructive analysis with specific suggestions (minimum 200 characters)",
-    "correct_aspects": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
-    "incorrect_aspects": ["Error or issue 1", "Error or issue 2"],
-    "missing_aspects": ["Missing aspect 1", "Missing aspect 2", "Missing aspect 3"],
+    "correctAspects": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
+    "incorrectAspects": ["Error or issue 1", "Error or issue 2"],
+    "missingAspects": ["Missing aspect 1", "Missing aspect 2", "Missing aspect 3"],
     "improvements": ["Specific improvement 1", "Specific improvement 2", "Specific improvement 3"],
     "semantic_similarity": [0.0-1.0],
     "language_quality": [0.0-1.0]
@@ -1079,7 +1079,7 @@ CRITICAL REQUIREMENTS:
             # Required fields validation
             required_fields = [
                 'score', 'is_correct', 'confidence', 'feedback', 'detailed_feedback',
-                'correct_aspects', 'incorrect_aspects', 'missing_aspects', 'improvements'
+                'correctAspects', 'incorrectAspects', 'missingAspects', 'improvements'
             ]
             
             for field in required_fields:
@@ -1107,7 +1107,7 @@ CRITICAL REQUIREMENTS:
                     result[field] = max(40, result['score'] + np.random.randint(-10, 11))
             
             # List fields validation
-            list_fields = ['correct_aspects', 'incorrect_aspects', 'missing_aspects', 'improvements']
+            list_fields = ['correctAspects', 'incorrectAspects', 'missingAspects', 'improvements']
             for field in list_fields:
                 if not isinstance(result.get(field), list):
                     result[field] = []
@@ -1116,9 +1116,17 @@ CRITICAL REQUIREMENTS:
                 result[field] = [item for item in result[field] if len(str(item).strip()) >= 20]
                 
                 # Ensure minimum number of items
-                min_items = {'correct_aspects': 2, 'incorrect_aspects': 1, 'missing_aspects': 2, 'improvements': 2}
+                min_items = {'correctAspects': 2, 'incorrectAspects': 1, 'missingAspects': 2, 'improvements': 2}
                 while len(result[field]) < min_items.get(field, 1):
-                    result[field].append(f"Additional analysis needed for {field.replace('_', ' ')}")
+                    # Convert camelCase to readable format
+                    readable_field = field.replace('Aspects', ' aspects').replace('improvements', 'improvements')
+                    if field == 'correctAspects':
+                        readable_field = 'correct aspects'
+                    elif field == 'incorrectAspects':
+                        readable_field = 'incorrect aspects'
+                    elif field == 'missingAspects':
+                        readable_field = 'missing aspects'
+                    result[field].append(f"Additional analysis needed for {readable_field}")
             
             # Text fields validation
             if len(result.get('feedback', '')) < 30:
@@ -1169,10 +1177,10 @@ CRITICAL REQUIREMENTS:
         
         # Merge strengths and suggestions
         if rule_based_result.get('strengths'):
-            existing_correct = set(combined_result['correct_aspects'])
+            existing_correct = set(combined_result['correctAspects'])
             for strength in rule_based_result['strengths'][:2]:
                 if not any(self._are_similar_aspects(strength, existing) for existing in existing_correct):
-                    combined_result['correct_aspects'].append(strength)
+                    combined_result['correctAspects'].append(strength)
         
         if rule_based_result.get('suggestions'):
             existing_improvements = set(combined_result['improvements'])
@@ -1270,9 +1278,9 @@ CRITICAL REQUIREMENTS:
             'coherence': int(component_scores['structure_coherence']),
             'completeness': int(component_scores['length_appropriateness']),
             'relevance': int(component_scores['semantic_alignment']),
-            'correct_aspects': rule_based_result.get('strengths', [])[:3],
-            'incorrect_aspects': rule_based_result.get('weaknesses', [])[:2],
-            'missing_aspects': self._generate_missing_aspects(features, language),
+            'correctAspects': rule_based_result.get('strengths', [])[:3],
+            'incorrectAspects': rule_based_result.get('weaknesses', [])[:2],
+            'missingAspects': self._generate_missing_aspects(features, language),
             'improvements': rule_based_result.get('suggestions', [])[:3],
             'next_action': 'continue' if base_score >= 50 else 'retry',
             'semantic_similarity': rule_based_result['semantic_similarity'],
@@ -1328,7 +1336,7 @@ CRITICAL REQUIREMENTS:
             result['language_quality'] = result.get('language_quality', 0.8) * 0.9
         
         # Ensure list fields have proper content
-        list_fields = ['correct_aspects', 'incorrect_aspects', 'missing_aspects', 'improvements']
+        list_fields = ['correctAspects', 'incorrectAspects', 'missingAspects', 'improvements']
         for field in list_fields:
             items = result.get(field, [])
             # Filter out items that are too short
@@ -1368,16 +1376,16 @@ CRITICAL REQUIREMENTS:
         if is_vietnamese:
             feedback = "Đánh giá khẩn cấp: Hệ thống gặp sự cố kỹ thuật nhưng vẫn cung cấp phản hồi cơ bản."
             detailed_feedback = f"Đã phát hiện lỗi hệ thống: {error_message}. Câu trả lời được đánh giá với phương pháp cơ bản. Vui lòng thử lại sau để có đánh giá chi tiết hơn."
-            correct_aspects = ["Đã cung cấp phản hồi trong phạm vi yêu cầu"]
-            incorrect_aspects = ["Không thể thực hiện phân tích chi tiết do lỗi hệ thống"]
-            missing_aspects = ["Phân tích kỹ thuật chi tiết", "Đánh giá toàn diện"]
+            correctAspects = ["Đã cung cấp phản hồi trong phạm vi yêu cầu"]
+            incorrectAspects = ["Không thể thực hiện phân tích chi tiết do lỗi hệ thống"]
+            missingAspects = ["Phân tích kỹ thuật chi tiết", "Đánh giá toàn diện"]
             improvements = ["Hệ thống sẽ cung cấp phản hồi tốt hơn khi khắc phục xong sự cố kỹ thuật"]
         else:
             feedback = "Emergency evaluation: System encountered technical issues but provides basic assessment."
             detailed_feedback = f"System error detected: {error_message}. Response evaluated using basic methods. Please try again later for detailed evaluation."
-            correct_aspects = ["Response provided within reasonable scope"]
-            incorrect_aspects = ["Unable to perform detailed analysis due to system error"]
-            missing_aspects = ["Detailed technical analysis", "Comprehensive evaluation"]
+            correctAspects = ["Response provided within reasonable scope"]
+            incorrectAspects = ["Unable to perform detailed analysis due to system error"]
+            missingAspects = ["Detailed technical analysis", "Comprehensive evaluation"]
             improvements = ["System will provide better feedback when technical issues are resolved"]
         
         return {
@@ -1397,9 +1405,9 @@ CRITICAL REQUIREMENTS:
             'coherence': base_score,
             'completeness': base_score,
             'relevance': base_score,
-            'correct_aspects': correct_aspects,
-            'incorrect_aspects': incorrect_aspects,
-            'missing_aspects': missing_aspects,
+            'correctAspects': correctAspects,
+            'incorrectAspects': incorrectAspects,
+            'missingAspects': missingAspects,
             'improvements': improvements,
             'next_action': 'continue' if base_score >= 50 else 'retry',
             'semantic_similarity': 0.5,
