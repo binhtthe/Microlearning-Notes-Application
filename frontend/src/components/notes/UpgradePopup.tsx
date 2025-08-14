@@ -92,7 +92,7 @@ export function UpgradePopup({
   };
 
   const getDisplayNumbers = () => {
-    if (!limits) return { current: 5, max: 5 };
+    if (!limits) return { current: 20, max: 20 };
     
     if (limits.lifetimeLimitReached) {
       return { current: limits.totalNotesCreated, max: limits.maxNotes };

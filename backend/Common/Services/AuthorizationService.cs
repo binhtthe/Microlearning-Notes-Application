@@ -39,17 +39,17 @@ namespace Common.Services
             if (userRole == UserRoles.Premium.ToLowerInvariant())
                 return (true, "");
 
-            // Nếu user là Basic - kiểm tra giới hạn 5 notes
+            // Nếu user là Basic - kiểm tra giới hạn 20 notes
             if (userRole == UserRoles.Basic.ToLowerInvariant())
             {
-                // Kiểm tra xem user đã từng tạo đủ 5 notes chưa (từ lần reset cuối)
-                if (user.TotalNotesCreated >= 5)
+                // Kiểm tra xem user đã từng tạo đủ 20 notes chưa (từ lần reset cuối)
+                if (user.TotalNotesCreated >= 20)
                 {
-                    return (false, "You have reached the lifetime limit of 5 notes for Basic plan. Please upgrade to Premium to create more notes.");
+                    return (false, "You have reached the lifetime limit of 20 notes for Basic plan. Please upgrade to Premium to create more notes.");
                 }
 
-                // Còn trong giới hạn 5 notes
-                var remainingNotes = 5 - user.TotalNotesCreated;
+                // Còn trong giới hạn 20 notes
+                var remainingNotes = 20 - user.TotalNotesCreated;
                 return (true, $"You can create {remainingNotes} more notes with your Basic plan.");
             }
 
@@ -81,7 +81,7 @@ namespace Common.Services
             var normalizedRole = role?.ToLowerInvariant();
             return normalizedRole switch
             {
-                var r when r == UserRoles.Basic.ToLowerInvariant() => (5, false),
+                var r when r == UserRoles.Basic.ToLowerInvariant() => (20, false),
                 var r when r == UserRoles.Premium.ToLowerInvariant() => (int.MaxValue, true),
                 _ => (0, false)
             };

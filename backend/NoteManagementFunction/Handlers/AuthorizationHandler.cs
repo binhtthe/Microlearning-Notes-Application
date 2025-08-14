@@ -186,7 +186,7 @@ namespace NoteManagementFunction.Handlers
 
             if (userRole == "basic")
             {
-                var maxNotes = 5;
+                var maxNotes = 20;
                 var remainingNotes = Math.Max(0, maxNotes - user.TotalNotesCreated);
                 var lifetimeLimitReached = user.TotalNotesCreated >= maxNotes;
 
