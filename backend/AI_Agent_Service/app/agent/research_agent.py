@@ -21,17 +21,18 @@ def research_agent(user_input: str, user_id: str):
         intent = search_result["intent"]
         
         print(f"🎯 Intent detected: {intent['search_type']}")
+        return _handle_external_research(user_input, user_id, search_result)
         
         # Handle different search types
-        if intent["search_type"] == "internal":
-            return _handle_internal_search(search_result, user_input, user_id)
+        # if intent["search_type"] == "internal":
+        #     return _handle_internal_search(search_result, user_input, user_id)
         
-        elif intent["search_type"] in ["external", "hybrid"]:
-            return _handle_external_research(user_input, user_id, search_result)
+        # elif intent["search_type"] in ["external", "hybrid"]:
+        #     return _handle_external_research(user_input, user_id, search_result)
         
-        else:
-            # Fallback to external research
-            return _handle_external_research(user_input, user_id, {})
+        # else:
+        #     # Fallback to external research
+        #     return _handle_external_research(user_input, user_id, {})
             
     except Exception as e:
         print(f"❌ Research error: {e}")
