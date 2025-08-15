@@ -98,9 +98,9 @@ class EvaluationMethod(Enum):
 @dataclass
 class EvaluationMetrics:
     """Detailed evaluation metrics"""
-    conceptual_understanding: int
-    applied_thinking: int
-    depth_and_quality: int
+    conceptualUnderstanding: int
+    appliedThinking: int
+    depthAndQuality: int
     communication: int
     creativity: int
     critical_thinking: int
@@ -995,9 +995,9 @@ Hãy đánh giá toàn diện và trả về JSON với format chính xác sau:
     "score": [số nguyên 0-100],
     "isCorrect": [true/false],
     "confidence": [0.0-1.0],
-    "conceptual_understanding": [0-100],
-    "applied_thinking": [0-100],
-    "depth_and_quality": [0-100],
+    "conceptualUnderstanding": [0-100],
+    "appliedThinking": [0-100],
+    "depthAndQuality": [0-100],
     "communication": [0-100],
     "creativity": [0-100],
     "critical_thinking": [0-100],
@@ -1006,7 +1006,7 @@ Hãy đánh giá toàn diện và trả về JSON với format chính xác sau:
     "completeness": [0-100],
     "relevance": [0-100],
     "feedback": "Nhận xét tổng quan tích cực và khuyến khích (tối thiểu 40 ký tự)",
-    "detailedFeedback": "Phân tích chi tiết, xây dựng với gợi ý cụ thể (tối thiểu 200 ký tự)",
+    "detailedFeedback": "Phân tích ngắn gọn nhưng sâu sắc với gợi ý cụ thể (100-150 ký tự)",
     "correctAspects": ["Điểm mạnh cụ thể 1", "Điểm mạnh cụ thể 2", "Điểm mạnh cụ thể 3"],
     "incorrectAspects": ["Lỗi hoặc thiếu sót 1", "Lỗi hoặc thiếu sót 2"],
     "missingAspects": ["Khía cạnh thiếu 1", "Khía cạnh thiếu 2", "Khía cạnh thiếu 3"],
@@ -1040,9 +1040,9 @@ Please provide a comprehensive evaluation and return JSON in exactly this format
     "score": [integer 0-100],
     "isCorrect": [true/false],
     "confidence": [0.0-1.0],
-    "conceptual_understanding": [0-100],
-    "applied_thinking": [0-100],
-    "depth_and_quality": [0-100],
+    "conceptualUnderstanding": [0-100],
+    "appliedThinking": [0-100],
+    "depthAndQuality": [0-100],
     "communication": [0-100],
     "creativity": [0-100],
     "critical_thinking": [0-100],
@@ -1051,7 +1051,7 @@ Please provide a comprehensive evaluation and return JSON in exactly this format
     "completeness": [0-100],
     "relevance": [0-100],
     "feedback": "Positive and encouraging overall assessment (minimum 40 characters)",
-    "detailedFeedback": "Detailed constructive analysis with specific suggestions (minimum 200 characters)",
+    "detailedFeedback": "Concise but in-depth analysis with specific suggestions (100-150 characters)",
     "correctAspects": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
     "incorrectAspects": ["Error or issue 1", "Error or issue 2"],
     "missingAspects": ["Missing aspect 1", "Missing aspect 2", "Missing aspect 3"],
@@ -1096,7 +1096,7 @@ CRITICAL REQUIREMENTS:
             
             # Detailed metrics validation
             metric_fields = [
-                'conceptual_understanding', 'applied_thinking', 'depth_and_quality', 'communication',
+                'conceptualUnderstanding', 'appliedThinking', 'depthAndQuality', 'communication',
                 'creativity', 'critical_thinking', 'practical_feasibility', 'coherence',
                 'completeness', 'relevance'
             ]
@@ -1134,8 +1134,8 @@ CRITICAL REQUIREMENTS:
             if len(result.get('feedback', '')) < 30:
                 result['feedback'] = "Comprehensive evaluation completed with detailed analysis and recommendations."
             
-            if len(result.get('detailedFeedback', '')) < 150:
-                result['detailedFeedback'] = "The response demonstrates understanding of the topic with room for improvement in depth and analysis. Consider expanding key points with specific examples and connecting ideas more clearly to strengthen the overall argument."
+            if len(result.get('detailedFeedback', '')) < 80:
+                result['detailedFeedback'] = "Strong conceptual grasp with practical application. Consider adding specific examples to enhance depth."
             
             # Semantic similarity enhancement
             if 'semantic_similarity' not in result or not (0 <= result['semantic_similarity'] <= 1):
@@ -1224,42 +1224,36 @@ CRITICAL REQUIREMENTS:
         # Use rule-based result as foundation
         base_score = rule_based_result['overall_score']
         
-        # Generate comprehensive feedback
+        # Generate concise but comprehensive feedback
         if language == 'vietnamese':
-            feedback = "Đánh giá tự động nâng cao: Câu trả lời đã được phân tích toàn diện sử dụng các phương pháp phân tích ngôn ngữ tiên tiến."
-            
-            detailed_parts = [
-                f"Phân tích độ dài và cấu trúc: {rule_based_result['component_scores']['length_appropriateness']:.0f}/100.",
-                f"Đánh giá độ sâu kỹ thuật: {rule_based_result['component_scores']['technical_depth']:.0f}/100.",
-                f"Phân tích tính mạch lạc: {rule_based_result['component_scores']['structure_coherence']:.0f}/100."
-            ]
-            
-            if rule_based_result['semantic_similarity'] > 0.7:
-                detailed_parts.append("Nội dung có độ liên quan cao với yêu cầu đề bài.")
-            elif rule_based_result['semantic_similarity'] > 0.4:
-                detailed_parts.append("Nội dung có liên quan nhưng cần tập trung hơn vào yêu cầu chính.")
+            feedback = "Đánh giá tự động nâng cao: Phân tích toàn diện với phương pháp ngôn ngữ tiên tiến."
+
+            # Create concise detailed feedback
+            tech_score = rule_based_result['component_scores']['technical_depth']
+            coherence_score = rule_based_result['component_scores']['structure_coherence']
+            similarity = rule_based_result['semantic_similarity']
+
+            if similarity > 0.7:
+                detailedFeedback = f"Hiểu biết tốt ({tech_score:.0f}/100), trình bày mạch lạc ({coherence_score:.0f}/100). Nội dung phù hợp với yêu cầu."
+            elif similarity > 0.4:
+                detailedFeedback = f"Hiểu biết khá ({tech_score:.0f}/100), cần cải thiện trọng tâm. Trình bày: {coherence_score:.0f}/100."
             else:
-                detailed_parts.append("Nội dung cần được điều chỉnh để phù hợp hơn với yêu cầu.")
-            
-            detailedFeedback = " ".join(detailed_parts)
+                detailedFeedback = f"Cần tăng độ sâu ({tech_score:.0f}/100) và điều chỉnh nội dung cho phù hợp hơn."
             
         else:
-            feedback = "Advanced automated evaluation: Response analyzed comprehensively using advanced linguistic analysis methods."
-            
-            detailed_parts = [
-                f"Length and structure analysis: {rule_based_result['component_scores']['length_appropriateness']:.0f}/100.",
-                f"Technical depth assessment: {rule_based_result['component_scores']['technical_depth']:.0f}/100.",
-                f"Coherence analysis: {rule_based_result['component_scores']['structure_coherence']:.0f}/100."
-            ]
-            
-            if rule_based_result['semantic_similarity'] > 0.7:
-                detailed_parts.append("Content highly relevant to question requirements.")
-            elif rule_based_result['semantic_similarity'] > 0.4:
-                detailed_parts.append("Content relevant but needs better focus on main requirements.")
+            feedback = "Advanced automated evaluation: Comprehensive analysis using linguistic methods."
+
+            # Create concise detailed feedback
+            tech_score = rule_based_result['component_scores']['technical_depth']
+            coherence_score = rule_based_result['component_scores']['structure_coherence']
+            similarity = rule_based_result['semantic_similarity']
+
+            if similarity > 0.7:
+                detailedFeedback = f"Good understanding ({tech_score:.0f}/100), clear communication ({coherence_score:.0f}/100). Content aligns well with requirements."
+            elif similarity > 0.4:
+                detailedFeedback = f"Decent grasp ({tech_score:.0f}/100), needs better focus. Communication: {coherence_score:.0f}/100."
             else:
-                detailed_parts.append("Content should be adjusted to better match requirements.")
-            
-            detailedFeedback = " ".join(detailed_parts)
+                detailedFeedback = f"Needs deeper analysis ({tech_score:.0f}/100) and better alignment with requirements."
         
         # Create metrics from component scores
         component_scores = rule_based_result['component_scores']
@@ -1270,9 +1264,9 @@ CRITICAL REQUIREMENTS:
             'confidence': 0.8,  # High confidence in advanced rule-based method
             'feedback': feedback,
             'detailedFeedback': detailedFeedback,
-            'conceptual_understanding': int(component_scores['semantic_alignment']),
-            'applied_thinking': int(component_scores['technical_depth']),
-            'depth_and_quality': int(component_scores['analysis_depth']),
+            'conceptualUnderstanding': int(component_scores['semantic_alignment']),
+            'appliedThinking': int(component_scores['technical_depth']),
+            'depthAndQuality': int(component_scores['analysis_depth']),
             'communication': int(component_scores['structure_coherence']),
             'creativity': max(50, int(features.get('vocabulary_richness', 0.5) * 100)),
             'critical_thinking': int(component_scores['analysis_depth']),
@@ -1394,11 +1388,11 @@ CRITICAL REQUIREMENTS:
         if len(result.get('feedback', '')) < 30:
             result['feedback'] = "Evaluation completed with comprehensive analysis and constructive feedback."
         
-        if len(result.get('detailedFeedback', '')) < 100:
+        if len(result.get('detailedFeedback', '')) < 80:
             if language == 'vietnamese':
-                result['detailedFeedback'] = "Câu trả lời đã được đánh giá toàn diện. Có những điểm tích cực cần được ghi nhận và một số khía cạnh có thể cải thiện để nâng cao chất lượng phản hồi."
+                result['detailedFeedback'] = "Hiểu biết tốt với ứng dụng thực tế. Nên bổ sung ví dụ cụ thể để tăng độ sâu."
             else:
-                result['detailedFeedback'] = "The response has been comprehensively evaluated. There are positive aspects to acknowledge and several areas that could be improved to enhance response quality."
+                result['detailedFeedback'] = "Good understanding with practical application. Consider adding specific examples for depth."
         
         return result
     
@@ -1454,9 +1448,9 @@ CRITICAL REQUIREMENTS:
             'evaluation_method': EvaluationMethod.EMERGENCY_FALLBACK.value,
             'feedback': feedback,
             'detailedFeedback': detailedFeedback,
-            'conceptual_understanding': base_score,
-            'applied_thinking': base_score,
-            'depth_and_quality': base_score,
+            'conceptualUnderstanding': base_score,
+            'appliedThinking': base_score,
+            'depthAndQuality': base_score,
             'communication': base_score,
             'creativity': base_score,
             'critical_thinking': base_score,

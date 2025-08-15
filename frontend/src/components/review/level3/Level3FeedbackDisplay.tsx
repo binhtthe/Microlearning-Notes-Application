@@ -152,19 +152,7 @@ export function Level3FeedbackDisplay({
       </div>
 
       {/* Review Schedule Information */}
-      {feedback.reviewIntervalDescription && (
-        <div className="bg-white border border-green-200 rounded-lg shadow-sm p-3">
-          <div className="flex items-center space-x-2 mb-2">
-            <div className="p-1 bg-green-100 rounded-lg">
-              <Clock className="w-4 h-4 text-green-600" />
-            </div>
-            <h3 className="text-sm font-bold text-gray-900">Next Review Schedule</h3>
-          </div>
-          <div className="bg-green-50 rounded-lg p-3 border border-green-200">
-            <p className="text-green-800 text-sm leading-relaxed">{feedback.reviewIntervalDescription}</p>
-          </div>
-        </div>
-      )}
+      
 
       {/* Compact Feedback Section - Horizontal Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
