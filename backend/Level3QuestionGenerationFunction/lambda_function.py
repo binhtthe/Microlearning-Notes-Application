@@ -43,7 +43,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     # Define difficulty-specific instructions with semantic focus
     difficulty_guidance = {
         "easy": """
-        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Summarize the core meaning and main ideas of the atom content in 1-2 concise sentences (50-150 characters) before designing the question.
         - Design a simple, engaging question requiring direct application of the core meaning of the atom content.
         - Create a highly specific and relatable scenario with a single stakeholder or straightforward real-world situation (e.g., a rural village of 5,000 people facing a local issue, a small business with 20 employees) that aligns with the summarized meaning.
         - The question should focus on one clear, practical outcome or benefit tied to the core meaning (e.g., a specific improvement or action).
@@ -61,7 +61,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
         - Use clear, professional language suitable for intermediate learners or practitioners, balancing accessibility with analytical depth.
         """,
         "hard": """
-        - Summarize the core meaning and main ideas of the atom content in 1-2 sentences (50-100 characters) before designing the question.
+        - Summarize the core meaning and main ideas of the atom content in 1-2 concise sentences (50-150 characters) before designing the question.
         - Design a complex, multi-dimensional question requiring the development of a long-term strategy or comprehensive plan integrating the core meaning of the atom content and, if available, the note content.
         - Create a rich, detailed scenario involving diverse stakeholders, complex constraints, and long-term implications (e.g., a regional government initiative for 1 million residents, a national sustainability program) that aligns with the summarized meaning.
         - The question should demand critical thinking, creative problem-solving, and consideration of economic, social, and environmental factors, with a clear structure (e.g., multiple phases or steps).
@@ -85,7 +85,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 {difficulty_instruction}
 
 **YÊU CẦU CHUNG**:
-- Trước tiên, tóm tắt ý nghĩa cốt lõi và các ý tưởng chính của nội dung atom (và note nếu có) trong 1-2 câu (50-100 ký tự) để đảm bảo hiểu rõ nội dung trước khi tạo câu hỏi.
+- Trước tiên, tóm tắt ý nghĩa cốt lõi và các ý tưởng chính của nội dung atom (và note nếu có) trong 1-2 câu ngắn gọn (50-150 ký tự) để đảm bảo hiểu rõ nội dung trước khi tạo câu hỏi.
 - Câu hỏi phải dựa chặt chẽ trên ý nghĩa cốt lõi của nội dung atom, phản ánh đúng mục đích, lợi ích, hoặc thách thức được đề cập, thay vì chỉ sử dụng các từ khóa.
 - Nếu có note content, sử dụng nó để làm phong phú bối cảnh hoặc thêm các ràng buộc thực tế, nhưng không được vượt quá phạm vi của note.
 - Tạo bối cảnh (CONTEXT) chi tiết, thực tế, và cụ thể (ví dụ: một thành phố ven biển với 200.000 dân đối mặt với ô nhiễm rác thải, một doanh nghiệp nhỏ với ngân sách 50 triệu đồng mỗi năm), gắn liền với ý nghĩa cốt lõi của nội dung atom.
@@ -100,7 +100,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 
 **TRẢ VỀ JSON CHÍNH XÁC**:
 {{
-    "MEANING_SUMMARY": "Tóm tắt ý nghĩa cốt lõi của atom content (và note content nếu có) trong 1-2 câu (50-100 ký tự)",
+    "MEANING_SUMMARY": "Tóm tắt ý nghĩa cốt lõi của atom content (và note content nếu có) trong 1-2 câu ngắn gọn (50-150 ký tự)",
     "CONTEXT": "Bối cảnh chi tiết, thực tế, cụ thể, gắn chặt với ý nghĩa cốt lõi của nội dung atom",
     "question": "Câu hỏi ứng dụng yêu cầu phân tích sâu sắc, giải pháp cụ thể, và sáng tạo, phù hợp với mức độ khó",
     "hints": [
@@ -117,8 +117,10 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     ]
 }}
 
-**LƯU Ý**:
-- Chỉ trả về JSON hợp lệ, không bao gồm văn bản, markdown, hoặc ký tự thừa trước/sau JSON.
+**YÊU CẦU QUAN TRỌNG VỀ ĐỊNH DẠNG JSON**:
+- Chỉ trả về JSON hợp lệ KHÔNG có dấu phẩy thừa, KHÔNG có văn bản thêm, KHÔNG có markdown, KHÔNG có ký tự thừa trước/sau JSON.
+- Đảm bảo tất cả phần tử mảng và thuộc tính đối tượng kết thúc KHÔNG có dấu phẩy thừa.
+- Sử dụng dấu ngoặc kép đúng cho tất cả chuỗi và khóa.
 - Nếu không thể tạo JSON hợp lệ hoặc câu hỏi không đạt yêu cầu, không trả về gì cả (hệ thống sẽ xử lý lỗi).
 """
     else:
@@ -132,7 +134,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 {difficulty_instruction}
 
 **GENERAL REQUIREMENTS**:
-- First, summarize the core meaning and main ideas of the atom content (and note content if provided) in 1-2 sentences (50-100 characters) to ensure a deep understanding before designing the question.
+- First, summarize the core meaning and main ideas of the atom content (and note content if provided) in 1-2 concise sentences (50-150 characters) to ensure a deep understanding before designing the question.
 - The question must be tightly based on the core meaning of the atom content, reflecting its purpose, benefits, or challenges, rather than relying solely on keywords.
 - If note content is provided, use it to enrich the context or add realistic constraints, but do not exceed its scope.
 - Create a detailed, realistic, and specific context (CONTEXT) tightly tied to the core meaning of the atom content (e.g., a coastal city with 200,000 residents facing waste pollution, a small business with an annual budget of $50,000).
@@ -147,7 +149,7 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
 
 **RETURN EXACT JSON**:
 {{
-    "MEANING_SUMMARY": "Summary of the core meaning of the atom content (and note content if provided) in 1-2 sentences (50-100 characters)",
+    "MEANING_SUMMARY": "Summary of the core meaning of the atom content (and note content if provided) in 1-2 concise sentences (50-150 characters)",
     "CONTEXT": "Detailed, realistic, specific context tightly tied to the core meaning of the atom content",
     "question": "Application question requiring deep analysis, specific and creative solution, aligned with difficulty level",
     "hints": [
@@ -164,8 +166,10 @@ def create_comprehensive_prompt(atom_content: str, note_content: str, difficulty
     ]
 }}
 
-**NOTE**:
-- Return only valid JSON, with no extra text, markdown, or characters before/after the JSON.
+**CRITICAL JSON FORMATTING REQUIREMENTS**:
+- Return ONLY valid JSON with NO trailing commas, NO extra text, NO markdown, NO characters before/after the JSON.
+- Ensure all array elements and object properties end WITHOUT trailing commas.
+- Use proper double quotes for all strings and keys.
 - If valid JSON cannot be generated or the question does not meet requirements, return nothing (the system will handle the error).
 """
 
@@ -173,11 +177,14 @@ def parse_json_response(content_text: str) -> dict:
     """Parse JSON response from OpenAI with robust error handling"""
     try:
         # Log raw response for debugging
-        logger.debug(f"Raw OpenAI response: {content_text[:1000]}...")
+        logger.info(f"Raw OpenAI response: {content_text[:500]}...")
 
         # Method 1: Direct JSON parsing
-        if content_text.startswith('{') and content_text.endswith('}'):
-            return json.loads(content_text)
+        try:
+            if content_text.startswith('{') and content_text.endswith('}'):
+                return json.loads(content_text)
+        except json.JSONDecodeError:
+            pass
 
         # Method 2: Remove markdown code blocks
         if '```json' in content_text:
@@ -185,30 +192,49 @@ def parse_json_response(content_text: str) -> dict:
             end = content_text.find('```', start)
             if end != -1:
                 json_content = content_text[start:end].strip()
-                return json.loads(json_content)
+                try:
+                    return json.loads(json_content)
+                except json.JSONDecodeError:
+                    pass
 
         # Method 3: Find JSON object within text
         start = content_text.find('{')
         end = content_text.rfind('}')
         if start != -1 and end != -1 and end > start:
             json_content = content_text[start:end+1]
-            return json.loads(json_content)
+            try:
+                return json.loads(json_content)
+            except json.JSONDecodeError:
+                pass
 
         # Method 4: Advanced JSON cleanup
-        cleaned_content = content_text
-        # Remove trailing commas
-        cleaned_content = re.sub(r',\s*}', '}', cleaned_content)
-        cleaned_content = re.sub(r',\s*\]', ']', cleaned_content)
-        # Fix missing quotes
-        cleaned_content = re.sub(r'([{,]\s*)(\w+):', r'\1"\2":', cleaned_content)
-        # Remove newlines and control characters
-        cleaned_content = re.sub(r'[\n\r\t]', '', cleaned_content)
-        # Fix unterminated strings
-        cleaned_content = re.sub(r'("[^"]*?)\s*([,}])', r'\1"\2', cleaned_content)
+        cleaned_content = content_text.strip()
+
+        # Extract JSON object if embedded in text
+        start = cleaned_content.find('{')
+        end = cleaned_content.rfind('}')
+        if start != -1 and end != -1 and end > start:
+            cleaned_content = cleaned_content[start:end+1]
+
+        # Comprehensive JSON cleanup
+        # Remove trailing commas before closing brackets/braces
+        cleaned_content = re.sub(r',(\s*[}\]])', r'\1', cleaned_content)
+
+        # Fix missing quotes around keys
+        cleaned_content = re.sub(r'([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:', r'\1"\2":', cleaned_content)
+
+        # Remove extra whitespace and newlines
+        cleaned_content = re.sub(r'\s+', ' ', cleaned_content)
+
+        # Fix common JSON formatting issues
+        cleaned_content = cleaned_content.replace('\\n', '\\\\n')  # Escape newlines in strings
+        cleaned_content = cleaned_content.replace('\\"', '"')  # Fix escaped quotes
+
         try:
             return json.loads(cleaned_content)
-        except:
-            pass
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON cleanup failed: {str(e)}")
+            logger.error(f"Cleaned content: {cleaned_content[:500]}...")
 
         logger.error("Could not extract valid JSON from OpenAI response")
         raise ValueError("Invalid JSON response from OpenAI")
@@ -231,10 +257,12 @@ def validate_comprehensive_response(question_data: dict, atom_content: str, diff
         logger.error(f"Missing required fields. Found: {list(question_data.keys())}")
         return False
 
+    logger.info(f"Validating question data: MEANING_SUMMARY length: {len(question_data.get('MEANING_SUMMARY', ''))}, difficulty: {difficulty_level}")
+
     # Validate field quality
     meaning_summary = question_data.get('MEANING_SUMMARY', '').strip()
-    if len(meaning_summary) < 50 or len(meaning_summary) > 100:
-        logger.error("MEANING_SUMMARY must be 50-100 characters")
+    if len(meaning_summary) < 30 or len(meaning_summary) > 200:
+        logger.error(f"MEANING_SUMMARY must be 30-200 characters, got {len(meaning_summary)} characters")
         return False
 
     if len(question_data.get('question', '').strip()) < 50:
@@ -281,14 +309,30 @@ def validate_comprehensive_response(question_data: dict, atom_content: str, diff
         logger.error("Expected approach too vague or short")
         return False
 
-    # Check semantic alignment (basic check)
-    meaning_summary = meaning_summary.lower()
+    # Check semantic alignment (relaxed check)
+    meaning_summary_lower = meaning_summary.lower()
     question_text = (question_data.get('CONTEXT', '') + ' ' + question_data.get('question', '')).lower()
-    summary_words = set(word for word in meaning_summary.split() if len(word) > 4)
-    question_words = set(word for word in question_text.split() if len(word) > 4)
+
+    # Check for key concepts (words longer than 3 characters)
+    summary_words = set(word for word in meaning_summary_lower.split() if len(word) > 3)
+    question_words = set(word for word in question_text.split() if len(word) > 3)
     common_concepts = summary_words.intersection(question_words)
-    if len(common_concepts) < 2:
-        logger.error(f"Question lacks semantic alignment with meaning summary. Common concepts: {common_concepts}")
+
+    # Also check for partial word matches and related concepts
+    has_semantic_connection = len(common_concepts) >= 1
+
+    # Additional check for related concepts (basic stemming)
+    if not has_semantic_connection:
+        for summary_word in summary_words:
+            for question_word in question_words:
+                if (summary_word in question_word or question_word in summary_word) and len(summary_word) > 4:
+                    has_semantic_connection = True
+                    break
+            if has_semantic_connection:
+                break
+
+    if not has_semantic_connection:
+        logger.error(f"Question lacks semantic alignment with meaning summary. Summary words: {summary_words}, Question words: {question_words}")
         return False
 
     # Check for generic or repetitive content
@@ -335,7 +379,7 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
         'messages': [
             {
                 'role': 'system',
-                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY, CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively.'
+                'content': f'You are a top-tier educational question designer. Create high-quality Level 3 application questions based on the semantic meaning of the provided content. Always return ONLY valid JSON format with all required fields: MEANING_SUMMARY (30-200 characters), CONTEXT, question, hints, EXPECTED_APPROACH, and EVALUATION_POINTS. CRITICAL: NO trailing commas in JSON, use proper double quotes, keep MEANING_SUMMARY concise. Ensure questions are creative, practical, and tightly aligned with the core meaning. Use {language} exclusively.'
             },
             {
                 'role': 'user',
@@ -363,7 +407,21 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
                 raise ValueError(f"OpenAI API error: {response.status_code} - {response.text}")
 
             result = response.json()
+
+            # Validate OpenAI response structure
+            if 'choices' not in result or not result['choices']:
+                logger.error("Invalid OpenAI response: no choices found")
+                raise ValueError("Invalid OpenAI response: no choices found")
+
+            if 'message' not in result['choices'][0] or 'content' not in result['choices'][0]['message']:
+                logger.error("Invalid OpenAI response: no content found")
+                raise ValueError("Invalid OpenAI response: no content found")
+
             content_text = result['choices'][0]['message']['content'].strip()
+
+            if not content_text:
+                logger.error("Empty response from OpenAI")
+                raise ValueError("Empty response from OpenAI")
 
             # Parse JSON response
             question_data = parse_json_response(content_text)
@@ -393,18 +451,42 @@ def generate_comprehensive_question(atom_content: str, note_content: str, diffic
                 raise ValueError(f"Error generating question after {max_retries} attempts: {str(e)}")
             # Adjust payload for retry
             payload['temperature'] = max(0.1, payload['temperature'] - 0.1)
-            payload['messages'][0]['content'] += " Ensure response is valid JSON with no extra text, markdown, or incomplete objects."
+            payload['messages'][0]['content'] += " CRITICAL: Ensure response is valid JSON with NO trailing commas, NO extra text, NO markdown. Use proper double quotes for all strings and keys."
 
 def lambda_handler(event, context):
     """Advanced Lambda handler for high-quality Level 3 question generation based on semantic understanding"""
     try:
         logger.info("🚀 High-Quality Level 3 Question Generation - Processing request")
+        logger.info(f"Received event: {json.dumps(event)}")
+
+        # Parse request body (handle both direct invocation and API Gateway)
+        body = None
+        if isinstance(event.get('body'), str):
+            # API Gateway HTTP API v2 format
+            try:
+                body = json.loads(event['body'])
+                logger.info("Parsed body from API Gateway HTTP API v2 format")
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON body: {e}")
+                raise ValueError(f"Invalid JSON in request body: {e}")
+        elif event.get('body') is not None:
+            # Direct invocation with body object
+            body = event['body']
+            logger.info("Using body from direct invocation")
+        else:
+            # Direct invocation with parameters at root level
+            body = event
+            logger.info("Using event as body (direct invocation)")
+
+        logger.info(f"Parsed body: {json.dumps(body) if body else 'None'}")
 
         # Extract input parameters
-        atom_content = event.get('atomContent', '') or event.get('content', '')
-        note_content = event.get('noteContent', '')
-        difficulty_level = event.get('difficultyLevel', 'medium')
-        question_type = event.get('questionType', 'application')
+        atom_content = body.get('atomContent', '') or body.get('content', '')
+        note_content = body.get('noteContent', '')
+        difficulty_level = body.get('difficultyLevel', 'medium').strip() or 'medium'
+        question_type = body.get('questionType', 'application')
+
+        logger.info(f"Extracted parameters - atomContent: '{atom_content[:100]}...', noteContent: '{note_content[:50]}...', difficultyLevel: '{difficulty_level}', questionType: '{question_type}'")
 
         if not atom_content.strip():
             logger.error("No atom content provided")
@@ -420,7 +502,7 @@ def lambda_handler(event, context):
         question_data = generate_comprehensive_question(atom_content, note_content, difficulty_level, language)
 
         # Build response structure
-        response = {
+        response_data = {
             "meaningSummary": question_data.get('MEANING_SUMMARY', ''),
             "scenario": question_data.get('CONTEXT', ''),
             "question": question_data.get('question', ''),
@@ -430,8 +512,30 @@ def lambda_handler(event, context):
         }
 
         logger.info("✅ Successfully generated high-quality Level 3 question")
-        return response
+
+        # Return API Gateway compatible response
+        return {
+            'statusCode': 200,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps(response_data)
+        }
 
     except Exception as e:
         logger.error(f"❌ Error in lambda_handler: {str(e)}")
-        raise ValueError(f"Error generating question: {str(e)}")
+
+        # Return API Gateway compatible error response
+        return {
+            'statusCode': 500,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, X-User-Id'
+            },
+            'body': json.dumps({'error': f"Error generating question: {str(e)}"})
+        }

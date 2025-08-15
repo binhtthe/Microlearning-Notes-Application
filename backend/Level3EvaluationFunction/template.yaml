@@ -2,6 +2,12 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Level 3 Evaluation Function for Atom Learning App
 
+Parameters:
+  OpenAIApiKey:
+    Type: String
+    Description: OpenAI API Key for GPT evaluation
+    NoEcho: true
+
 Globals:
   Function:
     Timeout: 60
@@ -20,10 +26,11 @@ Resources:
       Environment:
         Variables:
           LOG_LEVEL: INFO
-          QUESTIONS_TABLE_NAME: Questions
+          QUESTIONS_TABLE_NAME: UnifiedSessionQuestions
+          OPENAI_API_KEY: !Ref OpenAIApiKey
       Policies:
         - DynamoDBReadPolicy:
-            TableName: Questions
+            TableName: UnifiedSessionQuestions
       Events:
         Level3EvaluationApi:
           Type: HttpApi

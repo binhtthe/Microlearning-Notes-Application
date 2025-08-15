@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { X, Target } from 'lucide-react'
+import { X, CheckCircle } from 'lucide-react'
 
 interface LoadingStateProps {
   message?: string
@@ -56,15 +56,14 @@ interface EmptyStateProps {
   description?: string
 }
 
-export function EmptyState({
-  message = "No Review Atoms Due",
-  description = "Great job! You're all caught up with your reviews."
-}: EmptyStateProps) {
+export function EmptyState(props: EmptyStateProps) {
+  const { message = "No Review Items Scheduled", description = "All scheduled review items have been completed. New items will appear automatically based on your learning progress." } = props;
+
   return (
     <div className="flex items-center justify-center py-12">
       <div className="text-center">
         <div className="text-[var(--foreground-secondary)] mb-4">
-          <Target className="w-12 h-12 mx-auto" />
+          <CheckCircle className="w-12 h-12 mx-auto" />
         </div>
         <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">{message}</h3>
         <p className="text-[var(--foreground-secondary)]">{description}</p>

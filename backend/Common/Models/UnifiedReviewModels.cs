@@ -232,6 +232,9 @@ namespace Common.Models
 
         // Metadata for enhanced evaluation
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+
+        // Evaluation metadata from Level 3 Evaluation Function
+        public EvaluationMetadata EvaluationMetadata { get; set; } = new EvaluationMetadata();
     }
 
     /// <summary>
@@ -547,6 +550,23 @@ namespace Common.Models
 
         // Metadata for enhanced evaluation
         public Dictionary<string, object> Metadata { get; set; } = new Dictionary<string, object>();
+
+        // New evaluation metadata field from Level 3 Evaluation Function
+        public EvaluationMetadata EvaluationMetadata { get; set; } = new EvaluationMetadata();
+    }
+
+    /// <summary>
+    /// Evaluation metadata from Level 3 Evaluation Function
+    /// </summary>
+    public class EvaluationMetadata
+    {
+        public string QuestionId { get; set; } = "";
+        public string EvaluationTime { get; set; } = "";
+        public double TextSimilarity { get; set; }
+        public bool PenaltyApplied { get; set; }
+        public string EvaluationMethod { get; set; } = "";
+        public string ModelVersion { get; set; } = "";
+        public Dictionary<string, object> AdditionalData { get; set; } = new Dictionary<string, object>();
     }
 
 

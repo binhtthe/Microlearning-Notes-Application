@@ -1,7 +1,11 @@
 # Python 3.13 compatible dependencies for Level3EvaluationFunction
-# Enhanced evaluation system with OpenAI integration
+# Enhanced evaluation system with OpenAI integration and fallback evaluation
 boto3==1.35.36
 openai>=1.0.0
+# numpy>=1.24.0  # Temporarily removed to avoid sentence_transformers import error
+
+# Optional dependencies (with fallbacks if not available):
+# redis>=4.0.0  # Optional for caching, falls back to in-memory
 
 # The function uses the following standard library modules:
 # - json (for JSON parsing and serialization)
@@ -11,3 +15,11 @@ openai>=1.0.0
 # - unicodedata (for Vietnamese text processing)
 # - typing (for type hints)
 # - datetime (for timestamp generation)
+# - concurrent.futures (for ThreadPoolExecutor)
+# - hashlib (for cache key generation)
+# - collections (for Counter)
+# - time (for timing operations)
+# - dataclasses (for data structures)
+# - enum (for enumerations)
+# - traceback (for error handling)
+# - functools (for lru_cache)
