@@ -1,6 +1,5 @@
 import React from 'react';
 import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
-import { EvaluationMetadata } from '@/types/unifiedReviewSession';
 import {
   CheckCircle,
   XCircle,

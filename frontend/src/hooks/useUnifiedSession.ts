@@ -205,7 +205,7 @@ export interface EvaluationMetadata {
   penaltyApplied?: boolean;
   evaluationMethod?: string;
   modelVersion?: string;
-  additionalData?: Record<string, any>;
+  additionalData?: Record<string, unknown>;
 }
 
 export interface UnifiedSessionMetrics {

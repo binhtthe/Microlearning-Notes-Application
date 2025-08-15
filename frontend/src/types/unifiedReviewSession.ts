@@ -222,7 +222,7 @@ export interface EvaluationMetadata {
   penaltyApplied?: boolean;
   evaluationMethod?: string;
   modelVersion?: string;
-  additionalData?: Record<string, any>;
+  additionalData?: Record<string, unknown>;
 }
 
 // Enhanced evaluation result interface for Level 3
