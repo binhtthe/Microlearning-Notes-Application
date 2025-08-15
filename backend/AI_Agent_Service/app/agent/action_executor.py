@@ -405,14 +405,14 @@ class ActionExecutor:
                 # Add save status
                 save_status = ""
                 if saved_count > 0:
-                    save_status = f"\n\n💾 **Database Status:** {saved_count}/{atoms_count} atoms saved successfully to your knowledge base"
+                    save_status = f"\n **Database Status:** {saved_count}/{atoms_count} atoms saved successfully to your knowledge base"
                 elif atoms_count > 0:
-                    save_status = f"\n\n⚠️ **Database Status:** {atoms_count} atoms extracted but failed to save. Please try again."
+                    save_status = f"\n⚠️ **Database Status:** {atoms_count} atoms extracted but failed to save. Please try again."
                 
                 follow_up_suggestions = []
                 
                 return {
-                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n\n🧩 **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\n\n💡 **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}\n\n🚀 These atoms are now ready for future learning and knowledge connections!",
+                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\ **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}\n These atoms are now ready for future learning and knowledge connections!",
                     "action_completed": True,
                     "atoms_count": atoms_count,
                     "atoms_saved": saved_count,
@@ -479,30 +479,30 @@ Original Research Content:
 
 Please provide a detailed analysis in this exact format:
 
-📊 **Detailed Analysis: {original_query}**
+ **Detailed Analysis: {original_query}**
 
-🎯 **Key Findings:**
+ **Key Findings:**
 [3-4 main findings with explanations]
 
-🔍 **In-Depth Insights:**
+ **In-Depth Insights:**
 [Deeper analysis and context that wasn't in the original summary]
 
-💡 **Important Concepts:**
+ **Important Concepts:**
 [Key terms and definitions with explanations]
 
-🏗️ **Structure & Components:**
+ **Structure & Components:**
 [Break down the main components or aspects]
 
-💼 **Practical Applications:**
+ **Practical Applications:**
 [Real-world uses and implications]
 
-🔗 **Related Areas:**
+ **Related Areas:**
 [Connected topics and interdisciplinary connections]
 
-📚 **Further Learning:**
+ **Further Learning:**
 [What to study next, questions to explore]
 
-⚖️ **Considerations:**
+ **Considerations:**
 [Limitations, trade-offs, or important caveats]
 
 Make it educational, comprehensive, and well-structured. Use specific examples where possible."""
