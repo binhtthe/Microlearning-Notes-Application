@@ -1,7 +1,7 @@
 # Python 3.13 compatible dependencies for Level3EvaluationFunction
-# Enhanced evaluation system with fallback evaluation (OpenAI temporarily disabled)
+# Enhanced evaluation system with OpenAI integration and fallback evaluation
 boto3==1.35.36
-# openai>=1.0.0  # Temporarily removed to avoid dependency conflicts
+openai>=1.0.0
 # numpy>=1.24.0  # Temporarily removed to avoid sentence_transformers import error
 
 # Optional dependencies (with fallbacks if not available):
