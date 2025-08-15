@@ -993,7 +993,7 @@ Hãy đánh giá toàn diện và trả về JSON với format chính xác sau:
 
 {{
     "score": [số nguyên 0-100],
-    "is_correct": [true/false],
+    "isCorrect": [true/false],
     "confidence": [0.0-1.0],
     "conceptual_understanding": [0-100],
     "applied_thinking": [0-100],
@@ -1038,7 +1038,7 @@ Please provide a comprehensive evaluation and return JSON in exactly this format
 
 {{
     "score": [integer 0-100],
-    "is_correct": [true/false],
+    "isCorrect": [true/false],
     "confidence": [0.0-1.0],
     "conceptual_understanding": [0-100],
     "applied_thinking": [0-100],
@@ -1266,7 +1266,7 @@ CRITICAL REQUIREMENTS:
         
         return {
             'score': base_score,
-            'is_correct': base_score >= 50,
+            'isCorrect': base_score >= 50,
             'confidence': 0.8,  # High confidence in advanced rule-based method
             'feedback': feedback,
             'detailed_feedback': detailed_feedback,
@@ -1372,8 +1372,8 @@ CRITICAL REQUIREMENTS:
         """Final post-processing and quality assurance"""
         
         # Ensure score consistency
-        result['is_correct'] = result['score'] >= 50
-        result['next_action'] = 'continue' if result['is_correct'] else 'retry'
+        result['isCorrect'] = result['score'] >= 50
+        result['next_action'] = 'continue' if result['isCorrect'] else 'retry'
         
         # Validate confidence range
         result['confidence'] = max(0.3, min(1.0, result.get('confidence', 0.5)))
@@ -1449,7 +1449,7 @@ CRITICAL REQUIREMENTS:
         
         return {
             'score': base_score,
-            'is_correct': base_score >= 50,
+            'isCorrect': base_score >= 50,
             'confidence': 0.3,
             'evaluation_method': EvaluationMethod.EMERGENCY_FALLBACK.value,
             'feedback': feedback,
