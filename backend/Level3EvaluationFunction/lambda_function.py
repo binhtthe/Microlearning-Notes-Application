@@ -1080,7 +1080,7 @@ CRITICAL REQUIREMENTS:
         try:
             # Required fields validation
             required_fields = [
-                'score', 'is_correct', 'confidence', 'feedback', 'detailed_feedback',
+                'score', 'isCorrect', 'confidence', 'feedback', 'detailed_feedback',
                 'correctAspects', 'incorrectAspects', 'missingAspects', 'improvements'
             ]
             
@@ -1092,7 +1092,7 @@ CRITICAL REQUIREMENTS:
             # Data type and range validation
             result['score'] = max(0, min(100, int(result.get('score', 50))))
             result['confidence'] = max(0.0, min(1.0, float(result.get('confidence', 0.5))))
-            result['is_correct'] = bool(result.get('is_correct', result['score'] >= 50))
+            result['isCorrect'] = bool(result.get('isCorrect', result['score'] >= 50))
             
             # Detailed metrics validation
             metric_fields = [
@@ -1175,7 +1175,7 @@ CRITICAL REQUIREMENTS:
         # Enhance aspects with rule-based insights
         combined_result = openai_result.copy()
         combined_result['score'] = final_score
-        combined_result['is_correct'] = final_score >= 50
+        combined_result['isCorrect'] = final_score >= 50
         
         # Merge strengths and suggestions
         if rule_based_result.get('strengths'):
