@@ -38,7 +38,14 @@ class QueryRequest(BaseModel):
 async def query_agent(request: QueryRequest):
     """Simple timeout version"""
     
+    # print(f"🔄 Processing: {request.query[:50]}...")
+    print(f"🔑 JWT token received: {request.jwt_token is not None}")
+    if request.jwt_token:
+        print(f"🔑 JWT token preview: {request.jwt_token[:30]}...")
+    else:
+        print(f"⚠️ No JWT token provided")
     print(f"🔄 Processing: {request.query[:50]}...")
+        
     
     try:
         # Simple timeout wrapper
