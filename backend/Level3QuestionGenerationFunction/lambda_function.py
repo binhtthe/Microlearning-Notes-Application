@@ -460,16 +460,33 @@ def lambda_handler(event, context):
         logger.info(f"Received event: {json.dumps(event)}")
 
         # Parse request body (handle both direct invocation and API Gateway)
+        body = None
         if isinstance(event.get('body'), str):
-            body = json.loads(event['body'])
+            # API Gateway HTTP API v2 format
+            try:
+                body = json.loads(event['body'])
+                logger.info("Parsed body from API Gateway HTTP API v2 format")
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON body: {e}")
+                raise ValueError(f"Invalid JSON in request body: {e}")
+        elif event.get('body') is not None:
+            # Direct invocation with body object
+            body = event['body']
+            logger.info("Using body from direct invocation")
         else:
-            body = event.get('body', event)
+            # Direct invocation with parameters at root level
+            body = event
+            logger.info("Using event as body (direct invocation)")
+
+        logger.info(f"Parsed body: {json.dumps(body) if body else 'None'}")
 
         # Extract input parameters
         atom_content = body.get('atomContent', '') or body.get('content', '')
         note_content = body.get('noteContent', '')
         difficulty_level = body.get('difficultyLevel', 'medium').strip() or 'medium'
         question_type = body.get('questionType', 'application')
+
+        logger.info(f"Extracted parameters - atomContent: '{atom_content[:100]}...', noteContent: '{note_content[:50]}...', difficultyLevel: '{difficulty_level}', questionType: '{question_type}'")
 
         if not atom_content.strip():
             logger.error("No atom content provided")
