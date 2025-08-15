@@ -1006,7 +1006,7 @@ Hãy đánh giá toàn diện và trả về JSON với format chính xác sau:
     "completeness": [0-100],
     "relevance": [0-100],
     "feedback": "Nhận xét tổng quan tích cực và khuyến khích (tối thiểu 40 ký tự)",
-    "detailed_feedback": "Phân tích chi tiết, xây dựng với gợi ý cụ thể (tối thiểu 200 ký tự)",
+    "detailedFeedback": "Phân tích chi tiết, xây dựng với gợi ý cụ thể (tối thiểu 200 ký tự)",
     "correctAspects": ["Điểm mạnh cụ thể 1", "Điểm mạnh cụ thể 2", "Điểm mạnh cụ thể 3"],
     "incorrectAspects": ["Lỗi hoặc thiếu sót 1", "Lỗi hoặc thiếu sót 2"],
     "missingAspects": ["Khía cạnh thiếu 1", "Khía cạnh thiếu 2", "Khía cạnh thiếu 3"],
@@ -1051,7 +1051,7 @@ Please provide a comprehensive evaluation and return JSON in exactly this format
     "completeness": [0-100],
     "relevance": [0-100],
     "feedback": "Positive and encouraging overall assessment (minimum 40 characters)",
-    "detailed_feedback": "Detailed constructive analysis with specific suggestions (minimum 200 characters)",
+    "detailedFeedback": "Detailed constructive analysis with specific suggestions (minimum 200 characters)",
     "correctAspects": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
     "incorrectAspects": ["Error or issue 1", "Error or issue 2"],
     "missingAspects": ["Missing aspect 1", "Missing aspect 2", "Missing aspect 3"],
@@ -1080,7 +1080,7 @@ CRITICAL REQUIREMENTS:
         try:
             # Required fields validation
             required_fields = [
-                'score', 'isCorrect', 'confidence', 'feedback', 'detailed_feedback',
+                'score', 'isCorrect', 'confidence', 'feedback', 'detailedFeedback',
                 'correctAspects', 'incorrectAspects', 'missingAspects', 'improvements'
             ]
             
@@ -1134,8 +1134,8 @@ CRITICAL REQUIREMENTS:
             if len(result.get('feedback', '')) < 30:
                 result['feedback'] = "Comprehensive evaluation completed with detailed analysis and recommendations."
             
-            if len(result.get('detailed_feedback', '')) < 150:
-                result['detailed_feedback'] = "The response demonstrates understanding of the topic with room for improvement in depth and analysis. Consider expanding key points with specific examples and connecting ideas more clearly to strengthen the overall argument."
+            if len(result.get('detailedFeedback', '')) < 150:
+                result['detailedFeedback'] = "The response demonstrates understanding of the topic with room for improvement in depth and analysis. Consider expanding key points with specific examples and connecting ideas more clearly to strengthen the overall argument."
             
             # Semantic similarity enhancement
             if 'semantic_similarity' not in result or not (0 <= result['semantic_similarity'] <= 1):
@@ -1241,7 +1241,7 @@ CRITICAL REQUIREMENTS:
             else:
                 detailed_parts.append("Nội dung cần được điều chỉnh để phù hợp hơn với yêu cầu.")
             
-            detailed_feedback = " ".join(detailed_parts)
+            detailedFeedback = " ".join(detailed_parts)
             
         else:
             feedback = "Advanced automated evaluation: Response analyzed comprehensively using advanced linguistic analysis methods."
@@ -1259,7 +1259,7 @@ CRITICAL REQUIREMENTS:
             else:
                 detailed_parts.append("Content should be adjusted to better match requirements.")
             
-            detailed_feedback = " ".join(detailed_parts)
+            detailedFeedback = " ".join(detailed_parts)
         
         # Create metrics from component scores
         component_scores = rule_based_result['component_scores']
@@ -1269,7 +1269,7 @@ CRITICAL REQUIREMENTS:
             'isCorrect': base_score >= 50,
             'confidence': 0.8,  # High confidence in advanced rule-based method
             'feedback': feedback,
-            'detailed_feedback': detailed_feedback,
+            'detailedFeedback': detailedFeedback,
             'conceptual_understanding': int(component_scores['semantic_alignment']),
             'applied_thinking': int(component_scores['technical_depth']),
             'depth_and_quality': int(component_scores['analysis_depth']),
@@ -1394,11 +1394,11 @@ CRITICAL REQUIREMENTS:
         if len(result.get('feedback', '')) < 30:
             result['feedback'] = "Evaluation completed with comprehensive analysis and constructive feedback."
         
-        if len(result.get('detailed_feedback', '')) < 100:
+        if len(result.get('detailedFeedback', '')) < 100:
             if language == 'vietnamese':
-                result['detailed_feedback'] = "Câu trả lời đã được đánh giá toàn diện. Có những điểm tích cực cần được ghi nhận và một số khía cạnh có thể cải thiện để nâng cao chất lượng phản hồi."
+                result['detailedFeedback'] = "Câu trả lời đã được đánh giá toàn diện. Có những điểm tích cực cần được ghi nhận và một số khía cạnh có thể cải thiện để nâng cao chất lượng phản hồi."
             else:
-                result['detailed_feedback'] = "The response has been comprehensively evaluated. There are positive aspects to acknowledge and several areas that could be improved to enhance response quality."
+                result['detailedFeedback'] = "The response has been comprehensively evaluated. There are positive aspects to acknowledge and several areas that could be improved to enhance response quality."
         
         return result
     
@@ -1422,7 +1422,7 @@ CRITICAL REQUIREMENTS:
         
         if is_vietnamese:
             feedback = "Đánh giá khẩn cấp: Hệ thống gặp sự cố kỹ thuật nhưng vẫn cung cấp phản hồi cơ bản."
-            detailed_feedback = f"Đã phát hiện lỗi hệ thống: {error_message}. Câu trả lời được đánh giá với phương pháp cơ bản. Vui lòng thử lại sau để có đánh giá chi tiết hơn."
+            detailedFeedback = f"Đã phát hiện lỗi hệ thống: {error_message}. Câu trả lời được đánh giá với phương pháp cơ bản. Vui lòng thử lại sau để có đánh giá chi tiết hơn."
             correctAspects = [
                 "Đã cung cấp phản hồi trong phạm vi yêu cầu của câu hỏi",
                 "Thể hiện nỗ lực tích cực trong việc trả lời câu hỏi"
@@ -1435,7 +1435,7 @@ CRITICAL REQUIREMENTS:
             ]
         else:
             feedback = "Emergency evaluation: System encountered technical issues but provides basic assessment."
-            detailed_feedback = f"System error detected: {error_message}. Response evaluated using basic methods. Please try again later for detailed evaluation."
+            detailedFeedback = f"System error detected: {error_message}. Response evaluated using basic methods. Please try again later for detailed evaluation."
             correctAspects = [
                 "Response provided within reasonable scope of the question",
                 "Demonstrates positive effort in addressing the question"
@@ -1453,7 +1453,7 @@ CRITICAL REQUIREMENTS:
             'confidence': 0.3,
             'evaluation_method': EvaluationMethod.EMERGENCY_FALLBACK.value,
             'feedback': feedback,
-            'detailed_feedback': detailed_feedback,
+            'detailedFeedback': detailedFeedback,
             'conceptual_understanding': base_score,
             'applied_thinking': base_score,
             'depth_and_quality': base_score,
