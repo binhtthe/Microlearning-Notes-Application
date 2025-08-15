@@ -14,18 +14,21 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
 import hashlib
-import numpy as np
+# import numpy as np  # Temporarily removed to avoid sentence_transformers import error
 from collections import Counter
 import time
+import random
 from dataclasses import dataclass
 from enum import Enum
 import traceback
 from functools import lru_cache
 
 # Optional imports with fallbacks
+# Temporarily disable OpenAI to avoid dependency issues
 try:
-    from openai import OpenAI
-    openai_available = True
+    # from openai import OpenAI
+    openai_available = False  # Force disable
+    OpenAI = None
 except ImportError:
     OpenAI = None
     openai_available = False
@@ -1104,7 +1107,7 @@ CRITICAL REQUIREMENTS:
                     result[field] = max(0, min(100, int(result.get(field, 50))))
                 else:
                     # Estimate based on overall score if missing
-                    result[field] = max(40, result['score'] + np.random.randint(-10, 11))
+                    result[field] = max(40, result['score'] + random.randint(-10, 10))
             
             # List fields validation
             list_fields = ['correctAspects', 'incorrectAspects', 'missingAspects', 'improvements']
