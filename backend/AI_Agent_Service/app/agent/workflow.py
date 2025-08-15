@@ -174,6 +174,7 @@ class AgentOrchestrator:
         user_input = state.get("user_input", "")
         user_id = state.get("user_id", "default")
         smart_suggestion_context = state.get("smart_suggestion_context", {})
+        jwt_token = state.get("jwt_token", "")
 
         action = smart_suggestion_context.get("action", "")
         data = smart_suggestion_context.get("data", {})
@@ -187,7 +188,7 @@ class AgentOrchestrator:
         
         try:
             executor = ActionExecutor()
-            tool_result = executor.execute_action(action, data, user_id)
+            tool_result = executor.execute_action(action, data, user_id, jwt_token)
             
             print(f"🔧 ActionExecutor result keys: {list(tool_result.keys())}")
             
@@ -792,7 +793,8 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                 "detected_language": detected_language,
                 "language_confidence": language_confidence,
                 "recursion_count": 0,
-                "smart_suggestion_context": state.get("smart_suggestion_context")
+                "smart_suggestion_context": state.get("smart_suggestion_context"),
+                "jwt_token": state.get("jwt_token")
             }
             
             # ✅ Run workflow with threading timeout (cross-platform)

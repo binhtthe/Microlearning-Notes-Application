@@ -32,6 +32,7 @@ class QueryRequest(BaseModel):
     conversation_metadata: Optional[Dict[str, Any]] = None
     context_window: Optional[Dict[str, Any]] = None
     smart_suggestion_context: Optional[Dict[str, Any]] = None
+    jwt_token: Optional[str] = None
 
 @app.post("/agent/query")
 async def query_agent(request: QueryRequest):
@@ -90,7 +91,8 @@ async def process_query_simple(request: QueryRequest):
         conversation_metadata=request.conversation_metadata or {},
         context_entities={},
         previous_context="",
-        smart_suggestion_context=request.smart_suggestion_context
+        smart_suggestion_context=request.smart_suggestion_context,
+        jwt_token=request.jwt_token
     )
     
     result = agent.invoke(state)

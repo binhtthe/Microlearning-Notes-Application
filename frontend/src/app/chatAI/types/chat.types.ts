@@ -157,6 +157,7 @@ export interface RequestPayload {
     data: unknown;
     execute_directly: boolean;
   };
+   jwt_token?: string;
 }
 export interface ConversationMetadata {
   session_start: string;

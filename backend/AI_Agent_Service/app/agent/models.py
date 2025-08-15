@@ -60,3 +60,4 @@ class AgentState(TypedDict):
     context_entities: Optional[Dict[str, Any]]
     previous_context: Optional[str]
     smart_suggestion_context: Optional[Dict[str, Any]]
+    jwt_token: Optional[str]

@@ -315,65 +315,7 @@ export const useChat = (userId: string | null) => {
     }
   };
 
-  //   const executeSmartSuggestion = async (suggestion: SmartSuggestion) => {
-  //   if (!suggestion.data || !userId || !currentChatId) {
-  //     console.warn("Cannot execute suggestion: missing data");
-  //     return;
-  //   }
 
-  //   console.log(`🎯 Executing smart suggestion: ${suggestion.action}`);
-
-  //   try {
-  //     // Create proper API payload
-  //     const requestPayload: RequestPayload = {
-  //       query: `Execute action: ${suggestion.action}`,
-  //       user_id: userId,
-  //       conversation_id: conversationId,
-  //       confirmed: true,
-  //       chat_mode: chatMode,
-  //       conversation_history: messages.slice(-10),
-  //       conversation_metadata: {
-  //         session_start: new Date().toISOString(),
-  //         total_turns: Math.floor(messages.length / 2),
-  //         current_topic: undefined,
-  //         last_user_intent: suggestion.action,
-  //         entities_mentioned: [],
-  //       },
-  //       context_window: {
-  //         recent_messages: messages.slice(-5),
-  //         important_messages: [],
-  //         reference_entities: {},
-  //       },
-  //       // ✅ ADD: Smart suggestion context
-  //         smart_suggestion_context: {
-  //         action: suggestion.action,
-  //         data: suggestion.data,
-  //         execute_directly: true
-  //       }
-  //     };
-
-  //     // Call API properly
-  //     const response = await chatAPI.sendQuery(requestPayload);
-
-  //     if (response.error) {
-  //       throw new Error(response.error);
-  //     } else {
-  //       handleAgentResponse(response, `Execute ${suggestion.action}`);
-  //     }
-
-  //   } catch (error) {
-  //     console.error(`❌ Smart suggestion error:`, error);
-
-  //     const errorMessage: ChatMessage = {
-  //       role: "agent",
-  //       content: `❌ **Action Failed:** ${suggestion.text}\n\nError: ${error instanceof Error ? error.message : "Unknown error"}`,
-  //       timestamp: new Date(),
-  //       message_id: `error_${Date.now()}`,
-  //     };
-
-  //     setMessages((prev) => [...prev, errorMessage]);
-  //   }
-  // };
 
   const handleAgentResponse = (
     responseData: LangGraphResponse,
@@ -634,6 +576,7 @@ export const useChat = (userId: string | null) => {
           query: `Execute ${suggestion.action} action`,
           user_id: userId,
           conversation_id: conversationId,
+          jwt_token: localStorage.getItem("token") || undefined,
           confirmed: true,
           chat_mode: chatMode,
           conversation_history: messages.slice(-20),
@@ -643,6 +586,7 @@ export const useChat = (userId: string | null) => {
             current_topic: undefined,
             last_user_intent: suggestion.action,
             entities_mentioned: [],
+            
           },
           context_window: {
             recent_messages: messages.slice(-5),
