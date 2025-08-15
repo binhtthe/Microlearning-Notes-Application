@@ -191,12 +191,14 @@ jobs:
             ls -la
 
             if [[ -s "requirements.txt" ]]; then
-              if grep -q "openai" requirements.txt && [[ ! -d "openai" ]]; then
+              # Check for uncommented openai dependency (ignore commented lines starting with #)
+              if grep -v "^[[:space:]]*#" requirements.txt | grep -q "openai" && [[ ! -d "openai" ]]; then
                 echo "Error: openai dependency specified but not installed"
                 cd "$INITIAL_DIR"
                 continue
               fi
-              if grep -q "pydantic" requirements.txt && [[ ! -d "pydantic" ]]; then
+              # Check for uncommented pydantic dependency (ignore commented lines starting with #)
+              if grep -v "^[[:space:]]*#" requirements.txt | grep -q "pydantic" && [[ ! -d "pydantic" ]]; then
                 echo "Error: pydantic dependency specified but not installed"
                 cd "$INITIAL_DIR"
                 continue

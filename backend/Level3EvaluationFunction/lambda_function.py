@@ -23,7 +23,7 @@ from enum import Enum
 import traceback
 from functools import lru_cache
 
-# 1
+# Fixed deployment issue with commented openai dependency
 # Optional imports with fallbacks
 # Temporarily disable OpenAI to avoid dependency issues
 try:
