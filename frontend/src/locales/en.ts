@@ -11,7 +11,7 @@ export const en: Translations = {
   "nav.recycleBin": "Recycle Bin",
   "nav.allAtoms": "All Atoms",
   "nav.archive": "Archive",
-  "nav.knowledgeGraph": "Knowledge Graph",
+  "nav.mindmaps": "Mindmaps",
   "nav.recallStudio": "Recall Studio",
   "nav.chatAI": "Chat AI",
   "nav.reviewQueue": "Review Queue",
@@ -20,12 +20,13 @@ export const en: Translations = {
   "nav.settings": "Settings",
   "nav.logout": "Logout",
   "nav.addNew": "Add new",
+  "nav.notifications": "Notifications",
 
   // App Info
   "app.title": "MicroNotes",
   "app.subtitle": "Microlearning application",
   "app.description":
-    "Transform your knowledge into atomic insights with AI-powered spaced repetition and knowledge graphs",
+    "Transform your knowledge into atomic insights with AI-powered spaced repetition and mindmaps",
 
   // User Interface
   "ui.newNote": "New Note",

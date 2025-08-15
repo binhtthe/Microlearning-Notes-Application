@@ -11,7 +11,7 @@ export const vi: Translations = {
   "nav.recycleBin": "Thùng Rác",
   "nav.allAtoms": "Tất Cả Atoms",
   "nav.archive": "Lưu Trữ",
-  "nav.knowledgeGraph": "Đồ Thị Tri Thức",
+  "nav.mindmaps": "Sơ Đồ Tư Duy",
   "nav.recallStudio": "Studio Ghi Nhớ",
   "nav.chatAI": "Chat AI",
   "nav.reviewQueue": "Hàng Đợi Ôn Tập",
@@ -20,12 +20,13 @@ export const vi: Translations = {
   "nav.settings": "Cài Đặt",
   "nav.logout": "Đăng Xuất",
   "nav.addNew": "Thêm mới",
+  "nav.notifications": "Thông Báo",
 
   // App Info
   "app.title": "MicroNotes",
   "app.subtitle": "Ứng dụng học tập vi mô",
   "app.description":
-    "Chuyển đổi kiến thức của bạn thành những hiểu biết nguyên tử với AI và đồ thị tri thức",
+    "Chuyển đổi kiến thức của bạn thành những hiểu biết nguyên tử với AI và sơ đồ tư duy",
 
   // User Interface
   "ui.newNote": "Ghi Chú Mới",
