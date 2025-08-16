@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from '../../../hooks/useTranslation';
-import { toast } from 'react-toastify';
+import { useNotifications, NotificationSystem } from '../../notes/NotificationSystem';
 import LanguageSelector from '../../LanguageSelector';
 import type { Language } from '../../../types/language';
 
@@ -13,6 +13,7 @@ interface LanguageSectionProps {
 
 const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
   const { t, language, setLanguage } = useTranslation();
+  const { showNotification, notifications, removeNotification } = useNotifications();
   
   // State to store temporarily selected language (not saved yet)
   const [selectedLanguage, setSelectedLanguage] = useState<Language>(language);
@@ -28,18 +29,15 @@ const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
     setSelectedLanguage(newLanguage);
   };
 
-  // Handler for Save button - only uses toast notifications
+  // Handler for Save button - uses custom notification system
   const handleSave = async () => {
     if (selectedLanguage === language) {
       // No changes
-      toast.info('No changes to save', {
-        position: "top-right",
-        autoClose: 2000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-      });
+      showNotification(
+        'No Changes',
+        'No changes to save',
+        'info'
+      );
       return;
     }
 
@@ -52,45 +50,29 @@ const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
       // TODO: Add API call logic if needed
       // await saveLanguageSettings(selectedLanguage);
       
-      // Only use toast notification
-      toast.success('Language updated successfully!', {
-        position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        style: {
-          background: 'var(--card)',
-          color: 'var(--foreground)',
-          border: '1px solid var(--border)'
-        }
-      });
+      // Use custom notification system with same format as useAtomExtraction
+      showNotification(
+        'Language Updated Successfully!',
+        `Language has been updated to ${selectedLanguage}.`,
+        'success'
+      );
 
       // Close popup after successful language update
       if (onClose) {
         setTimeout(() => {
           onClose();
-        }, 1000); // Delay 1 second to show toast before closing
+        }, 2000); // Delay 2 seconds to show notification before closing
       }
       
     } catch (error) {
       console.error('Error saving language settings:', error);
       
-      // Error toast notification
-      toast.error('Error saving settings!', {
-        position: "top-right",
-        autoClose: 4000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        style: {
-          background: 'var(--card)',
-          color: 'var(--foreground)',
-          border: '1px solid var(--destructive)'
-        }
-      });
+      // Error notification
+      showNotification(
+        'Error Saving Settings',
+        'Unable to save language settings. Please try again.',
+        'error'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -176,6 +158,12 @@ const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
           </div>
         </div>
       </div>
+
+      {/* Notification System */}
+      <NotificationSystem 
+        notifications={notifications}
+        onRemoveNotification={removeNotification}
+      />
     </div>
   );
 };

@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import axios from 'axios'
-import { toast } from 'react-toastify'
 import { useRouter } from 'next/navigation'
 import { API_URL } from "@/API/URIB"
+import { useNotifications, NotificationSystem } from '../../notes/NotificationSystem'
 
 export default function ChangePasswordSection() {
   const [showCurrent, setShowCurrent] = useState(false)
@@ -19,6 +19,7 @@ export default function ChangePasswordSection() {
   const [isClient, setIsClient] = useState(false)
 
   const router = useRouter()
+  const { showNotification, notifications, removeNotification } = useNotifications()
 
   // Ensure we're on the client side before accessing localStorage
   useEffect(() => {
@@ -47,24 +48,40 @@ export default function ChangePasswordSection() {
 
   const validateInputs = () => {
     if (!currentPassword.trim() || !newPassword.trim() || !repeatPassword.trim()) {
-      toast.error('Please fill in all fields')
+      showNotification(
+        'Validation Error',
+        'Please fill in all fields',
+        'error'
+      )
       return false
     }
 
     // Validate new password strength
     const passwordError = validatePassword(newPassword)
     if (passwordError) {
-      toast.error(passwordError)
+      showNotification(
+        'Password Requirements',
+        passwordError,
+        'error'
+      )
       return false
     }
 
     if (newPassword !== repeatPassword) {
-      toast.error('New passwords do not match')
+      showNotification(
+        'Password Mismatch',
+        'New passwords do not match',
+        'error'
+      )
       return false
     }
 
     if (currentPassword === newPassword) {
-      toast.error('New password must be different from current password')
+      showNotification(
+        'Invalid Password',
+        'New password must be different from current password',
+        'error'
+      )
       return false
     }
 
@@ -79,7 +96,11 @@ export default function ChangePasswordSection() {
       const token = getToken()
       
       if (!token) {
-        toast.error('Authentication required. Please log in again.')
+        showNotification(
+          'Authentication Required',
+          'Please log in again to continue',
+          'error'
+        )
         router.push('/login')
         return
       }
@@ -99,35 +120,58 @@ export default function ChangePasswordSection() {
         }
       )
 
-      toast.success('Password changed successfully. Please log in again.')
-      clearStorage()
+      showNotification(
+        'Password Changed Successfully!',
+        'Your password has been updated successfully.',
+        'success'
+      )
       
       // Clear form
       setCurrentPassword('')
       setNewPassword('')
       setRepeatPassword('')
       
-      // Redirect after a short delay to show success message
+      // Redirect to home page after successful password change
       setTimeout(() => {
-        router.push('/login')
-      }, 1500)
+        router.push('/home')
+      }, 2000)
 
     } catch (error) {
       console.error('Password change error:', error)
       
       if (axios.isAxiosError(error)) {
         if (error.code === 'ECONNABORTED') {
-          toast.error('Request timeout. Please try again.')
+          showNotification(
+            'Request Timeout',
+            'Request timeout. Please try again.',
+            'error'
+          )
         } else if (error.response?.status === 401) {
-          toast.error('Current password is incorrect')
+          showNotification(
+            'Incorrect Password',
+            'Current password is incorrect. Please try again.',
+            'error'
+          )
         } else if (error.response?.status === 422) {
-          toast.error('Invalid password format. Please check requirements.')
+          showNotification(
+            'Invalid Password Format',
+            'Invalid password format. Please check requirements.',
+            'error'
+          )
         } else {
           const msg = error.response?.data?.message || 'Failed to change password'
-          toast.error(msg)
+          showNotification(
+            'Password Change Failed',
+            msg,
+            'error'
+          )
         }
       } else {
-        toast.error('Network error. Please check your connection.')
+        showNotification(
+          'Network Error',
+          'Network error. Please check your connection.',
+          'error'
+        )
       }
     } finally {
       setLoading(false)
@@ -255,6 +299,12 @@ export default function ChangePasswordSection() {
           </div>
         </div>
       </div>
+
+      {/* Notification System */}
+      <NotificationSystem 
+        notifications={notifications}
+        onRemoveNotification={removeNotification}
+      />
     </div>
   )
 }
