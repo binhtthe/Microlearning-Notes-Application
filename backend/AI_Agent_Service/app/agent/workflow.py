@@ -175,6 +175,7 @@ class AgentOrchestrator:
         user_id = state.get("user_id", "default")
         smart_suggestion_context = state.get("smart_suggestion_context", {})
         jwt_token = state.get("jwt_token", "")
+        print(f"🔑 JWT token in workflow: {jwt_token[:30] if jwt_token else 'None'}...")
 
         action = smart_suggestion_context.get("action", "")
         data = smart_suggestion_context.get("data", {})
