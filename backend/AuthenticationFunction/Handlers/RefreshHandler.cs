@@ -48,7 +48,7 @@ namespace AuthenticationFunction.Handlers
                 return BuildResponse(403, corsHeaders, "Invalid or expired refresh token");
             }
 
-            var newToken = JwtHelper.GenerateToken(user.UserId, user.Email, user.Role, user.FirstName, user.LastName, _jwtSecret);
+            var newToken = JwtHelper.GenerateToken(user.UserId, user.Email, user.FirstName, user.LastName, user.Role, _jwtSecret);
 
             return new
             {
