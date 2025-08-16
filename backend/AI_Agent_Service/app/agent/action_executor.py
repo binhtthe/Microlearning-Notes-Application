@@ -193,7 +193,7 @@ class ActionExecutor:
                 
                 # ✅ FIXED: Return with source_info included
                 return {
-                    "note_creation_result": f"✅ **Note Created Successfully!**\n **Title:** {title}\n **Content Length:** {len(content)} characters\n **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}{source_info}\n Your research has been saved for future reference!",
+                    "note_creation_result": f"✅ **Note Created Successfully!**\n **Title:** {title}\n **Content Length:** {len(content)} characters\n Your research has been saved for future reference!",
                     "action_completed": True,
                     "note_id": note_id,
                     "content_length": len(content),
