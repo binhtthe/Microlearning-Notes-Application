@@ -33,6 +33,8 @@ class LangGraphState(TypedDict):
     language_confidence: float
     recursion_count: int
     smart_suggestion_context: Optional[Dict[str, Any]]
+    jwt_token: Optional[str]  # ✅ ADDED: JWT token field
+    
 
 class AgentOrchestrator:
     """
