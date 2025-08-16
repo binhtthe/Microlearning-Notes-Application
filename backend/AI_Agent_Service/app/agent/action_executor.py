@@ -193,7 +193,7 @@ class ActionExecutor:
                 
                 # ✅ FIXED: Return with source_info included
                 return {
-                    "note_creation_result": f"✅ **Note Created Successfully!**\n\n📝 **Title:** {title}\n📄 **Content Length:** {len(content)} characters\n📅 **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}{source_info}\n\n✨ Your research has been saved for future reference!",
+                    "note_creation_result": f"✅ **Note Created Successfully!**\n **Title:** {title}\n **Content Length:** {len(content)} characters\n **Created:** {datetime.now().strftime('%Y-%m-%d %H:%M')}{source_info}\n Your research has been saved for future reference!",
                     "action_completed": True,
                     "note_id": note_id,
                     "content_length": len(content),
@@ -418,7 +418,7 @@ class ActionExecutor:
                 follow_up_suggestions = []
                 
                 return {
-                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\ **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}\n These atoms are now ready for future learning and knowledge connections!",
+                    "atoms_extraction_result": f"✅ **Knowledge Atoms Extracted & Saved!**\n **{atoms_count} atoms** successfully extracted and **{saved_count} atoms** saved to your knowledge base.\n **What atoms contain:**\n- Key concepts and definitions\n- Important relationships\n- Structured knowledge chunks\n- Contextual information{atoms_preview}{source_info}{save_status}",
                     "action_completed": True,
                     "atoms_count": atoms_count,
                     "atoms_saved": saved_count,
