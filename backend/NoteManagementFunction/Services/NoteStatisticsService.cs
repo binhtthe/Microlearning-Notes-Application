@@ -1055,12 +1055,6 @@ namespace NoteManagementFunction.Services
         {
             Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Analyzing {attempts.Count} attempts and {sessions.Count} sessions for atom {atomId}");
 
-            if (!attempts.Any() && !sessions.Any())
-            {
-                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: No attempts or sessions found - not_started");
-                return "not_started";
-            }
-
             // Filter out invalid attempts based on level constraints
             var validAttempts = ValidateAttempts(attempts);
 
@@ -1087,11 +1081,25 @@ namespace NoteManagementFunction.Services
             }
 
             // If there are attempts but no failures and no completion, it's in progress
-            // BUT only if the user has actually started reviewing this atom (has attempts)
             if (validAttempts.Any())
             {
                 Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Has {validAttempts.Count} attempts but no completion/failure - in_progress");
                 return "in_progress";
+            }
+
+            // Check if there are any questions generated for this atom (including unanswered ones)
+            // This covers the case where a user generated a question but didn't answer it before pausing
+            if (HasGeneratedQuestionsForAtom(atomId))
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: No attempts but has generated questions - in_progress");
+                return "in_progress";
+            }
+
+            // If no attempts, no sessions, and no generated questions, then it's truly not started
+            if (!attempts.Any() && !sessions.Any())
+            {
+                Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: No attempts, sessions, or generated questions - not_started");
+                return "not_started";
             }
 
             Console.WriteLine($"[DEBUG] DetermineReviewStatusFromUnifiedData: Default case - not_started");
@@ -1103,7 +1111,7 @@ namespace NoteManagementFunction.Services
         /// An atom is in progress if:
         /// 1. User paused at this atom's index in an active/paused session, AND
         /// 2. The atom hasn't failed at any level, AND
-        /// 3. The user has actually started reviewing this atom (has attempts)
+        /// 3. The user has actually started reviewing this atom (has attempts OR has generated questions)
         /// </summary>
         private bool IsAtomInProgress(string atomId, List<UnifiedReviewSession> sessions, List<UnifiedAttempt> attempts)
         {
@@ -1127,18 +1135,23 @@ namespace NoteManagementFunction.Services
                     var currentAtom = session.AtomProgresses[session.CurrentAtomIndex];
                     if (currentAtom.AtomId == atomId)
                     {
-                        // IMPORTANT: Only mark as "in progress" if the user has actually started this atom
-                        // (i.e., has attempts). Being at the pause position doesn't mean it's in progress
-                        // if the user hasn't actually started reviewing it yet.
+                        // Check if the user has actually started this atom:
+                        // 1. Has attempts (answered questions), OR
+                        // 2. Has generated questions (even if unanswered)
                         var validAttempts = ValidateAttempts(attempts);
-                        if (validAttempts.Any())
+                        bool hasAttempts = validAttempts.Any();
+
+                        // Check if there are any questions generated for this atom (including unanswered ones)
+                        bool hasGeneratedQuestions = HasGeneratedQuestionsForAtom(atomId);
+
+                        if (hasAttempts || hasGeneratedQuestions)
                         {
-                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) and has {validAttempts.Count} attempts - in progress");
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) - has {validAttempts.Count} attempts and {(hasGeneratedQuestions ? "has" : "no")} generated questions - in progress");
                             return true;
                         }
                         else
                         {
-                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) but has no attempts - not started yet");
+                            Console.WriteLine($"[DEBUG] IsAtomInProgress: User paused at atom {atomId} (index {session.CurrentAtomIndex}) but has no attempts or generated questions - not started yet");
                             return false;
                         }
                     }
@@ -1147,6 +1160,54 @@ namespace NoteManagementFunction.Services
 
             Console.WriteLine($"[DEBUG] IsAtomInProgress: Atom {atomId} is not at current pause position in any session");
             return false;
+        }
+
+        /// <summary>
+        /// Check if there are any questions generated for this atom (including unanswered ones)
+        /// This helps determine if the user has started working on an atom even if they haven't submitted answers yet
+        /// </summary>
+        private bool HasGeneratedQuestionsForAtom(string atomId)
+        {
+            try
+            {
+                Console.WriteLine($"[DEBUG] HasGeneratedQuestionsForAtom: Checking for generated questions for atom {atomId}");
+
+                // Query each level separately using the AtomId_Level-QuestionSequence-index GSI
+                var levels = new[] { 1, 2, 3 };
+
+                foreach (var level in levels)
+                {
+                    var atomLevelKey = $"{atomId}#{level}";
+
+                    var queryRequest = new QueryRequest
+                    {
+                        TableName = _unifiedSessionQuestionsTableName,
+                        IndexName = "AtomId_Level-QuestionSequence-index",
+                        KeyConditionExpression = "AtomId_Level = :atomLevel",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":atomLevel", new AttributeValue { S = atomLevelKey } }
+                        },
+                        Limit = 1 // We only need to know if any questions exist
+                    };
+
+                    var response = _dynamoDbClient.QueryAsync(queryRequest).Result;
+                    if (response.Items.Count > 0)
+                    {
+                        Console.WriteLine($"[DEBUG] HasGeneratedQuestionsForAtom: Found {response.Items.Count} questions for atom {atomId} level {level}");
+                        return true;
+                    }
+                }
+
+                Console.WriteLine($"[DEBUG] HasGeneratedQuestionsForAtom: No questions found for atom {atomId}");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] HasGeneratedQuestionsForAtom: Error checking questions for atom {atomId}: {ex.Message}");
+                // If we can't check, assume no questions to avoid false positives
+                return false;
+            }
         }
 
         /// <summary>
