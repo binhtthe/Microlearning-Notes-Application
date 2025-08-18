@@ -31,7 +31,7 @@ export default function LogoutPage() {
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('userRole');
         }
-        router.push("/login");
+        router.push("/");
       }
     };
 

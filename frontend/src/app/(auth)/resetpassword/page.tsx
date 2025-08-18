@@ -10,7 +10,6 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [emailError, setEmailError] = useState('')
-  const [isEmailValid, setIsEmailValid] = useState(false)
 
   // Email validation function
   const validateEmail = (email: string): boolean => {
@@ -37,35 +36,11 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  // Handle email input change
-  const handleEmailChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle email input change (no real-time validation or existence check)
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value
     setEmail(value)
     setEmailError('')
-    setIsEmailValid(false)
-
-    // Real-time validation
-    if (value.length === 0) {
-      setEmailError('')
-      return
-    }
-
-    if (!validateEmail(value)) {
-      setEmailError('Please enter a valid email address')
-      return
-    }
-
-    // Check if email exists (debounced)
-    const timeoutId = setTimeout(async () => {
-      const exists = await checkEmailExists(value)
-      if (!exists) {
-        setEmailError('Email not found in our system')
-      } else {
-        setIsEmailValid(true)
-      }
-    }, 1000)
-
-    return () => clearTimeout(timeoutId)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -109,7 +84,6 @@ export default function ForgotPasswordPage() {
       toast.success(res.data.message || 'Password reset instructions sent to your email.')
       setEmail('')
       setEmailError('')
-      setIsEmailValid(false)
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const msg = error.response?.data?.message || 'Reset failed'
@@ -163,12 +137,8 @@ export default function ForgotPasswordPage() {
                   value={email}
                   onChange={handleEmailChange}
                   placeholder="you@example.com"
-                  className={`mt-1 w-full border rounded-lg px-4 py-2 pr-10 focus:outline-none focus:ring-2 transition ${
-                    emailError
-                      ? 'border-red-500 focus:ring-red-500'
-                      : isEmailValid
-                      ? 'border-green-500 focus:ring-green-500'
-                      : 'border-gray-300 focus:ring-purple-500'
+                  className={`mt-1 w-full border rounded-lg px-4 py-2 pr-10 focus:outline-none focus:ring-0 transition ${
+                    emailError ? 'border-red-500 focus:ring-red-500' : 'border-gray-300 focus:ring-purple-500'
                   }`}
                   required
                 />
@@ -180,14 +150,6 @@ export default function ForgotPasswordPage() {
                         <path
                           fillRule="evenodd"
                           d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    ) : isEmailValid ? (
-                      <svg className="h-5 w-5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
                           clipRule="evenodd"
                         />
                       </svg>
@@ -212,9 +174,9 @@ export default function ForgotPasswordPage() {
 
             <button
               type="submit"
-              disabled={loading || !isEmailValid}
+              disabled={loading}
               className={`w-full font-semibold py-2 rounded-lg shadow-md transition ${
-                loading || !isEmailValid
+                loading
                   ? 'bg-gray-400 text-gray-600 cursor-not-allowed'
                   : 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white hover:shadow-lg hover:from-purple-600 hover:to-indigo-600'
               }`}

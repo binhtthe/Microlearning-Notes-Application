@@ -13,6 +13,7 @@ export default function HeroSection({ isVisible}: HeroSectionProps) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [duration, setDuration] = useState(0)
   const [currentTime, setCurrentTime] = useState(0)
+  const [showVideo, setShowVideo] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
   useEffect(() => {
@@ -116,6 +117,7 @@ export default function HeroSection({ isVisible}: HeroSectionProps) {
               </Link>
               <button
                 onClick={() => {
+                  setShowVideo(true)
                   setIsPlaying(true)
                   const el = document.getElementById('demo-section')
                   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -140,16 +142,19 @@ export default function HeroSection({ isVisible}: HeroSectionProps) {
 
           {/* Right Column - Demo Video */}
           <div id="demo-section" className={`transition-all duration-1000 delay-300 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
-            {isPlaying ? (
+            {showVideo ? (
               <div id="demo-wrapper" className="group relative rounded-2xl shadow-2xl border border-indigo-200/40 overflow-hidden bg-black">
                 <video
                   id="demo-video"
                   ref={videoRef}
-                  className="w-full h-full aspect-video"
+                  className="w-full h-full aspect-video cursor-pointer"
                   autoPlay
                   playsInline
+                  onClick={togglePlay}
                   onTimeUpdate={handleTimeUpdate}
                   onLoadedMetadata={handleLoadedMetadata}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
                   poster="/images/demo-poster.jpg"
                 >
                   <source src="/videos/demo.mp4" type="video/mp4" />
@@ -190,20 +195,15 @@ export default function HeroSection({ isVisible}: HeroSectionProps) {
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
                   </button>
                 </div>
-
-                {/* Decorative atoms */}
-                <div className="absolute top-5 right-5 flex gap-2 pointer-events-none">
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 animate-pulse"></span>
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 animate-ping"></span>
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 animate-bounce"></span>
-                </div>
+                
+                {/* decorative atoms removed */}
               </div>
             ) : (
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => setIsPlaying(true)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setIsPlaying(true) }}
+                onClick={() => { setShowVideo(true); setIsPlaying(true) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setShowVideo(true); setIsPlaying(true) } }}
                 className="relative rounded-2xl shadow-2xl border border-indigo-200/40 overflow-hidden bg-gradient-to-br from-indigo-900 via-indigo-700 to-gray-900 aspect-video flex flex-col items-center justify-center cursor-pointer"
               >
                 <div className="w-24 h-24 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center shadow-lg mb-6 relative overflow-hidden animate-pulse">
