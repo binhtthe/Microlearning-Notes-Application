@@ -42,35 +42,67 @@ namespace NoteManagementFunction.Handlers
             try
             {
                 _context.Logger.LogInformation($"[ClearNoteReviewData] Processing request to clear review data");
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Request path: {request.RequestContext?.Http?.Path}");
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Path parameters: {string.Join(", ", request.PathParameters?.Select(kv => $"{kv.Key}={kv.Value}") ?? new string[0])}");
 
                 // Extract and validate noteId
                 if (!request.PathParameters.TryGetValue("noteId", out var noteId) || string.IsNullOrEmpty(noteId))
                 {
+                    _context.Logger.LogError($"[ClearNoteReviewData] Note ID not found in path parameters");
                     return CreateErrorResponse(400, "Note ID is required");
                 }
 
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Extracted noteId: {noteId}");
+
                 // Get userId from request (JWT or x-user-id header)
                 var userId = AuthHelper.GetUserIdFromRequest(request);
+                _context.Logger.LogInformation($"[ClearNoteReviewData] UserId from JWT: {userId}");
 
                 // Fallback to x-user-id header if JWT authentication fails
                 if (string.IsNullOrEmpty(userId) && request.Headers?.TryGetValue("x-user-id", out var headerUserId) == true)
                 {
                     userId = headerUserId;
+                    _context.Logger.LogInformation($"[ClearNoteReviewData] UserId from header: {userId}");
                 }
 
                 if (string.IsNullOrEmpty(userId))
                 {
+                    _context.Logger.LogError($"[ClearNoteReviewData] No user ID found in request");
                     return CreateErrorResponse(401, "User authentication required");
                 }
 
                 _context.Logger.LogInformation($"[ClearNoteReviewData] Clearing review data for note: {noteId}, user: {userId}");
 
                 // Verify note exists and belongs to user
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Checking if note exists and belongs to user...");
                 var note = await _noteService.GetNoteByIdAsync(noteId, userId);
                 if (note == null)
                 {
-                    return CreateErrorResponse(404, "Note not found or access denied");
+                    _context.Logger.LogError($"[ClearNoteReviewData] Note not found or access denied for noteId: {noteId}, userId: {userId}");
+
+                    // Try to check if note exists at all (without user restriction) for better error message
+                    try
+                    {
+                        var noteWithoutUser = await _noteService.GetNoteByIdAsync(noteId);
+                        if (noteWithoutUser != null)
+                        {
+                            _context.Logger.LogError($"[ClearNoteReviewData] Note exists but belongs to different user. Note owner: {noteWithoutUser.UserId}, Requesting user: {userId}");
+                            return CreateErrorResponse(403, "Access denied: Note belongs to a different user");
+                        }
+                        else
+                        {
+                            _context.Logger.LogError($"[ClearNoteReviewData] Note does not exist: {noteId}");
+                            return CreateErrorResponse(404, "Note not found");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _context.Logger.LogError($"[ClearNoteReviewData] Error checking note existence: {ex.Message}");
+                        return CreateErrorResponse(404, "Note not found or access denied");
+                    }
                 }
+
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Note found: {note.Title}");
 
                 // Get all atoms for this note
                 var atoms = await _atomRepository.GetByNoteIdAsync(noteId, includeDeleted: false);
@@ -283,10 +315,7 @@ namespace NoteManagementFunction.Handlers
             {
                 StatusCode = 200,
                 Body = JsonHelper.Serialize(new { success = true, data = data }),
-                Headers = new Dictionary<string, string>
-                {
-                    { "Content-Type", "application/json" }
-                }
+                Headers = GetCorsHeaders()
             };
         }
 
@@ -296,10 +325,18 @@ namespace NoteManagementFunction.Handlers
             {
                 StatusCode = statusCode,
                 Body = JsonHelper.Serialize(new { success = false, message = message }),
-                Headers = new Dictionary<string, string>
-                {
-                    { "Content-Type", "application/json" }
-                }
+                Headers = GetCorsHeaders()
+            };
+        }
+
+        private Dictionary<string, string> GetCorsHeaders()
+        {
+            return new Dictionary<string, string>
+            {
+                { "Content-Type", "application/json" },
+                { "Access-Control-Allow-Origin", "*" },
+                { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
+                { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" }
             };
         }
     }
