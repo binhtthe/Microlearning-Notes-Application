@@ -253,7 +253,10 @@ namespace ReviewSystemFunction.Services.Unified
                     },
 
                     // Enhanced metadata
-                    Metadata = aiEvaluation.Metadata ?? new Dictionary<string, object>()
+                    Metadata = aiEvaluation.Metadata ?? new Dictionary<string, object>(),
+
+                    // Evaluation metadata from Level 3 Evaluation Function
+                    EvaluationMetadata = aiEvaluation.EvaluationMetadata ?? new EvaluationMetadata()
                 };
 
                 return evaluationResult;
@@ -1358,6 +1361,17 @@ namespace ReviewSystemFunction.Services.Unified
                 errors.Add($"Invalid nextAction: '{response.NextAction}' (must be 'continue' or 'retry')");
             }
 
+            // Validate evaluation metadata if present
+            if (response.EvaluationMetadata != null)
+            {
+                if (response.EvaluationMetadata.TextSimilarity < 0 || response.EvaluationMetadata.TextSimilarity > 1)
+                {
+                    context.Logger.LogWarning($"[UnifiedEval] Text similarity out of range: {response.EvaluationMetadata.TextSimilarity}");
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval] Evaluation metadata present: QuestionId={response.EvaluationMetadata.QuestionId}, TextSimilarity={response.EvaluationMetadata.TextSimilarity:F3}");
+            }
+
             if (errors.Any())
             {
                 var errorMessage = $"Level 3 evaluation response validation failed: {string.Join("; ", errors)}";
@@ -2202,6 +2216,12 @@ Respond in JSON format:
                 response.MissingAspects = ExtractStringList(apiResult, "missingAspects");
                 response.Improvements = ExtractStringList(apiResult, "improvements");
 
+                // Parse evaluation metadata if available
+                if (apiResult.TryGetProperty("evaluationMetadata", out var metadataElement))
+                {
+                    response.EvaluationMetadata = ParseEvaluationMetadata(metadataElement, context);
+                }
+
                 // Fallback to legacy fields if enhanced fields are not available
                 if (response.CorrectAspects?.Count == 0)
                 {
@@ -2410,11 +2430,11 @@ Respond in JSON format:
                 }
 
                 // Parse metadata if present
-                if (apiResult.TryGetProperty("metadata", out var metadataElement) &&
-                    metadataElement.ValueKind == JsonValueKind.Object)
+                if (apiResult.TryGetProperty("metadata", out var generalMetadataElement) &&
+                    generalMetadataElement.ValueKind == JsonValueKind.Object)
                 {
                     response.Metadata = new Dictionary<string, object>();
-                    foreach (var property in metadataElement.EnumerateObject())
+                    foreach (var property in generalMetadataElement.EnumerateObject())
                     {
                         response.Metadata[property.Name] = property.Value.ToString();
                     }
@@ -2512,6 +2532,66 @@ Respond in JSON format:
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Parse evaluation metadata from Level 3 Evaluation Function response
+        /// </summary>
+        private EvaluationMetadata ParseEvaluationMetadata(JsonElement metadataElement, ILambdaContext context)
+        {
+            try
+            {
+                var metadata = new EvaluationMetadata();
+
+                if (metadataElement.TryGetProperty("questionId", out var questionIdElement))
+                {
+                    metadata.QuestionId = questionIdElement.GetString() ?? "";
+                }
+
+                if (metadataElement.TryGetProperty("evaluationTime", out var evaluationTimeElement))
+                {
+                    metadata.EvaluationTime = evaluationTimeElement.GetString() ?? "";
+                }
+
+                if (metadataElement.TryGetProperty("textSimilarity", out var textSimilarityElement) &&
+                    textSimilarityElement.TryGetDouble(out var textSimilarity))
+                {
+                    metadata.TextSimilarity = textSimilarity;
+                }
+
+                if (metadataElement.TryGetProperty("penaltyApplied", out var penaltyAppliedElement))
+                {
+                    metadata.PenaltyApplied = penaltyAppliedElement.GetBoolean();
+                }
+
+                if (metadataElement.TryGetProperty("evaluationMethod", out var evaluationMethodElement))
+                {
+                    metadata.EvaluationMethod = evaluationMethodElement.GetString() ?? "";
+                }
+
+                if (metadataElement.TryGetProperty("modelVersion", out var modelVersionElement))
+                {
+                    metadata.ModelVersion = modelVersionElement.GetString() ?? "";
+                }
+
+                // Parse additional data as a dictionary
+                foreach (var property in metadataElement.EnumerateObject())
+                {
+                    if (!new[] { "questionId", "evaluationTime", "textSimilarity", "penaltyApplied", "evaluationMethod", "modelVersion" }.Contains(property.Name))
+                    {
+                        metadata.AdditionalData[property.Name] = property.Value.ToString();
+                    }
+                }
+
+                context.Logger.LogInformation($"[UnifiedEval] Parsed evaluation metadata: QuestionId={metadata.QuestionId}, TextSimilarity={metadata.TextSimilarity:F3}, PenaltyApplied={metadata.PenaltyApplied}");
+
+                return metadata;
+            }
+            catch (Exception ex)
+            {
+                context.Logger.LogError($"[UnifiedEval] Error parsing evaluation metadata: {ex.Message}");
+                return new EvaluationMetadata();
+            }
         }
 
         /// <summary>

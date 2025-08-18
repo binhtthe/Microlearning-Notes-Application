@@ -432,7 +432,7 @@ export function Level3IntegratedInterface({
 
   // Main render logic - Combined interface showing both difficulty selection and question content
   return (
-    <div className="h-screen overflow-hidden">
+    <div className="min-h-screen">
       {/* Show feedback in full screen when available */}
       {showFeedback && feedback ? (
         renderFeedbackInterface()
@@ -440,11 +440,11 @@ export function Level3IntegratedInterface({
         <div className="h-full">
 
           {/* Main Content Area */}
-          <div className="max-w-7xl mx-auto h-full">
+          <div className="max-w-7xl mx-auto min-h-full">
             {/* Show initial full difficulty selection if no difficulty selected AND no current question */}
             {(!selectedDifficulty && !currentQuestion) ? (
-              <div className="bg-white rounded-3xl h-full overflow-hidden flex flex-col">
-                <div className="flex-1 p-4 overflow-y-auto">
+              <div className="bg-white rounded-3xl min-h-screen flex flex-col">
+                <div className="flex-1 p-4">
                   {renderDifficultySelection(false)}
                   
                   {/* Bottom Info - moved inside main content */}
@@ -468,19 +468,19 @@ export function Level3IntegratedInterface({
             ) : (
               /* Split-screen layout: Difficulty selection + Question content */
               /* Show this when we have selectedDifficulty OR when we have a currentQuestion (for resume scenarios) */
-              <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 min-h-full">
                 {/* Left: Compact Difficulty Selection - Hide when loading */}
                 {(!isLoading || isSubmitting) && (!isSwappingQuestion || isSubmitting) && (
-                  <div className="lg:col-span-1 h-full">
-                    <div className="h-full overflow-y-auto">
+                  <div className="lg:col-span-1">
+                    <div className="sticky top-4">
                       {renderDifficultySelection(true)}
                     </div>
                   </div>
                 )}
 
                 {/* Right: Question Content - Full width when loading */}
-                <div className={`${(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? 'lg:col-span-4' : 'lg:col-span-3'} h-full`}>
-                  <div className="bg-white rounded-2xl overflow-hidden h-full flex flex-col">
+                <div className={`${(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? 'lg:col-span-4' : 'lg:col-span-3'}`}>
+                  <div className="bg-white rounded-2xl overflow-hidden flex flex-col min-h-screen">
                     {(isLoading && !isSubmitting) || (isSwappingQuestion && !isSubmitting) ? (
                       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
                         <div className="text-center">
@@ -499,7 +499,7 @@ export function Level3IntegratedInterface({
                         </div>
                       </div>
                     ) : currentQuestion ? (
-                      <div className="flex-1 overflow-y-auto">
+                      <div className="flex-1">
                         <div className="p-4">
                           <SimplifiedLevel3Display
                             question={currentQuestion}

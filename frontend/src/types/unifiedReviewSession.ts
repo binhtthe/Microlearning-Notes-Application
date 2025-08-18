@@ -163,6 +163,13 @@ export interface UnifiedSessionState {
     explanation?: string;
     score?: number;
     evaluationLevel?: string;
+    // Level 3 enhanced feedback fields
+    correctAspects?: string[];
+    incorrectAspects?: string[];
+    missingAspects?: string[];
+    improvements?: string[];
+    // Evaluation metadata
+    evaluationMetadata?: EvaluationMetadata;
   } | null;
 
   // Session progress
@@ -205,4 +212,47 @@ export interface UnifiedSessionResponse {
   // Session type and note ID for navigation
   sessionType?: string;
   noteId?: string;
+}
+
+// Evaluation metadata interface for Level 3 evaluations
+export interface EvaluationMetadata {
+  questionId?: string;
+  evaluationTime?: string;
+  textSimilarity?: number;
+  penaltyApplied?: boolean;
+  evaluationMethod?: string;
+  modelVersion?: string;
+  additionalData?: Record<string, unknown>;
+}
+
+// Enhanced evaluation result interface for Level 3
+export interface Level3EvaluationResult {
+  isCorrect: boolean;
+  score: number;
+  feedback: string;
+  detailedFeedback: string;
+  correctAspects: string[];
+  incorrectAspects: string[];
+  missingAspects: string[];
+  improvements: string[];
+  evaluationMetadata?: EvaluationMetadata;
+  // Additional Level 3 fields
+  conceptualUnderstanding?: number;
+  appliedThinking?: number;
+  depthAndQuality?: number;
+  communication?: number;
+  knowledgeGaps?: string[];
+  teacherComment?: string;
+  studyRecommendations?: string[];
+  conceptsToReview?: string[];
+  practiceActivities?: string[];
+  evaluationReasoning?: string;
+}
+
+// API Error response interface
+export interface ApiErrorResponse {
+  success: boolean;
+  message: string;
+  error?: string;
+  timestamp: string;
 }

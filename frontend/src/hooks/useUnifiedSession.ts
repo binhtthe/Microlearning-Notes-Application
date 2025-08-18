@@ -174,6 +174,8 @@ export interface UnifiedEvaluationResult {
   practiceActivities?: string[];
   evaluationReasoning?: string;
   metadata?: Record<string, unknown>;
+  // Evaluation metadata from Level 3 Evaluation Function
+  evaluationMetadata?: EvaluationMetadata;
   detailedAnalysis?: {
     scoreBreakdown?: {
       overallScore: number;
@@ -193,6 +195,17 @@ export interface UnifiedEvaluationResult {
     };
     recommendations?: string[];
   };
+}
+
+// Evaluation metadata interface for Level 3 evaluations
+export interface EvaluationMetadata {
+  questionId?: string;
+  evaluationTime?: string;
+  textSimilarity?: number;
+  penaltyApplied?: boolean;
+  evaluationMethod?: string;
+  modelVersion?: string;
+  additionalData?: Record<string, unknown>;
 }
 
 export interface UnifiedSessionMetrics {
@@ -1026,6 +1039,7 @@ export function useUnifiedSession(sessionId?: string) {
         currentQuestionId: state.currentQuestion?.questionId,
         currentQuestionPreview: currentQuestionText?.substring(0, 100) + '...',
         swapCount: state.questionSwapCount,
+        difficulty: state.selectedDifficulty || 'medium',
         atomId: state.currentAtom.atomId,
         sessionId: state.sessionId
       });
@@ -1038,6 +1052,8 @@ export function useUnifiedSession(sessionId?: string) {
         atomId: state.currentAtom.atomId,
         level: 3,
         questionType: 'application',
+        // CRITICAL: Maintain the same difficulty level when swapping questions
+        difficulty: state.selectedDifficulty || 'medium',
         // Pass previous question for uniqueness
         previousQuestion: currentQuestionText,
         forceUnique: true,
@@ -1057,6 +1073,7 @@ export function useUnifiedSession(sessionId?: string) {
         isDifferentFromPrevious: isDifferent,
         isDifferentQuestionId: state.currentQuestion?.questionId !== newQuestion?.questionId,
         swapCount: state.questionSwapCount + 1,
+        difficulty: state.selectedDifficulty || 'medium',
         atomId: state.currentAtom.atomId,
         sessionId: state.sessionId
       });
@@ -1643,7 +1660,8 @@ export function useUnifiedSession(sessionId?: string) {
                   await unifiedReviewService.generateQuestion(state.sessionId, {
                     atomId: state.currentAtom.atomId,
                     level: currentLevel,
-                    questionType: currentLevel === 2 ? 'expression' : 'application'
+                    questionType: currentLevel === 2 ? 'expression' : 'application',
+                    difficulty: currentLevel === 3 ? (state.selectedDifficulty || 'medium') : undefined
                   });
                 }
                 
@@ -2046,7 +2064,7 @@ export function useUnifiedSession(sessionId?: string) {
               atomId: state.currentAtom.atomId,
               level: state.currentAtom.currentLevel,
               questionType: state.currentAtom.currentLevel === 2 ? 'expression' : 'application',
-              difficulty: state.currentAtom.currentLevel === 3 ? 'medium' as const : undefined
+              difficulty: state.currentAtom.currentLevel === 3 ? (state.selectedDifficulty || 'medium') : undefined
             };
 
             await unifiedReviewService.generateQuestion(state.sessionId, generateRequest);
