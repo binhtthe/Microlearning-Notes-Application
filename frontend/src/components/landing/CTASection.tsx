@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Users } from 'lucide-react'
+import { ArrowRight} from 'lucide-react'
 import Link from 'next/link'
 
 export default function CTASection() {

@@ -31,10 +31,10 @@ export default function ChangePasswordSection() {
     return localStorage.getItem('token')
   }
 
-  const clearStorage = () => {
-    if (!isClient || typeof window === 'undefined') return
-    localStorage.clear()
-  }
+  // const clearStorage = () => {
+  //   if (!isClient || typeof window === 'undefined') return
+  //   localStorage.clear()
+  // }
 
   const validatePassword = (password: string): string | null => {
     if (!password) return "Password is required"

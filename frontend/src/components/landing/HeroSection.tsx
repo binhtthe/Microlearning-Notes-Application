@@ -9,7 +9,7 @@ interface HeroSectionProps {
   setIsLogin: (value: boolean) => void
 }
 
-export default function HeroSection({ isVisible, isLogin: _isLogin, setIsLogin: _setIsLogin }: HeroSectionProps) {
+export default function HeroSection({ isVisible}: HeroSectionProps) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [duration, setDuration] = useState(0)
   const [currentTime, setCurrentTime] = useState(0)

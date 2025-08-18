@@ -12,7 +12,7 @@ interface LanguageSectionProps {
 }
 
 const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
-  const { t, language, setLanguage } = useTranslation();
+  const {language, setLanguage } = useTranslation();
   const { showNotification, notifications, removeNotification } = useNotifications();
   
   // State to store temporarily selected language (not saved yet)
