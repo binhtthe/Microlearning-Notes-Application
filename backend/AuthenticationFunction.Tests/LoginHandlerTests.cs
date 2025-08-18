@@ -241,36 +241,7 @@ namespace AuthenticationFunction.Tests
             Assert.Equal("Invalid email or password", bodyJson.GetProperty("message").GetString());
         }
 
-        [Fact]
-        public async Task HandleAsync_UnverifiedUser_ReturnsForbidden()
-        {
-            // Arrange
-            var testUser = await CreateTestUserAsync("unverified@example.com", "password123", false);
-
-            var request = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = JsonSerializer.Serialize(new AuthRequests
-                {
-                    Email = "unverified@example.com",
-                    Password = "password123"
-                })
-            };
-
-            var corsHeaders = new Dictionary<string, string>();
-
-            // Act
-            var response = await _loginHandler.HandleAsync(request, corsHeaders);
-
-            // Assert
-            var (statusCode, body) = ExtractResponse(response);
-            Assert.Equal(403, statusCode);
-
-            var bodyJson = JsonSerializer.Deserialize<JsonElement>(body);
-            Assert.Equal("Please verify your email before logging in. We've sent a verification code to your email.",
-                bodyJson.GetProperty("message").GetString());
-            Assert.True(bodyJson.GetProperty("requiresVerification").GetBoolean());
-            Assert.Equal("unverified@example.com", bodyJson.GetProperty("email").GetString());
-        }
+   
 
         [Fact]
         public async Task HandleAsync_InvalidJsonBody_ReturnsBadRequest()

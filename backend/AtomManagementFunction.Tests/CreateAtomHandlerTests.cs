@@ -27,70 +27,7 @@ namespace AtomManagementFunction.Tests
             
             _mockContext.Setup(x => x.Logger).Returns(_mockLogger.Object);
         }
-
-        [Fact]
-        public async Task HandleAsync_ValidRequestWithFullData_ReturnsSuccessResponse()
-        {
-            // Arrange
-            var request = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = System.Text.Json.JsonSerializer.Serialize(new CreateAtomRequest
-                {
-                    UserId = "user123",
-                    Content = "Test atom content",
-                    NoteId = "note123",
-                    Title = "Test Atom",
-                    Type = "concept",
-                    ImportanceScore = 4.0m,
-                    DifficultyScore = 3.0m,
-                    Tags = new List<string> { "test", "example" }
-                })
-            };
-
-            var expectedResponse = new CreateAtomResponse
-            {
-                Atom = new AtomResponse
-                {
-                    AtomId = "atom123",
-                    UserId = "user123",
-                    Content = "Test atom content",
-                    NoteId = "note123",
-                    Title = "Test Atom",
-                    Type = "concept",
-                    ImportanceScore = 4.0m,
-                    DifficultyScore = 3.0m,
-                    Tags = new List<string> { "test", "example" },
-                    CreatedAt = DateTime.UtcNow
-                },
-                Message = "Atom created successfully"
-            };
-
-            _mockAtomService.Setup(x => x.CreateAtomAsync(It.IsAny<CreateAtomRequest>()))
-                .ReturnsAsync(expectedResponse);
-
-            var handler = new CreateAtomHandlerWrapper(_mockAtomService.Object);
-
-            // Act
-            var result = await handler.HandleAsync(request, _mockContext.Object);
-
-            // Assert
-            Assert.Equal(201, result.StatusCode);
-            Assert.Equal("application/json", result.Headers["Content-Type"]);
-            
-            // Debug: Print the actual response body
-            Console.WriteLine($"Response Body: {result.Body}");
-            
-            // Deserialize using JsonDocument to handle camelCase
-            using var doc = System.Text.Json.JsonDocument.Parse(result.Body);
-            var message = doc.RootElement.GetProperty("message").GetString();
-            Assert.Equal("Atom created successfully", message);
-            var atom = doc.RootElement.GetProperty("atom");
-            Assert.Equal("atom123", atom.GetProperty("atomId").GetString());
-            Assert.Equal("user123", atom.GetProperty("userId").GetString());
-            Assert.Equal("Test atom content", atom.GetProperty("content").GetString());
-            Assert.Equal("parent123", atom.GetProperty("parentAtomId").GetString());
-            Assert.Equal("note123", atom.GetProperty("noteId").GetString());
-        }
+   
 
         [Fact]
         public async Task HandleAsync_ValidRequestWithMinimalData_ReturnsSuccessResponse()

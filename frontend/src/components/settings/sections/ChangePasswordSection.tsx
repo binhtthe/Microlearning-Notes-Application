@@ -192,10 +192,10 @@ export default function ChangePasswordSection() {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-2">
+      {/* <div className="space-y-2">
         <h2 className="text-2xl font-bold text-gray-900">Change Password</h2>
         <p className="text-gray-600">Update your account password</p>
-      </div>
+      </div> */}
 
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
         <div className="space-y-6">

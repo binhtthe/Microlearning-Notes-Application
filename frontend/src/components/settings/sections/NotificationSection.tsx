@@ -95,7 +95,7 @@ const NotificationSection: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="border-b border-gray-200 pb-4">
+      {/* <div className="border-b border-gray-200 pb-4">
         <h2 className="text-2xl font-bold text-gray-900 flex items-center">
           <Bell className="w-6 h-6 mr-3 text-blue-600" />
           Notification Settings
@@ -103,7 +103,7 @@ const NotificationSection: React.FC = () => {
         <p className="text-gray-600 mt-2">
           Customize when and how you receive notifications to optimize your learning experience.
         </p>
-      </div>
+      </div> */}
 
       {/* Message */}
       {message && (

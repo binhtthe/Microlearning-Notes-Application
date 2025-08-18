@@ -108,14 +108,14 @@ const LanguageSection: React.FC<LanguageSectionProps> = ({ onClose }) => {
   return (
     <div className="space-y-8">
       {/* Header Section */}
-      <div className="space-y-2">
+      {/* <div className="space-y-2">
         <h2 className="text-2xl font-bold text-[var(--foreground)]">
           {t('language.settings')}
         </h2>
         <p className="text-[var(--muted)]">
           {t('language.description')}
         </p>
-      </div>
+      </div> */}
 
       {/* Settings Card */}
       <div className="bg-[var(--card)] p-6 rounded-xl border border-[var(--border)] shadow-sm">

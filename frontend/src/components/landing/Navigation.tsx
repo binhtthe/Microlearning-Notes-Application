@@ -29,7 +29,7 @@ export default function Navigation({ setIsLogin }: NavigationProps) {
             <a href="#features" className="text-gray-600 hover:text-indigo-600 transition-colors">Features</a>
             <a href="#how-it-works" className="text-gray-600 hover:text-indigo-600 transition-colors">How it Works</a>
             <a href="#testimonials" className="text-gray-600 hover:text-indigo-600 transition-colors">Reviews</a>
-            <a href="#pricing" className="text-gray-600 hover:text-indigo-600 transition-colors">Pricing</a>
+          
           </div>
 
           {/* CTA Buttons */}

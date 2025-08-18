@@ -93,10 +93,10 @@ const PreferenceSection = () => {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-2">
+      {/* <div className="space-y-2">
         <h2 className="text-2xl font-bold text-gray-900">Preference Settings</h2>
         <p className="text-gray-600">Customize your application preferences</p>
-      </div>
+      </div> */}
       <div className="grid gap-8">
         {/* Appearance */}
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">

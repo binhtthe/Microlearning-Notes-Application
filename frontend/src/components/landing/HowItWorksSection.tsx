@@ -10,9 +10,9 @@ export default function HowItWorksSection() {
           <h2 className="text-4xl font-bold text-gray-900 mb-4">
             Master Any Subject in 3 Simple Steps
           </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+          {/* <p className="text-xl text-gray-600 max-w-3xl mx-auto">
             Our scientifically-proven approach breaks down complex learning into manageable, effective steps
-          </p>
+          </p> */}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

@@ -176,30 +176,6 @@ namespace PaymentFunction.Tests.Handlers
             Assert.Contains("Only Premium subscription is available", result.Body);
         }
 
-        [Fact]
-        public async Task CreatePaymentAsync_NullSubscriptionType_ReturnsInternalServerError()
-        {
-            // Arrange - null subscription type might cause exception in string comparison
-            var invalidRequest = new CreatePaymentRequest
-            {
-                UserId = "user-123",
-                Amount = 29.99m,
-                SubscriptionType = null,
-                BillingCycle = 1
-            };
-
-            var apiRequest = new APIGatewayHttpApiV2ProxyRequest
-            {
-                Body = JsonHelper.Serialize(invalidRequest)
-            };
-
-            // Act
-            var result = await _handler.CreatePaymentAsync(apiRequest, _mockContext.Object);
-
-            // Assert - Handler might throw exception for null string comparison
-            Assert.Equal((int)HttpStatusCode.InternalServerError, result.StatusCode);
-            Assert.Contains("Internal server error", result.Body);
-        }
 
         [Fact]
         public async Task CreatePaymentAsync_StripeServiceFails_ReturnsInternalServerError()

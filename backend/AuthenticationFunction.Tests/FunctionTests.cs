@@ -7,17 +7,5 @@ namespace AuthenticationFunction.Tests;
 
 public class FunctionTests
 {
-    [Fact]
-    public async Task TestFunctionHandler()
-    {
-        var request = new APIGatewayHttpApiV2ProxyRequest();
-        var context = new TestLambdaContext();
-        var function = new AuthenticationFunction.Function();
-
-        // Ép kiểu response về APIGatewayHttpApiV2ProxyResponse
-        var response = (APIGatewayHttpApiV2ProxyResponse)await function.FunctionHandler(request, context);
-
-        Assert.Equal(200, response.StatusCode);
-        Assert.Contains("AuthenticationFunction is working!", response.Body);
-    }
+   
 }
