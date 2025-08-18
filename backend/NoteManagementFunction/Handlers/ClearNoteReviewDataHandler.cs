@@ -54,9 +54,41 @@ namespace NoteManagementFunction.Handlers
 
                 _context.Logger.LogInformation($"[ClearNoteReviewData] Extracted noteId: {noteId}");
 
+                // Debug: Log request headers
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Request headers: {string.Join(", ", request.Headers?.Select(h => $"{h.Key}={h.Value.Substring(0, Math.Min(h.Value.Length, 50))}...") ?? new string[0])}");
+
+                // Check if Authorization header exists
+                var hasAuthHeader = request.Headers?.ContainsKey("Authorization") == true;
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Has Authorization header: {hasAuthHeader}");
+
+                if (hasAuthHeader)
+                {
+                    var authHeader = request.Headers["Authorization"];
+                    _context.Logger.LogInformation($"[ClearNoteReviewData] Authorization header preview: {authHeader.Substring(0, Math.Min(authHeader.Length, 30))}...");
+                }
+
                 // Get userId from request (JWT or x-user-id header)
                 var userId = AuthHelper.GetUserIdFromRequest(request);
                 _context.Logger.LogInformation($"[ClearNoteReviewData] UserId from JWT: {userId}");
+
+                // Debug: Let's also try to manually decode the JWT to see what's happening
+                if (hasAuthHeader && request.Headers["Authorization"].StartsWith("Bearer "))
+                {
+                    var token = request.Headers["Authorization"].Substring(7);
+                    try
+                    {
+                        var parts = token.Split('.');
+                        if (parts.Length == 3)
+                        {
+                            var payload = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(AddPadding(parts[1])));
+                            _context.Logger.LogInformation($"[ClearNoteReviewData] JWT payload: {payload}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _context.Logger.LogError($"[ClearNoteReviewData] Failed to manually decode JWT: {ex.Message}");
+                    }
+                }
 
                 // Fallback to x-user-id header if JWT authentication fails
                 if (string.IsNullOrEmpty(userId) && request.Headers?.TryGetValue("x-user-id", out var headerUserId) == true)
@@ -338,6 +370,16 @@ namespace NoteManagementFunction.Handlers
                 { "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS" },
                 { "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Amz-Date, X-Api-Key, X-Amz-Security-Token, x-user-id" }
             };
+        }
+
+        private string AddPadding(string base64String)
+        {
+            switch (base64String.Length % 4)
+            {
+                case 2: return base64String + "==";
+                case 3: return base64String + "=";
+                default: return base64String;
+            }
         }
     }
 }
