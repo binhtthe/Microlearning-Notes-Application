@@ -57,13 +57,15 @@ namespace NoteManagementFunction.Handlers
                 // Debug: Log request headers
                 _context.Logger.LogInformation($"[ClearNoteReviewData] Request headers: {string.Join(", ", request.Headers?.Select(h => $"{h.Key}={h.Value.Substring(0, Math.Min(h.Value.Length, 50))}...") ?? new string[0])}");
 
-                // Check if Authorization header exists
-                var hasAuthHeader = request.Headers?.ContainsKey("Authorization") == true;
+                // Check if Authorization header exists (case-insensitive)
+                var authHeaderKey = request.Headers?.Keys.FirstOrDefault(k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
+                var hasAuthHeader = !string.IsNullOrEmpty(authHeaderKey);
                 _context.Logger.LogInformation($"[ClearNoteReviewData] Has Authorization header: {hasAuthHeader}");
+                _context.Logger.LogInformation($"[ClearNoteReviewData] Authorization header key found: {authHeaderKey}");
 
                 if (hasAuthHeader)
                 {
-                    var authHeader = request.Headers["Authorization"];
+                    var authHeader = request.Headers[authHeaderKey];
                     _context.Logger.LogInformation($"[ClearNoteReviewData] Authorization header preview: {authHeader.Substring(0, Math.Min(authHeader.Length, 30))}...");
                 }
 
@@ -72,9 +74,9 @@ namespace NoteManagementFunction.Handlers
                 _context.Logger.LogInformation($"[ClearNoteReviewData] UserId from JWT: {userId}");
 
                 // Debug: Let's also try to manually decode the JWT to see what's happening
-                if (hasAuthHeader && request.Headers["Authorization"].StartsWith("Bearer "))
+                if (hasAuthHeader && request.Headers[authHeaderKey].StartsWith("Bearer "))
                 {
-                    var token = request.Headers["Authorization"].Substring(7);
+                    var token = request.Headers[authHeaderKey].Substring(7);
                     try
                     {
                         var parts = token.Split('.');

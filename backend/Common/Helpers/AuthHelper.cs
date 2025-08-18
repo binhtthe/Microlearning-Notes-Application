@@ -1,6 +1,7 @@
 using Amazon.Lambda.APIGatewayEvents;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text;
 
@@ -72,8 +73,9 @@ namespace Common.Helpers
                     }
                 }
 
-                // Check Authorization header for manual JWT parsing
-                if (request.Headers?.TryGetValue("Authorization", out var authHeader) == true)
+                // Check Authorization header for manual JWT parsing (case-insensitive)
+                var authHeaderKey = request.Headers?.Keys.FirstOrDefault(k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(authHeaderKey) && request.Headers.TryGetValue(authHeaderKey, out var authHeader))
                 {
                     if (authHeader.StartsWith("Bearer "))
                     {
@@ -87,7 +89,7 @@ namespace Common.Helpers
                 }
 
                 // For development/testing: return a fallback user ID only if no JWT was provided
-                if (IsDevEnvironment() && (request.Headers == null || !request.Headers.ContainsKey("Authorization")))
+                if (IsDevEnvironment() && (request.Headers == null || string.IsNullOrEmpty(authHeaderKey)))
                 {
                     return "07ffc575-70f4-4eba-8ac9-8480f9d1bff6"; // Fixed typo: removed double dash
                 }
@@ -97,7 +99,8 @@ namespace Common.Helpers
             catch (Exception)
             {
                 // For development/testing: return a fallback user ID on error only if no JWT was provided
-                if (IsDevEnvironment() && (request.Headers == null || !request.Headers.ContainsKey("Authorization")))
+                var authHeaderKeyInCatch = request.Headers?.Keys.FirstOrDefault(k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
+                if (IsDevEnvironment() && (request.Headers == null || string.IsNullOrEmpty(authHeaderKeyInCatch)))
                 {
                     return "07ffc575-70f4-4eba-8ac9-8480f9d1bff6"; // Fixed typo: removed double dash
                 }
