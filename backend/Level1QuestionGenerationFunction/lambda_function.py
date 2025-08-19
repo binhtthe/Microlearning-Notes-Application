@@ -779,13 +779,81 @@ ENGLISH LANGUAGE REQUIREMENTS:
 
         return basic_facts[:3]  # Return top 3 basic facts
 
+    def _parse_json_response(self, content_text: str) -> dict:
+        """Parse JSON response from OpenAI with robust error handling for markdown-wrapped responses"""
+        import re
 
+        try:
+            logger.info(f"Raw OpenAI response: {content_text[:500]}...")
+
+            # Method 1: Direct JSON parsing
+            try:
+                if content_text.startswith('{') and content_text.endswith('}'):
+                    return json.loads(content_text)
+            except json.JSONDecodeError:
+                pass
+
+            # Method 2: Remove markdown code blocks
+            if '```json' in content_text:
+                start = content_text.find('```json') + 7
+                end = content_text.find('```', start)
+                if end != -1:
+                    json_content = content_text[start:end].strip()
+                    try:
+                        return json.loads(json_content)
+                    except json.JSONDecodeError:
+                        pass
+
+            # Method 3: Find JSON object within text
+            start = content_text.find('{')
+            end = content_text.rfind('}')
+            if start != -1 and end != -1 and end > start:
+                json_content = content_text[start:end+1]
+                try:
+                    return json.loads(json_content)
+                except json.JSONDecodeError:
+                    pass
+
+            # Method 4: Advanced JSON cleanup
+            cleaned_content = content_text.strip()
+
+            # Extract JSON object if embedded in text
+            start = cleaned_content.find('{')
+            end = cleaned_content.rfind('}')
+            if start != -1 and end != -1 and end > start:
+                cleaned_content = cleaned_content[start:end+1]
+
+            # Comprehensive JSON cleanup
+            # Remove trailing commas before closing brackets/braces
+            cleaned_content = re.sub(r',(\s*[}\]])', r'\1', cleaned_content)
+
+            # Fix missing quotes around keys
+            cleaned_content = re.sub(r'([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:', r'\1"\2":', cleaned_content)
+
+            # Remove extra whitespace and newlines
+            cleaned_content = re.sub(r'\s+', ' ', cleaned_content)
+
+            # Fix common JSON formatting issues
+            cleaned_content = cleaned_content.replace('\\n', '\\\\n')  # Escape newlines in strings
+            cleaned_content = cleaned_content.replace('\\"', '"')  # Fix escaped quotes
+
+            try:
+                return json.loads(cleaned_content)
+            except json.JSONDecodeError as e:
+                logger.error(f"JSON cleanup failed: {str(e)}")
+                logger.error(f"Cleaned content: {cleaned_content[:500]}...")
+                raise ValueError(f"Failed to parse JSON response after all cleanup attempts: {str(e)}")
+
+        except Exception as e:
+            logger.error(f"Error parsing JSON response: {str(e)}")
+            logger.error(f"Original content: {content_text[:500]}...")
+            raise ValueError(f"Failed to parse JSON response: {str(e)}")
 
     def _parse_response(self, atom_id: str, question_type: str, response_text: str, content: str) -> GeneratedQuestion:
         """Parse the OpenAI response into a GeneratedQuestion object."""
         try:
-            # Try to parse as JSON
-            data = json.loads(response_text)
+            # Parse JSON response with robust error handling for markdown-wrapped responses
+            data = self._parse_json_response(response_text)
 
             if question_type == "flashcard":
                 return GeneratedQuestion(
