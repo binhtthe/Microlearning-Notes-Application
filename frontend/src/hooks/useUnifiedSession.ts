@@ -693,7 +693,9 @@ export function useUnifiedSession(sessionId?: string) {
         // Enhanced for segmented progress bar
         allAtoms: response.allAtoms || prev.allAtoms,
         currentAtomIndex: response.currentAtomIndex ?? prev.currentAtomIndex,
-        pendingProgression: response
+        pendingProgression: response,
+        // CRITICAL: Update currentAction to trigger CompletionChoice popup
+        currentAction: response.nextAction
       }));
 
     } catch (error) {
