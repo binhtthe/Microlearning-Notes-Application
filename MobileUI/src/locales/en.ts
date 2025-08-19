@@ -5,7 +5,7 @@ export const en: Translations = {
   // Navigation & Layout
   'nav.home': 'Home',
   'nav.dashboard': 'Dashboard',
-  'nav.notes': 'Notes',
+  'nav.notes': 'Contents',
   'nav.allNotes': 'All Notes',
   'nav.pricing': 'Pricing',
   'nav.recycleBin': 'Recycle Bin',

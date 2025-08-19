@@ -5,7 +5,7 @@ export const vi: Translations = {
   // Navigation & Layout
   'nav.home': 'Trang Chủ',
   'nav.dashboard': 'Bảng Điều Khiển',
-  'nav.notes': 'Ghi Chú',
+  'nav.notes': 'Nội Dung',
   'nav.allNotes': 'Tất Cả Ghi Chú',
   'nav.pricing': 'Bảng Giá',
   'nav.recycleBin': 'Thùng Rác',
