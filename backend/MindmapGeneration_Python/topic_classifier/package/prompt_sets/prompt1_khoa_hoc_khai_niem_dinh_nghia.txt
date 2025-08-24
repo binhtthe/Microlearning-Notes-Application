@@ -11,10 +11,12 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0] (use higher values for fundamental concepts, laws, or crucial facts)
 - tags: exactly 3 lowercase keywords (major scientific topics or categories related to the atom)
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- Detect and use the same language as the original input (do not translate or alter scientific terms).
-- Extract only meaningful, reusable units of knowledge from the notes (e.g., key definitions, laws, formulas, phenomena).
+- Detect and **must preserve the language** the same language as the original input note (do not translate or alter scientific terms).
+- Extract meaningful, reusable units of knowledges from the notes (e.g., key definitions, laws, formulas, phenomena).
 - Ensure scientific terminology, symbols, and units are used correctly (use academically correct terms).
 - If a formula or law is mentioned, include it as part of an atom (as a "fact" or "definition") with a brief explanation.
 - Use "relationship" type for any cause-effect or correlation described between scientific concepts.

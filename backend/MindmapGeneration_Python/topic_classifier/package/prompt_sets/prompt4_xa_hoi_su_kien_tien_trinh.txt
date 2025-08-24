@@ -11,9 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0] (higher for pivotal events or major turning points)
 - tags: exactly 3 lowercase keywords (e.g., names of era, region, theme)
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- Maintain the same language as the input notes (preserve historical names and terms).
+- Detect and **must preserve the language** the same language as the original input note (preserve historical names and terms).
 - Identify each major event or milestone mentioned in the notes and extract it as an atom (use type "fact" or "process").
 - For each event, briefly note its significance or outcome in the content.
 - Extract broader processes or developments (e.g., Renaissance, Industrialization) as atoms (type "concept" or "process").

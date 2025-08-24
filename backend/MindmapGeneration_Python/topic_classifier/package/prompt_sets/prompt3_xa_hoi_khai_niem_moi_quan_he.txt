@@ -11,9 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0] (higher for central themes or critical concepts)
 - tags: exactly 3 lowercase keywords (major themes or categories related to the content)
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- The output language should remain the same as the input notes (preserve any names or terms in original language).
+- Detect and **must preserve the language** the same language as the original input notes (preserve any names or terms in original language).
 - Extract key terms, theories, or concepts presented in the notes and define them clearly (use type "definition" or "concept").
 - Identify any important facts or examples (dates, statistics, events) that support these concepts (use type "fact").
 - Capture cause-effect relationships or comparisons explained in the text as separate atoms (use type "relationship").

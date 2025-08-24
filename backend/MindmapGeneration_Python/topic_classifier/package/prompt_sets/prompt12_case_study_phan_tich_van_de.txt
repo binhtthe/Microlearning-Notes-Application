@@ -11,8 +11,11 @@ Each atom must follow:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0]
 - tags: 3 relevant lowercase keywords (e.g., "problem", "solution", "risk")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
+- Detect and **must preserve the language** the same language as the original input note
 - Extract problem statements and contributing factors.
 - Use relationship for cause-effect or dependency chains.
 - Use process for resolution steps or timelines.

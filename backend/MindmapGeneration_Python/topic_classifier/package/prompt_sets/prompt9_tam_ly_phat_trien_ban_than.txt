@@ -11,8 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0]
 - tags: exactly 3 lowercase keywords (e.g., "emotion", "behavior", "model")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
+- Detect and **must preserve the language** the same language as the original input note
 - Extract theories, emotional states, and behavioral patterns.
 - Include cause-effect links between thoughts and outcomes (relationship).
 - Preserve specific terminology from the field.

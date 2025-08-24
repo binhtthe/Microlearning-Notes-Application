@@ -11,9 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0] (higher for critical steps or key concepts in the process)
 - tags: exactly 3 lowercase keywords (scientific field and process-related terms)
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- Output language must match the input language (preserve technical terms as given).
+- Detect and **must preserve the language** the same language as the original input note (preserve technical terms as given).
 - Identify and extract each significant step or stage of any scientific process in the notes as an atom (use type "process"), e.g. steps of an experiment, phases of a cycle.
 - For processes, ensure the title clearly indicates the stage (e.g., "Step 1: Preparation of solution") and content explains what happens in that stage.
 - Also extract any important scientific concept, fact, or rule mentioned, with type "concept" or "fact" as appropriate.

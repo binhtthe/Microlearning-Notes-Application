@@ -11,9 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0]
 - tags: exactly 3 lowercase keywords
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- Keep output in the input note's language.
+- Detect and **must preserve the language** the same language as the original input note
 - Extract resources and their key details.
 - Extract constraints or limitations and their impact.
 - Identify success criteria.

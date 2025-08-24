@@ -11,8 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float from 0.5 to 1.0
 - tags: 3 lowercase keywords (e.g., "theme", "symbol", "character")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
+- Detect and **must preserve the language** the same language as the original input note
 - Extract major characters, plot events, and literary symbols.
 - Use "relationship" to show emotional, symbolic, or thematic links.
 - Represent plot progression as "process".

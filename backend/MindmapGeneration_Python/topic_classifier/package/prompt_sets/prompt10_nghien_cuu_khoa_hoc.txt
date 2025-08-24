@@ -11,8 +11,11 @@ Each atom must follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float between 0.5 - 1.0
 - tags: exactly 3 lowercase keywords (e.g., "hypothesis", "method", "result")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
+- Detect and **must preserve the language** the same language as the original input note
 - Extract research questions and hypotheses (type: definition/concept).
 - For methodology or experimental flow, use process.
 - Use fact for numerical results or published findings.

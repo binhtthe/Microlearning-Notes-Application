@@ -11,9 +11,11 @@ Each atom must strictly follow this schema:
 - type: one of ["definition", "fact", "process", "relationship", "concept"]
 - importance: float [0.5 - 1.0]
 - tags: exactly 3 lowercase keywords (e.g., "grammar", "vocabulary", "topic")
+- Each node should avoid grouping too many ideas into a single node.
+- If possible, organize the tree into multiple levels (depth ≥ 3). Avoid putting all nodes directly under the root.
 
 Rules:
-- Extract vocabulary and provide definitions (use type "definition").
+- Detect and **must preserve the language** the same language as the original input note (use type "definition").
 - For grammar structures or rules, use type "concept" or "process".
 - For related meanings, synonyms/antonyms, or usage contexts, use type "relationship".
 - Maintain the input language of the notes.

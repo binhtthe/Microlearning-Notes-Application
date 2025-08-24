@@ -9,6 +9,7 @@ from utils.prompt_loader import get_prompt_template
 
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
+# Use GPT-4o for better quality atom extraction
 MODEL_NAME = "gpt-4o"
 MAX_TOKENS = 2000
 MAX_CHUNKS = 3
@@ -16,7 +17,7 @@ MAX_CHUNKS = 3
 # ✅ Define function schema for structured output
 extract_atoms_fn = {
     "name": "extract_atoms",
-    "description": "Extract a list of atoms from a note chunk.",
+    "description": "Extract a list of atoms from diverse content including academic notes, cultural content, geographical information, historical texts, and various other domains.",
     "parameters": {
         "type": "object",
         "properties": {

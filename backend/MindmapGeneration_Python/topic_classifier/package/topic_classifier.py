@@ -5,20 +5,76 @@ from openai import OpenAI
 # Khởi tạo client OpenAI theo SDK mới
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
+# Mở rộng VALID_TOPICS để hỗ trợ đa dạng nội dung hơn
 VALID_TOPICS = [
-    "science.concept", "science.process", "science.research",
-    "social.relation", "social.history",
-    "project.structure", "planning.goal", "planning.resource",
-    "language.vocab", "psychology.development",
-    "literature.analysis", "case_study.analysis"
+    # Science & Technology
+    "science.concept", "science.process", "science.research", "science.experiment",
+    "technology.software", "technology.hardware", "technology.innovation",
+    
+    # Social & Humanities
+    "social.relation", "social.history", "social.culture", "social.politics",
+    "social.economics", "social.psychology", "social.sociology",
+    
+    # Culture & Arts
+    "culture.tradition", "culture.festival", "culture.cuisine", "culture.art",
+    "culture.music", "culture.literature", "culture.architecture",
+    
+    # Geography & Environment
+    "geography.physical", "geography.human", "geography.climate", "geography.travel",
+    "environment.conservation", "environment.sustainability", "environment.natural_resources",
+    
+    # History & Heritage
+    "history.ancient", "history.medieval", "history.modern", "history.contemporary",
+    "heritage.monuments", "heritage.traditions", "heritage.languages",
+    
+    # Business & Management
+    "business.strategy", "business.marketing", "business.finance", "business.operations",
+    "management.leadership", "management.project", "management.organization",
+    
+    # Education & Learning
+    "education.teaching", "education.curriculum", "education.methodology",
+    "learning.skills", "learning.knowledge", "learning.personal_development",
+    
+    # Health & Medicine
+    "health.medical", "health.mental", "health.nutrition", "health.fitness",
+    "medicine.traditional", "medicine.modern", "medicine.research",
+    
+    # Project & Planning
+    "project.structure", "project.execution", "project.management",
+    "planning.goal", "planning.resource", "planning.strategy", "planning.timeline",
+    
+    # Language & Communication
+    "language.vocab", "language.grammar", "language.culture", "language.translation",
+    "communication.public_speaking", "communication.writing", "communication.interpersonal",
+    
+    # Psychology & Behavior
+    "psychology.development", "psychology.cognitive", "psychology.social",
+    "behavior.analysis", "behavior.modification", "behavior.patterns",
+    
+    # Literature & Analysis
+    "literature.analysis", "literature.creative", "literature.criticism",
+    "case_study.analysis", "case_study.business", "case_study.research",
+    
+    # Philosophy & Religion
+    "philosophy.ethics", "philosophy.logic", "philosophy.metaphysics",
+    "religion.beliefs", "religion.practices", "religion.history",
+    
+    # Sports & Recreation
+    "sports.physical", "sports.team", "sports.individual", "sports.training",
+    "recreation.hobbies", "recreation.games", "recreation.outdoor",
+    
+    # Default fallback
+    "general.overview", "general.mixed", "general.other"
 ]
 
-def call_openai(prompt, model="gpt-4o"):
+def call_openai(prompt, model="gpt-3.5-turbo"):
     messages = [
         {
             "role": "system",
             "content": (
-                "You are a topic classifier for academic notes. "
+                "You are a topic classifier for diverse content including academic notes, cultural content, "
+                "geographical information, historical texts, and various other domains. "
+                "Analyze the content and return the most appropriate topic label. "
                 "Only return one of the valid topic labels. No explanation."
             )
         },
@@ -33,30 +89,33 @@ def call_openai(prompt, model="gpt-4o"):
             model=model,
             messages=messages,
             temperature=0,
-            max_tokens=20
+            max_tokens=30
         )
         return response.choices[0].message.content.strip()
     except Exception as e:
         print("Error in OpenAI classification:", e)
-        return "default"
+        return "general.overview"
 
 def classify_topic(text):
     classification_prompt = f"""
-Given the following academic note, identify the most appropriate topic category. 
+Given the following content, identify the most appropriate topic category. 
+Analyze the content for:
+- Subject matter (science, culture, history, geography, etc.)
+- Content type (concepts, processes, facts, analysis, etc.)
+- Domain focus (academic, practical, cultural, etc.)
+
 Only return ONE of the following valid labels (exact match, no explanation):
 
-[science.concept, science.process, science.research, social.relation, social.history, 
-project.structure, planning.goal, planning.resource, language.vocab, psychology.development, 
-literature.analysis, case_study.analysis]
+{', '.join(VALID_TOPICS)}
 
-Text:
-\"\"\"{text[:1000]}\"\"\"
+Content to classify:
+\"\"\"{text[:1500]}\"\"\"
 
 Output:
 """
     topic = call_openai(classification_prompt)
     if topic not in VALID_TOPICS:
-        return "default"
+        return "general.overview"
     return topic
 
 def lambda_handler(event, context):
