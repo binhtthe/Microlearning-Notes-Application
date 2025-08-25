@@ -903,7 +903,7 @@ class OptimizedOpenAIEvaluator:
                 max_tokens = 1800 if language == 'vietnamese' else 2000
                 
                 response = openai_client.chat.completions.create(
-                    model="gpt-3.5-turbo-1106",  # Use latest 3.5 model
+                    model="gpt-3.5-turbo",  # Use standard 3.5 model
                     messages=[
                         {
                             "role": "system", 

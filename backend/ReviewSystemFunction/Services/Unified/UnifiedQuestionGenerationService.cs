@@ -1232,7 +1232,7 @@ Focus on finding content that would help create better educational questions abo
             {
                 var requestBody = new
                 {
-                    model = "gpt-4",
+                    model = "gpt-3.5-turbo",
                     messages = new[]
                     {
                         new { role = "system", content = "You are an expert educational content analyst specializing in extracting relevant context for learning materials across all academic and professional fields." },

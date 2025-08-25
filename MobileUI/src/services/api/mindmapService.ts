@@ -12,8 +12,10 @@ import {
   GetMindmapNodesResponse,
   CreateMindmapNodeRequest,
   UpdateMindmapNodeRequest,
+  UpdateNodePositionRequest,
   GetUserMindmapsResponse,
-  MindmapMetadata
+  MindmapMetadata,
+  MindmapError
 } from '@/src/types/mindmap';
 
 /**
@@ -48,7 +50,40 @@ function normalizeNodesResponse(apiResponse: any): MindmapNode[] {
   const mappedData = data as MindmapNode[];
 
   console.log('🔍 [normalizeNodesResponse] Mapped data after mapping:', mappedData);
-  return mappedData;
+  return mappedData.map(normalizeNode);
+}
+
+/**
+ * Enhanced error handling for mindmap operations
+ */
+function createMindmapError(type: MindmapError['type'], message: string, details?: any, nodeId?: string, operation?: string): MindmapError {
+  return {
+    type,
+    message,
+    details,
+    nodeId,
+    operation
+  };
+}
+
+/**
+ * Normalize individual node to ensure consistent field names and handle backend variations
+ */
+function normalizeNode(node: any): MindmapNode {
+  return {
+    nodeId: node.nodeId || node.NodeId || node.id,
+    noteId: node.noteId || node.NoteId,
+    title: node.title || node.Title || '',
+    content: node.content || node.Content || '',
+    description: node.description || node.Description,
+    parentNodeId: node.parentNodeId || node.ParentNodeId || node.parentAtomId,
+    childNodeIds: node.childNodeIds || node.ChildNodeIds || node.childAtomIds || [],
+    positionX: node.positionX || node.PositionX,
+    positionY: node.positionY || node.PositionY,
+    userId: node.userId || node.UserId,
+    createdAt: node.createdAt || node.CreatedAt,
+    updatedAt: node.updatedAt || node.UpdatedAt
+  };
 }
 
 /**
@@ -64,7 +99,7 @@ export async function generateMindmap(noteId: string): Promise<GenerateMindmapRe
 
   if (response.error) {
     console.error('❌ [mindmapService] Generate mindmap error:', response.error);
-    throw response.error;
+    throw createMindmapError('generation', 'Failed to generate mindmap', response.error, undefined, 'generateMindmap');
   }
 
   console.log('✅ [mindmapService] Mindmap generation started:', response.data);
@@ -81,7 +116,7 @@ export async function fetchMindmapNodes(noteId: string): Promise<MindmapNode[]> 
 
   if (response.error) {
     console.error('❌ [mindmapService] Fetch nodes error:', response.error);
-    throw response.error;
+    throw createMindmapError('fetch', 'Failed to fetch mindmap nodes', response.error, undefined, 'fetchMindmapNodes');
   }
 
   console.log('🔍 [mindmapService] Raw API response:', response.data);
@@ -130,6 +165,72 @@ export async function updateMindmapNode(nodeId: string, nodeData: UpdateMindmapN
  */
 export async function deleteMindmapNode(nodeId: string): Promise<void> {
   console.log('🗑️ [mindmapService] Deleting mindmap node:', nodeId);
+
+  const response = await api.delete(`/nodes/${nodeId}`);
+
+  if (response.error) {
+    console.error('❌ [mindmapService] Delete node error:', response.error);
+    throw response.error;
+  }
+
+  console.log('✅ [mindmapService] Node deleted successfully');
+}
+
+/**
+ * Create a new mindmap node
+ */
+export async function createNode(nodeData: CreateMindmapNodeRequest): Promise<MindmapNode> {
+  console.log('➕ [mindmapService] Creating new node:', nodeData);
+
+  const response = await api.post<MindmapNode>('/nodes', nodeData);
+
+  if (response.error) {
+    console.error('❌ [mindmapService] Create node error:', response.error);
+    throw response.error;
+  }
+
+  console.log('✅ [mindmapService] Node created successfully:', response.data);
+  return response.data!;
+}
+
+/**
+ * Update an existing mindmap node
+ */
+export async function updateNode(nodeId: string, nodeData: UpdateMindmapNodeRequest): Promise<MindmapNode> {
+  console.log('✏️ [mindmapService] Updating node:', nodeId, nodeData);
+
+  const response = await api.put<MindmapNode>(`/nodes/${nodeId}`, nodeData);
+
+  if (response.error) {
+    console.error('❌ [mindmapService] Update node error:', response.error);
+    throw response.error;
+  }
+
+  console.log('✅ [mindmapService] Node updated successfully:', response.data);
+  return response.data!;
+}
+
+/**
+ * Update node position only
+ */
+export async function updateNodePosition(nodeId: string, positionData: UpdateNodePositionRequest): Promise<void> {
+  console.log('📍 [mindmapService] Updating node position:', nodeId, positionData);
+
+  const response = await api.patch(`/nodes/${nodeId}/position`, positionData);
+
+  if (response.error) {
+    console.error('❌ [mindmapService] Update position error:', response.error);
+    throw response.error;
+  }
+
+  console.log('✅ [mindmapService] Node position updated successfully');
+}
+
+/**
+ * Delete a mindmap node
+ */
+export async function deleteNode(nodeId: string): Promise<void> {
+  console.log('🗑️ [mindmapService] Deleting node:', nodeId);
 
   const response = await api.delete(`/nodes/${nodeId}`);
 

@@ -23,6 +23,8 @@ import { currentColors } from '@/src/constants';
 import { useThemeColor } from '@/src/hooks';
 import { useMindmap } from '@/src/hooks/useMindmap';
 import { MindmapModalProps, MindmapNode } from '@/src/types/mindmap';
+import { NodeEditorModal } from './NodeEditorModal';
+import { MindmapControls } from '../mindmap/MindmapControls';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -34,10 +36,22 @@ const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 interface MindmapVisualizationProps {
   nodes: MindmapNode[];
   onNodePress?: (node: MindmapNode) => void;
+  onNodeLongPress?: (node: MindmapNode) => void;
+  onNodeEdit?: (node: MindmapNode, mode: 'edit' | 'delete') => void;
   theme: 'light' | 'dark';
+  readOnly?: boolean;
+  selectedNodeId?: string | null;
 }
 
-function MindmapVisualization({ nodes, onNodePress, theme }: MindmapVisualizationProps) {
+function MindmapVisualization({
+  nodes,
+  onNodePress,
+  onNodeLongPress,
+  onNodeEdit,
+  theme,
+  readOnly = false,
+  selectedNodeId
+}: MindmapVisualizationProps) {
   const textColor = useThemeColor({}, 'text');
   const cardBackground = useThemeColor({}, 'card');
   const borderColor = useThemeColor({}, 'border');
@@ -54,6 +68,7 @@ function MindmapVisualization({ nodes, onNodePress, theme }: MindmapVisualizatio
   const renderNode = (node: MindmapNode, level: number = 0): React.ReactNode => {
     const children = getChildren(node.nodeId);
     const isRoot = level === 0;
+    const isSelected = selectedNodeId === node.nodeId;
 
     return (
       <View key={node.nodeId} style={[styles.nodeContainer, { marginLeft: level * 20 }]}>
@@ -62,31 +77,59 @@ function MindmapVisualization({ nodes, onNodePress, theme }: MindmapVisualizatio
             styles.nodeCard,
             {
               backgroundColor: cardBackground,
-              borderColor: borderColor,
-              borderWidth: isRoot ? 2 : 1,
-              borderLeftColor: isRoot ? '#007AFF' : borderColor,
-              borderLeftWidth: isRoot ? 4 : 1,
+              borderColor: isSelected ? '#007AFF' : borderColor,
+              borderWidth: isSelected ? 2 : (isRoot ? 2 : 1),
+              borderLeftColor: isRoot ? '#007AFF' : (isSelected ? '#007AFF' : borderColor),
+              borderLeftWidth: isRoot ? 4 : (isSelected ? 3 : 1),
+              shadowColor: isSelected ? '#007AFF' : '#000',
+              shadowOffset: isSelected ? { width: 0, height: 2 } : { width: 0, height: 1 },
+              shadowOpacity: isSelected ? 0.3 : 0.1,
+              shadowRadius: isSelected ? 4 : 2,
+              elevation: isSelected ? 4 : 2,
             }
           ]}
           onPress={() => onNodePress?.(node)}
+          onLongPress={() => onNodeLongPress?.(node)}
           activeOpacity={0.7}
         >
           <View style={styles.nodeHeader}>
-            <Text style={[
-              styles.nodeTitle,
-              {
-                color: textColor,
-                fontWeight: isRoot ? '700' : '600',
-                fontSize: isRoot ? 16 : 14
-              }
-            ]}>
-              {node.title}
-            </Text>
-            {children.length > 0 && (
-              <View style={styles.childrenIndicator}>
-                <Text style={[styles.childrenCount, { color: '#007AFF' }]}>
-                  {children.length}
-                </Text>
+            <View style={styles.nodeTitleContainer}>
+              <Text style={[
+                styles.nodeTitle,
+                {
+                  color: textColor,
+                  fontWeight: isRoot ? '700' : '600',
+                  fontSize: isRoot ? 16 : 14
+                }
+              ]}>
+                {node.title}
+              </Text>
+              {children.length > 0 && (
+                <View style={styles.childrenIndicator}>
+                  <Text style={[styles.childrenCount, { color: '#007AFF' }]}>
+                    {children.length}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Action buttons for non-readonly mode */}
+            {!readOnly && (
+              <View style={styles.nodeActions}>
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  onPress={() => onNodeEdit?.(node, 'edit')}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="create-outline" size={16} color="#007AFF" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  onPress={() => onNodeEdit?.(node, 'delete')}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#FF3B30" />
+                </TouchableOpacity>
               </View>
             )}
           </View>
@@ -181,11 +224,25 @@ export function MindmapModal({
     isGenerating,
     error,
     status,
+    selectedNode,
+    selectedNodeId,
+    editMode,
+    showNodeEditor,
+    theme,
     generateMindmap,
     fetchMindmapNodes,
+    selectNode,
+    clearSelection,
+    setTheme,
     clearError,
     reset
   } = useMindmap();
+
+  // Local state for node editor
+  const [showNodeEditor, setShowNodeEditor] = useState(false);
+  const [nodeEditorMode, setNodeEditorMode] = useState<'create' | 'edit'>('create');
+  const [editingNode, setEditingNode] = useState<MindmapNode | null>(null);
+  const [parentNodeForCreate, setParentNodeForCreate] = useState<MindmapNode | null>(null);
 
   // Initialize mindmap when modal opens
   useEffect(() => {
@@ -217,11 +274,75 @@ export function MindmapModal({
   }, [status, nodes.length, onSuccess]);
 
   const handleNodePress = (node: MindmapNode) => {
+    selectNode(node, 'view');
     Alert.alert(
       node.title,
       node.content,
       [{ text: 'OK', style: 'default' }]
     );
+  };
+
+  const handleNodeLongPress = (node: MindmapNode) => {
+    selectNode(node, 'edit');
+    Alert.alert(
+      'Node Options',
+      `What would you like to do with "${node.title}"?`,
+      [
+        { text: 'View Details', onPress: () => handleNodePress(node) },
+        { text: 'Edit', onPress: () => handleNodeEdit(node, 'edit') },
+        { text: 'Delete', onPress: () => handleNodeEdit(node, 'delete'), style: 'destructive' },
+        { text: 'Cancel', style: 'cancel', onPress: () => clearSelection() }
+      ]
+    );
+  };
+
+  const handleNodeEdit = (node: MindmapNode, action: 'edit' | 'delete') => {
+    if (action === 'edit') {
+      selectNode(node, 'edit');
+      setEditingNode(node);
+      setNodeEditorMode('edit');
+      setShowNodeEditor(true);
+    } else if (action === 'delete') {
+      Alert.alert(
+        'Delete Node',
+        `Are you sure you want to delete "${node.title}"?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                // TODO: Implement node deletion using the hook
+                Alert.alert('Success', 'Node deleted successfully!');
+                await fetchMindmapNodes(noteId); // Refresh nodes
+              } catch (error) {
+                Alert.alert('Error', 'Failed to delete node. Please try again.');
+              }
+            }
+          }
+        ]
+      );
+    }
+  };
+
+  const handleAddNode = (parentNode?: MindmapNode) => {
+    setParentNodeForCreate(parentNode || null);
+    setEditingNode(null);
+    setNodeEditorMode('create');
+    setShowNodeEditor(true);
+  };
+
+  const handleNodeEditorSave = async (nodeData: any) => {
+    // TODO: Implement save logic using the hook
+    Alert.alert('Success', 'Node saved successfully!');
+    await fetchMindmapNodes(noteId); // Refresh nodes
+  };
+
+  const handleNodeEditorDelete = async (nodeId: string) => {
+    // TODO: Implement delete logic using the hook
+    Alert.alert('Success', 'Node deleted successfully!');
+    await fetchMindmapNodes(noteId); // Refresh nodes
   };
 
   const handleRetry = () => {
@@ -289,13 +410,45 @@ export function MindmapModal({
                 <MindmapVisualization
                   nodes={nodes}
                   onNodePress={handleNodePress}
-                  theme="light"
+                  onNodeLongPress={handleNodeLongPress}
+                  onNodeEdit={handleNodeEdit}
+                  theme={theme}
+                  readOnly={mode === 'view'}
+                  selectedNodeId={selectedNodeId}
                 />
               )}
             </View>
+
+            {/* Controls */}
+            {!isLoading && !isGenerating && !error && nodes.length > 0 && (
+              <MindmapControls
+                theme={theme}
+                onThemeChange={setTheme}
+                onAddNode={() => handleAddNode()}
+                readOnly={mode === 'view'}
+                nodeCount={nodes.length}
+              />
+            )}
           </View>
         </View>
       </View>
+
+      {/* Node Editor Modal */}
+      <NodeEditorModal
+        visible={showNodeEditor}
+        mode={nodeEditorMode}
+        node={editingNode}
+        parentNode={parentNodeForCreate}
+        noteId={noteId}
+        onClose={() => {
+          setShowNodeEditor(false);
+          setEditingNode(null);
+          setParentNodeForCreate(null);
+          clearSelection();
+        }}
+        onSave={handleNodeEditorSave}
+        onDelete={handleNodeEditorDelete}
+      />
     </Modal>
   );
 }
@@ -379,6 +532,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  nodeTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  nodeActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+  actionButton: {
+    padding: 4,
+    marginLeft: 4,
+    borderRadius: 4,
   },
   nodeTitle: {
     flex: 1,

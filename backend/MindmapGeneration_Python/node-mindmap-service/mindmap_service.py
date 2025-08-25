@@ -411,7 +411,7 @@ def generate_mindmap_with_retry(atoms, max_retries=2):
                 temperature = 0.05  # Very low temperature for final attempt
             
             response = client.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-3.5-turbo",
                 messages=[
                     {"role": "system", "content": "You are a mindmap generator. Always use ALL provided atom IDs exactly once."},
                     {"role": "user", "content": prompt},

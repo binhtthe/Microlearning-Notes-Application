@@ -11,7 +11,11 @@ import {
   MindmapGenerationStatus,
   CreateMindmapNodeRequest,
   UpdateMindmapNodeRequest,
-  UseMindmapReturn
+  UpdateNodePositionRequest,
+  UseMindmapReturn,
+  MindmapError,
+  NodeEditMode,
+  MindmapUIState
 } from '@/src/types/mindmap';
 import * as mindmapService from '@/src/services/api/mindmapService';
 
@@ -25,6 +29,15 @@ export function useMindmap(): UseMindmapReturn {
     isGenerating: false,
     error: null,
     status: 'idle'
+  });
+
+  // Enhanced UI state for better user experience
+  const [uiState, setUIState] = useState<MindmapUIState>({
+    selectedNodeId: null,
+    editMode: null,
+    selectedNode: null,
+    showNodeEditor: false,
+    theme: 'light'
   });
 
   /**
@@ -223,6 +236,66 @@ export function useMindmap(): UseMindmapReturn {
     }
   }, [state.nodes, fetchMindmapNodes, updateState]);
 
+  /**
+   * Update node position only
+   */
+  const updateNodePosition = useCallback(async (nodeId: string, positionData: UpdateNodePositionRequest) => {
+    try {
+      console.log('📍 [useMindmap] Updating node position:', nodeId, positionData);
+
+      await mindmapService.updateNodePosition(nodeId, positionData);
+      console.log('✅ [useMindmap] Node position updated successfully');
+
+      // Update local state without full refresh for better performance
+      updateState({
+        nodes: state.nodes.map(node =>
+          node.nodeId === nodeId
+            ? { ...node, ...positionData }
+            : node
+        )
+      });
+
+    } catch (error) {
+      console.error('❌ [useMindmap] Error updating node position:', error);
+      updateState({
+        error: error instanceof Error ? error.message : 'Failed to update node position'
+      });
+    }
+  }, [state.nodes, updateState]);
+
+  /**
+   * Select a node for editing or viewing
+   */
+  const selectNode = useCallback((node: MindmapNode | null, mode: NodeEditMode = 'view') => {
+    setUIState(prev => ({
+      ...prev,
+      selectedNode: node,
+      selectedNodeId: node?.nodeId || null,
+      editMode: mode,
+      showNodeEditor: mode !== 'view' && node !== null
+    }));
+  }, []);
+
+  /**
+   * Clear node selection
+   */
+  const clearSelection = useCallback(() => {
+    setUIState(prev => ({
+      ...prev,
+      selectedNode: null,
+      selectedNodeId: null,
+      editMode: null,
+      showNodeEditor: false
+    }));
+  }, []);
+
+  /**
+   * Set mindmap theme
+   */
+  const setTheme = useCallback((theme: 'light' | 'dark') => {
+    setUIState(prev => ({ ...prev, theme }));
+  }, []);
+
   return {
     // State
     nodes: state.nodes,
@@ -231,12 +304,23 @@ export function useMindmap(): UseMindmapReturn {
     error: state.error,
     status: state.status,
 
+    // UI State
+    selectedNode: uiState.selectedNode,
+    selectedNodeId: uiState.selectedNodeId,
+    editMode: uiState.editMode,
+    showNodeEditor: uiState.showNodeEditor,
+    theme: uiState.theme,
+
     // Operations
     generateMindmap,
     fetchMindmapNodes,
     createNode,
     updateNode,
+    updateNodePosition,
     deleteNode,
+    selectNode,
+    clearSelection,
+    setTheme,
     clearError,
     reset
   };
