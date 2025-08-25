@@ -62,6 +62,83 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
+        /// Detect language of user input for consistent feedback generation
+        /// </summary>
+        private string DetectLanguage(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "english"; // Default to English for empty text
+
+            var normalizedText = text.ToLower().Trim();
+
+            // Vietnamese characters for detection
+            var vietnameseChars = new char[] {
+                'à', 'á', 'ạ', 'ả', 'ã', 'â', 'ầ', 'ấ', 'ậ', 'ẩ', 'ẫ', 'ă', 'ằ', 'ắ', 'ặ', 'ẳ', 'ẵ',
+                'è', 'é', 'ẹ', 'ẻ', 'ẽ', 'ê', 'ề', 'ế', 'ệ', 'ể', 'ễ', 'ì', 'í', 'ị', 'ỉ', 'ĩ',
+                'ò', 'ó', 'ọ', 'ỏ', 'õ', 'ô', 'ồ', 'ố', 'ộ', 'ổ', 'ỗ', 'ơ', 'ờ', 'ớ', 'ợ', 'ở', 'ỡ',
+                'ù', 'ú', 'ụ', 'ủ', 'ũ', 'ư', 'ừ', 'ứ', 'ự', 'ử', 'ữ', 'ỳ', 'ý', 'ỵ', 'ỷ', 'ỹ', 'đ'
+            };
+
+            // Vietnamese words for detection
+            var vietnameseWords = new string[] {
+                "là", "của", "và", "với", "trong", "cho", "từ", "có", "được", "này", "đó", "một", "các", "những",
+                "khi", "nếu", "để", "về", "theo", "như", "sẽ", "đã", "đang", "bị", "phải", "cần", "nên", "có thể",
+                "không", "chỉ", "cũng", "rất", "nhiều", "ít", "học", "máy", "tính", "dữ", "liệu", "thuật", "toán",
+                "mạng", "neural", "trí", "tuệ", "nhân", "tạo", "kiến", "thức", "hiểu", "biết", "nghĩ", "suy"
+            };
+
+            // Count Vietnamese characters
+            var vietnameseCharCount = text.Count(c => vietnameseChars.Contains(c));
+            var totalAlphaChars = text.Count(char.IsLetter);
+            var vietnameseCharRatio = totalAlphaChars > 0 ? (double)vietnameseCharCount / totalAlphaChars : 0;
+
+            // Count Vietnamese words
+            var words = normalizedText.Split(new char[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            var vietnameseWordCount = words.Count(word => vietnameseWords.Contains(word));
+            var vietnameseWordRatio = words.Length > 0 ? (double)vietnameseWordCount / words.Length : 0;
+
+            // Check for Vietnamese sentence patterns
+            var vietnamesePatterns = new string[] { "là một", "của việc", "trong việc", "để có thể", "có thể", "cần phải" };
+            var patternCount = vietnamesePatterns.Count(pattern => normalizedText.Contains(pattern));
+
+            // Enhanced decision logic
+            if (vietnameseCharRatio > 0.04 || vietnameseWordRatio > 0.2 || patternCount > 0)
+                return "vietnamese";
+
+            if (vietnameseCharRatio > 0.015 || vietnameseWordRatio > 0.1)
+                return "vietnamese";
+
+            if (vietnameseCharRatio > 0.005 || vietnameseWordRatio > 0.03)
+                return "mixed";
+
+            return "english";
+        }
+
+        /// <summary>
+        /// Generate language-appropriate feedback text
+        /// </summary>
+        private string GenerateLanguageAwareFeedback(string englishFeedback, string language)
+        {
+            if (language != "vietnamese")
+                return englishFeedback;
+
+            // Basic feedback translations for common patterns
+            var feedbackTranslations = new Dictionary<string, string>
+            {
+                { "Your response shows low semantic similarity to the original content.", "Câu trả lời của bạn có độ tương đồng ngữ nghĩa thấp với nội dung gốc." },
+                { "Your response has been evaluated using basic criteria.", "Câu trả lời của bạn đã được đánh giá bằng các tiêu chí cơ bản." },
+                { "Unable to evaluate response. Please try again.", "Không thể đánh giá câu trả lời. Vui lòng thử lại." },
+                { "Technical error occurred during evaluation. Please retry your submission.", "Đã xảy ra lỗi kỹ thuật trong quá trình đánh giá. Vui lòng gửi lại câu trả lời của bạn." },
+                { "Comprehensive response with good detail.", "Câu trả lời toàn diện với chi tiết tốt." },
+                { "Your response demonstrates good understanding.", "Câu trả lời của bạn thể hiện sự hiểu biết tốt." },
+                { "Consider providing more detailed explanations.", "Hãy xem xét cung cấp lời giải thích chi tiết hơn." },
+                { "Good analysis with room for improvement.", "Phân tích tốt với chỗ để cải thiện." }
+            };
+
+            return feedbackTranslations.ContainsKey(englishFeedback) ? feedbackTranslations[englishFeedback] : englishFeedback;
+        }
+
+        /// <summary>
         /// Evaluate Level 1 answer (Recognition) - embedded from Level1EvaluationService
         /// </summary>
         public async Task<UnifiedEvaluationResult> EvaluateLevel1AnswerAsync(
@@ -554,6 +631,10 @@ namespace ReviewSystemFunction.Services.Unified
 
             try
             {
+                // Step 0: Detect user answer language for consistent feedback
+                var detectedLanguage = DetectLanguage(userAnswer);
+                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Detected language: {detectedLanguage}");
+
                 // Step 1: For Level 2, use the atom content as reference (not NoteParagraph which is Level 3 only)
                 // Get atom content from the question's atom data
                 var referenceText = question.AtomContent;
@@ -561,13 +642,16 @@ namespace ReviewSystemFunction.Services.Unified
                 if (string.IsNullOrWhiteSpace(referenceText))
                 {
                     context.Logger.LogWarning($"[UnifiedEval-OpenAI] No atom content available for Level 2 evaluation");
+                    var fallbackFeedback = "Unable to evaluate response due to missing atom content.";
+                    var fallbackDetailedFeedback = "The system could not find the atom content to compare your answer against. Please try again.";
+
                     return new Level2EvaluationResult
                     {
                         IsCorrect = false,
                         Score = 20, // Basic score for effort
                         EvaluationLevel = Level2EvaluationLevel.Inadequate,
-                        Feedback = "Unable to evaluate response due to missing atom content.",
-                        DetailedFeedback = "The system could not find the atom content to compare your answer against. Please try again.",
+                        Feedback = GenerateLanguageAwareFeedback(fallbackFeedback, detectedLanguage),
+                        DetailedFeedback = GenerateLanguageAwareFeedback(fallbackDetailedFeedback, detectedLanguage),
                         NextAction = "retry"
                     };
                 }
@@ -583,13 +667,16 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     // Tier 1: Too different semantically, no need to call OpenAI
                     context.Logger.LogInformation($"[UnifiedEval-OpenAI] COST-OPTIMIZATION: Low semantic similarity ({embeddingScore:F3}), skipping OpenAI evaluation - Estimated cost saved: $0.03");
+                    var lowSimilarityFeedback = "Your response shows low semantic similarity to the original content.";
+                    var lowSimilarityDetailedFeedback = "The response appears to be significantly different from the expected content. Please review the material and try to explain the concepts more accurately.";
+
                     return new Level2EvaluationResult
                     {
                         IsCorrect = false,
                         Score = (int)(embeddingScore * 30), // Max 30% if too different
                         EvaluationLevel = Level2EvaluationLevel.Inadequate,
-                        Feedback = "Your response shows low semantic similarity to the original content.",
-                        DetailedFeedback = "The response appears to be significantly different from the expected content. Please review the material and try to explain the concepts more accurately.",
+                        Feedback = GenerateLanguageAwareFeedback(lowSimilarityFeedback, detectedLanguage),
+                        DetailedFeedback = GenerateLanguageAwareFeedback(lowSimilarityDetailedFeedback, detectedLanguage),
                         NextAction = "retry",
                         ShouldRetry = true,
                         ShouldProgress = false,
@@ -606,13 +693,13 @@ namespace ReviewSystemFunction.Services.Unified
                 {
                     // Tier 2: High similarity - use OpenAI 3.5 (cost-effective for high similarity)
                     context.Logger.LogInformation($"[UnifiedEval-OpenAI] High semantic similarity ({embeddingScore:F3}), using OpenAI 3.5 evaluation");
-                    var highSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
+                    var highSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, detectedLanguage, context);
                     return ConvertOpenAIToLevel2Result(highSimilarityResult, embeddingScore);
                 }
 
                 // Step 3: Medium similarity - use OpenAI 3.5 evaluation
                 context.Logger.LogInformation($"[UnifiedEval-OpenAI] Medium semantic similarity ({embeddingScore:F3}), using OpenAI 3.5 evaluation");
-                var mediumSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, context);
+                var mediumSimilarityResult = await EvaluateWithOpenAI35Async(referenceText, userAnswer, question.KeyConcepts, embeddingScore, detectedLanguage, context);
 
                 // Step 4: Combine scores intelligently
                 var finalScore = CombineScores(embeddingScore, (int)Math.Round(mediumSimilarityResult.OverallScore));
@@ -625,7 +712,7 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval-OpenAI] Error evaluating response: {ex.Message}");
-                return CreateLevel2FallbackEvaluation();
+                return CreateLevel2FallbackEvaluation(detectedLanguage);
             }
         }
 
@@ -639,6 +726,10 @@ namespace ReviewSystemFunction.Services.Unified
         {
             context.Logger.LogInformation($"[UnifiedEval-Python] Evaluating essay response for atom: {question.AtomId}");
             context.Logger.LogInformation($"[UnifiedEval-Python] User answer length: {userAnswer?.Length ?? 0} characters");
+
+            // Detect language for fallback scenarios
+            var detectedLanguage = DetectLanguage(userAnswer);
+            context.Logger.LogInformation($"[UnifiedEval-Python] Detected language: {detectedLanguage}");
 
             try
             {
@@ -655,7 +746,7 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval-Python] Error evaluating response: {ex.Message}");
-                return CreateLevel2FallbackEvaluation();
+                return CreateLevel2FallbackEvaluation(detectedLanguage);
             }
         }
 
@@ -668,6 +759,9 @@ namespace ReviewSystemFunction.Services.Unified
             List<string> keyConcepts,
             ILambdaContext context)
         {
+            // Detect language for fallback scenarios
+            var detectedLanguage = DetectLanguage(userAnswer);
+
             try
             {
                 context.Logger.LogInformation($"[UnifiedEval-Python] Calling Python Lambda for NLP evaluation");
@@ -690,7 +784,7 @@ namespace ReviewSystemFunction.Services.Unified
                 if (!response.IsSuccessStatusCode)
                 {
                     context.Logger.LogError($"[UnifiedEval-Python] Python API error: {response.StatusCode} - {responseContent}");
-                    return CreateLevel2FallbackEvaluation();
+                    return CreateLevel2FallbackEvaluation(detectedLanguage);
                 }
 
                 // Parse response
@@ -718,7 +812,7 @@ namespace ReviewSystemFunction.Services.Unified
             catch (Exception ex)
             {
                 context.Logger.LogError($"[UnifiedEval-Python] Error calling Python API: {ex.Message}");
-                return CreateLevel2FallbackEvaluation();
+                return CreateLevel2FallbackEvaluation(detectedLanguage);
             }
         }
 
@@ -819,14 +913,18 @@ namespace ReviewSystemFunction.Services.Unified
         private UnifiedEvaluationResult GenerateLevel2FallbackEvaluation(string userAnswer, UnifiedQuestionData question, ILambdaContext context)
         {
             var score = string.IsNullOrWhiteSpace(userAnswer) ? 0 : Math.Min(75, userAnswer.Length / 10);
-            
+            var detectedLanguage = DetectLanguage(userAnswer);
+            var fallbackFeedback = "Your response has been evaluated using basic criteria.";
+
+            context.Logger.LogInformation($"[UnifiedEval] Level 2 fallback evaluation - Language: {detectedLanguage}, Score: {score}");
+
             return new UnifiedEvaluationResult
             {
                 IsCorrect = score >= 50,
                 Score = score,
                 Level = 2,
                 EvaluationLevel = score >= 75 ? "Good" : "NeedsImprovement",
-                Feedback = "Your response has been evaluated using basic criteria.",
+                Feedback = GenerateLanguageAwareFeedback(fallbackFeedback, detectedLanguage),
                 NextAction = score >= 50 ? "progress_to_next_level" : "fail_atom",
                 ReviewIntervalDays = score >= 50 ? 3 : 1
             };
@@ -835,6 +933,10 @@ namespace ReviewSystemFunction.Services.Unified
         private UnifiedEvaluationResult GenerateLevel3FallbackEvaluation(string userAnswer, UnifiedQuestionData question, ILambdaContext context)
         {
             var score = string.IsNullOrWhiteSpace(userAnswer) ? 0 : Math.Min(70, userAnswer.Length / 15);
+            var detectedLanguage = DetectLanguage(userAnswer);
+            var fallbackFeedback = "Your response has been evaluated using basic criteria.";
+
+            context.Logger.LogInformation($"[UnifiedEval] Level 3 fallback evaluation - Language: {detectedLanguage}, Score: {score}");
 
             return new UnifiedEvaluationResult
             {
@@ -842,7 +944,7 @@ namespace ReviewSystemFunction.Services.Unified
                 Score = score,
                 Level = 3,
                 EvaluationLevel = score >= 50 ? "Good" : "NeedsImprovement",
-                Feedback = "Your response has been evaluated using basic criteria.",
+                Feedback = GenerateLanguageAwareFeedback(fallbackFeedback, detectedLanguage),
                 NextAction = score >= 50 ? "complete_atom" : "fail_atom",
                 ReviewIntervalDays = score >= 50 ? 7 : 1,
                 HasAchievedMastery = score >= 50
@@ -1835,12 +1937,20 @@ namespace ReviewSystemFunction.Services.Unified
             string userAnswer,
             List<string> keyConcepts,
             double embeddingScore,
+            string detectedLanguage,
             ILambdaContext context)
         {
             try
             {
+                // Create language-aware prompt
+                var languageInstruction = detectedLanguage == "vietnamese"
+                    ? "IMPORTANT: The student answered in Vietnamese. Please provide ALL feedback, concepts, and explanations in Vietnamese to maintain language consistency."
+                    : "IMPORTANT: The student answered in English. Please provide ALL feedback, concepts, and explanations in English.";
+
                 var prompt = $@"
 You are an expert educational evaluator. Please evaluate this student's essay response.
+
+{languageInstruction}
 
 Original Content: {noteParagraph}
 
@@ -1853,10 +1963,10 @@ Embedding Similarity Score: {embeddingScore:F3}
 Please provide:
 1. Overall Score (0-100)
 2. Concept Coverage (0.0-1.0)
-3. Identified Concepts (list)
-4. Missing Concepts (list)
-5. Feedback (brief)
-6. Detailed Feedback (comprehensive)
+3. Identified Concepts (list) - in the same language as the student's response
+4. Missing Concepts (list) - in the same language as the student's response
+5. Feedback (brief) - in the same language as the student's response
+6. Detailed Feedback (comprehensive) - in the same language as the student's response
 
 Respond in JSON format:
 {{
@@ -1967,15 +2077,18 @@ Respond in JSON format:
         /// <summary>
         /// Create fallback evaluation - from Level2OpenAIEvaluationService
         /// </summary>
-        private Level2EvaluationResult CreateLevel2FallbackEvaluation()
+        private Level2EvaluationResult CreateLevel2FallbackEvaluation(string detectedLanguage = "english")
         {
+            var fallbackFeedback = "Unable to evaluate response. Please try again.";
+            var fallbackDetailedFeedback = "Technical error occurred during evaluation. Please retry your submission.";
+
             return new Level2EvaluationResult
             {
                 IsCorrect = false,
                 Score = 0,
                 EvaluationLevel = Level2EvaluationLevel.Inadequate,
-                Feedback = "Unable to evaluate response. Please try again.",
-                DetailedFeedback = "Technical error occurred during evaluation. Please retry your submission.",
+                Feedback = GenerateLanguageAwareFeedback(fallbackFeedback, detectedLanguage),
+                DetailedFeedback = GenerateLanguageAwareFeedback(fallbackDetailedFeedback, detectedLanguage),
                 NextAction = "retry",
                 ShouldRetry = true,
                 ShouldProgress = false,
