@@ -85,29 +85,16 @@ function MindmapCanvas({
   const prevZoomRef = useRef<number | null>(null);
   const prevSelectedIdRef = useRef<string | null>(null);
 
-  // Branch colors for different root nodes - each branch family gets a unique color
-  const branchColors = useMemo(
+  const levelColors = useMemo(
     () => [
-      '#007AFF', // Blue
-      '#8B5CF6', // Purple
-      '#EC4899', // Pink
-      '#EF4444', // Red
-      '#F59E0B', // Orange
-      '#10B981', // Green
-      '#06B6D4', // Cyan
-      '#8B5A2B', // Brown
-      '#6366F1', // Indigo
-      '#D946EF', // Magenta
-      '#84CC16', // Lime
-      '#F97316', // Orange-red
-      '#14B8A6', // Teal
-      '#A855F7', // Violet
-      '#EAB308', // Yellow
-      '#DC2626', // Dark Red
-      '#059669', // Dark Green
-      '#7C3AED', // Dark Purple
-      '#DB2777', // Dark Pink
-      '#C2410C', // Dark Orange
+      "#FFB7C3",
+      "#A0D2EB",
+      "#B0F2B6",
+      "#FFF5BA",
+      "#C3B1E1",
+      "#FFDAC1",
+      "#E2F0CB",
+      "#CDE7F0",
     ],
     []
   );
@@ -165,89 +152,22 @@ function MindmapCanvas({
         calculateLevel(node.nodeId);
       }
     });
-
-    // Branch color assignment - assign colors to main branches
-    const nodeBranchColors = new Map<string, string>();
-    const rootNodes = mindmapNodes.filter(node => !node.parentNodeId);
-
-    // If there's only one root node, assign colors to its direct children instead
-    let colorAssignmentNodes: MindmapNode[] = [];
-    if (rootNodes.length === 1) {
-      // Use first-level children for color assignment
-      const rootNodeId = rootNodes[0].nodeId;
-      colorAssignmentNodes = mindmapNodes.filter(node => node.parentNodeId === rootNodeId);
-
-    } else {
-      // Use root nodes for color assignment
-      colorAssignmentNodes = rootNodes;
-
+    
+    // Log cấu trúc phân cấp để debug
+    if (process.env.NODE_ENV === 'development') {
+      console.log("🔍 [renderNodesFromBackendPositions] Node levels:", Object.fromEntries(nodeLevels));
+      console.log("🔍 [renderNodesFromBackendPositions] Total nodes:", mindmapNodes.length);
     }
-
-    // Assign colors to the selected nodes
-    colorAssignmentNodes.forEach((node, index) => {
-      const branchColor = branchColors[index % branchColors.length];
-      nodeBranchColors.set(node.nodeId, branchColor);
-    });
-
-    // Function to get branch color for any node
-    const getBranchColor = (nodeId: string, visited = new Set<string>()): string => {
-      if (visited.has(nodeId)) return branchColors[0]; // Fallback to prevent infinite loops
-      visited.add(nodeId);
-
-      // If we already know the color, return it
-      if (nodeBranchColors.has(nodeId)) {
-        return nodeBranchColors.get(nodeId)!;
-      }
-
-      const node = nodeMap.get(nodeId);
-      if (!node) {
-        return branchColors[0];
-      }
-
-      // If this is a color assignment node, it should already have a color
-      const isColorAssignmentNode = colorAssignmentNodes.some(n => n.nodeId === nodeId);
-      if (isColorAssignmentNode) {
-        const index = colorAssignmentNodes.findIndex(n => n.nodeId === nodeId);
-        const color = index >= 0 ? branchColors[index % branchColors.length] : branchColors[0];
-        nodeBranchColors.set(nodeId, color);
-        return color;
-      }
-
-      // If this is a root node and we're using first-level children for colors
-      if (!node.parentNodeId && rootNodes.length === 1) {
-        // Root node gets the first color
-        nodeBranchColors.set(nodeId, branchColors[0]);
-        return branchColors[0];
-      }
-
-      // For other nodes, trace back to find the color assignment node
-      if (node.parentNodeId) {
-        const parentColor = getBranchColor(node.parentNodeId, visited);
-        nodeBranchColors.set(nodeId, parentColor);
-        return parentColor;
-      }
-
-      // Fallback
-      const fallbackColor = branchColors[0];
-      nodeBranchColors.set(nodeId, fallbackColor);
-      return fallbackColor;
-    };
-
-    // Assign branch colors to all nodes
-    mindmapNodes.forEach(node => {
-      getBranchColor(node.nodeId);
-    });
-
+    
     // Render từng node theo vị trí từ backend
     mindmapNodes.forEach((node) => {
       // Sử dụng vị trí từ backend, fallback về tâm nếu không có
       const x = node.positionX ?? 0;
       const y = node.positionY ?? 0;
-
-      // Lấy level của node để phân biệt kích thước
+      
+      // Lấy level của node để phân biệt màu sắc và kích thước
       const level = nodeLevels.get(node.nodeId) || 0;
-      // Use branch color instead of level color
-      const fill = nodeBranchColors.get(node.nodeId) || branchColors[0];
+      const fill = levelColors[level % levelColors.length]; // Màu theo level
       
       // Cấu hình layout node theo level
       const minWidth = 100;
@@ -308,7 +228,7 @@ function MindmapCanvas({
         attrs: {
           body: {
             fill,
-            stroke: node.nodeId === selectedNodeId ? adjustColor(fill, 60) : "rgba(255, 255, 255, 0.3)",
+            stroke: node.nodeId === selectedNodeId ? adjustColor(fill, 60) : "#999999",
             strokeWidth,
             rx: 12,
             ry: 12,
@@ -318,7 +238,7 @@ function MindmapCanvas({
             text: wrappedText,
             fontSize: level === 0 ? 15 : 13, // Root node font lớn hơn
             fontWeight: level === 0 ? "bold" : "bold",
-            fill: "#FFFFFF", // White text for better contrast on colored backgrounds
+            fill: "#000",
             textVerticalAnchor: "middle",
             refX: "50%",
             refY: "50%",
@@ -355,7 +275,7 @@ function MindmapCanvas({
     });
       
       return { nodes, edges };
-  }, [mindmapNodes, branchColors, selectedNodeId]);
+  }, [mindmapNodes, levelColors, selectedNodeId]);
 
   // --- useEffect 1: Khởi tạo graph và đăng ký event ---
   useEffect(() => {
@@ -448,6 +368,10 @@ function MindmapCanvas({
       interacting: { nodeMovable: !readOnly },
     });
 
+    if (process.env.NODE_ENV === 'development') {
+      console.log("🔧 [MindmapCanvas] Graph created with readOnly:", readOnly, "nodeMovable:", !readOnly);
+    }
+
     // ✅ Thêm plugin Transform để bật drag
     graph.use(new Transform());
     // ✅ Thêm plugin Export để dùng graph.toSVG
@@ -466,13 +390,21 @@ function MindmapCanvas({
     });
 
     graph.on('node:moved', ({ node }) => {
-      // Node moved - position tracking handled elsewhere
+      if (process.env.NODE_ENV === 'development') {
+        console.log('✅ node:moved', node.id, node.getPosition());
+      }
     });
     graph.on("node:mousedown", ({ node }) => {
-      // Node mouse down - interaction handled elsewhere
+      if (process.env.NODE_ENV === 'development') {
+        console.log("🟡 node.mousedown", node.id);
+      }
     });
     graph.on("node:mouseup", ({ node }) => {
-      // Node mouse up - interaction handled elsewhere
+      if (process.env.NODE_ENV === 'development') {
+        console.log("🟢 node.mouseup", node.id);
+        console.log("🟢 node data:", node.getData());
+        console.log("🟢 node position:", node.getPosition());
+      }
     });
 
     // Debounce PATCH vị trí node khi thả chuột
@@ -484,7 +416,9 @@ function MindmapCanvas({
         console.error("❌ [patchPosition] No nodeId found in node data:", nodeData);
         return;
       }
-      console.log(`[PATCH] Saving position of ${nodeId} at (${x}, ${y})`);
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`[PATCH] Saving position of ${nodeId} at (${x}, ${y})`);
+      }
       try {
         await axiosInstance.patch(`/nodes/${nodeId}/position`, {
           positionX: x,
@@ -494,7 +428,9 @@ function MindmapCanvas({
         node.setPosition(x, y);
         // 2. Gọi onNodePositionUpdate để parent cập nhật state atoms (optimistic update)
         onNodePositionUpdate?.(nodeId, x, y);
-        console.log(`✅ [PATCH] Successfully updated position for ${nodeId}`);
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`✅ [PATCH] Successfully updated position for ${nodeId}`);
+        }
       } catch (error) {
         console.error("❌ [PATCH] Position update failed:", error);
       }
@@ -597,8 +533,14 @@ function MindmapCanvas({
 
   // Thêm effect để update background khi theme thay đổi
   useEffect(() => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('🎨 Theme changed to:', theme);
+    }
     if (containerRef.current) {
       const newBackgroundColor = theme === "dark" ? "#10141d" : "#f9f9f9";
+      if (process.env.NODE_ENV === 'development') {
+        console.log('🎨 Setting background to:', newBackgroundColor);
+      }
 
       // Thêm delay để đảm bảo SVG đã được render
       setTimeout(() => {
@@ -606,8 +548,15 @@ function MindmapCanvas({
         const svgElement = containerRef.current?.querySelector('svg');
         if (svgElement) {
           svgElement.style.backgroundColor = newBackgroundColor;
+          if (process.env.NODE_ENV === 'development') {
+            console.log('✅ Background updated successfully');
+          }
+        } else if (process.env.NODE_ENV === 'development') {
+          console.log('❌ SVG element not found after delay');
         }
       }, 100);
+    } else if (process.env.NODE_ENV === 'development') {
+      console.log('❌ Container ref not found');
     }
   }, [theme]);
 
