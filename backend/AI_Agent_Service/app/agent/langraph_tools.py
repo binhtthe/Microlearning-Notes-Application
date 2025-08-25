@@ -1026,7 +1026,7 @@ def notes_by_date_tool(user_input: str, user_id: str = "default") -> dict:
         
         for i, note_info in enumerate(filtered_notes[:10], 1):  # Limit to 10
             title = note_info["title"]
-            created_date = note_info["created_date"].strftime("%Y-%m-%d %H:%M")
+            created_date = note_info["created_date"].strftime("%Y-%m-%d")
             content_preview = note_info["content_preview"]
             word_count = note_info["word_count"]
             
@@ -1379,7 +1379,7 @@ def atoms_by_date_tool(user_input: str, user_id: str = "default") -> dict:
         for i, atom_info in enumerate(filtered_atoms[:10], 1):  # Limit to 10
             title = atom_info["title"]
             content = atom_info["content"]
-            created_date = atom_info["created_date"].strftime("%Y-%m-%d %H:%M")
+            created_date = atom_info["created_date"].strftime("%Y-%m-%d")
             atom_type = atom_info["type"]
             
             # Content preview
