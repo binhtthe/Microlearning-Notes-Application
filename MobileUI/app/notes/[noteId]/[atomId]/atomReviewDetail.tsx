@@ -180,7 +180,10 @@ export default function AtomReviewDetailPage() {
   };
 
   const formatTime = (ms: number) => {
-    if (ms < 1000) return `${ms}ms`;
+    // Handle invalid or zero values
+    if (!ms || isNaN(ms) || ms <= 0) return 'N/A';
+
+    if (ms < 1000) return `${Math.round(ms)}ms`;
     if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
     return `${(ms / 60000).toFixed(1)}m`;
   };
@@ -357,16 +360,25 @@ export default function AtomReviewDetailPage() {
               const isUnlocked = level === 1 || (level === 2 && atomData.currentLevel >= 2) || (level === 3 && atomData.currentLevel >= 3);
 
               // Calculate level statistics
-              const successfulAttempts = attempts.filter(a => a.isCorrect).length;
+              // For Level 3, count attempts with score >= 50 as successful
+              const successfulAttempts = level === 3
+                ? attempts.filter(a => a.score >= 50).length
+                : attempts.filter(a => a.isCorrect).length;
               const successRate = attempts.length > 0 ? Math.round((successfulAttempts / attempts.length) * 100) : 0;
-              const avgResponseTime = attempts.length > 0 ?
-                Math.round(attempts.reduce((sum, a) => sum + a.responseTime, 0) / attempts.length) : 0;
+              // Calculate average response time, filtering out invalid values
+              const validResponseTimes = attempts.filter(a => a.responseTime && !isNaN(a.responseTime) && a.responseTime > 0);
+              const avgResponseTime = validResponseTimes.length > 0 ?
+                Math.round(validResponseTimes.reduce((sum, a) => sum + a.responseTime, 0) / validResponseTimes.length) : 0;
 
               // Determine level status
-              const hasSuccessfulAttempt = attempts.some(a => a.isCorrect);
-              const isCompleted = level < atomData.currentLevel ||
-                                (level === atomData.currentLevel && atomData.reviewStatus === 'completed' && hasSuccessfulAttempt);
-              const isCurrent = level === atomData.currentLevel;
+              // For Level 3, check score >= 50 instead of just isCorrect
+              const hasSuccessfulAttempt = level === 3
+                ? attempts.some(a => a.score >= 50)
+                : attempts.some(a => a.isCorrect);
+              // A level is completed if it has successful attempts and is at or below current level
+              const isCompleted = hasSuccessfulAttempt && level <= atomData.currentLevel;
+              // A level is current if it's the current level and hasn't been completed yet
+              const isCurrent = level === atomData.currentLevel && !hasSuccessfulAttempt;
               const allFailed = attempts.length > 0 && !hasSuccessfulAttempt;
 
               return (

@@ -1038,11 +1038,8 @@ export default function NotesScreen() {
     try {
       // Handle null, undefined, or empty string
       if (!dateString) {
-        console.log('🔍 [DEBUG] formatDate received null/undefined/empty:', dateString);
         return 'Unknown date';
       }
-
-      console.log('🔍 [MOBILE DEBUG] formatDate input:', dateString, typeof dateString);
 
       // Normalize the date string to handle microseconds
       let normalizedDateString = dateString;
@@ -1052,35 +1049,22 @@ export default function NotesScreen() {
       if (microsecondMatch) {
         // Truncate to milliseconds (3 digits)
         normalizedDateString = dateString.replace(/(\.\d{3})\d+/, '$1');
-        console.log('🔍 [MOBILE DEBUG] Normalized date string:', normalizedDateString);
       }
 
       const date = new Date(normalizedDateString);
 
       // Check if date is invalid
       if (isNaN(date.getTime())) {
-        console.log('🔍 [DEBUG] formatDate received invalid date:', dateString);
         return 'Unknown date';
       }
 
       const now = new Date();
-
-      console.log('🔍 [MOBILE DEBUG] Parsed date:', date);
-      console.log('🔍 [MOBILE DEBUG] Current time:', now);
-      console.log('🔍 [MOBILE DEBUG] Date timestamp:', date.getTime());
-      console.log('🔍 [MOBILE DEBUG] Now timestamp:', now.getTime());
-
       const diffInMs = now.getTime() - date.getTime();
       const diffInMinutes = Math.floor(diffInMs / (1000 * 60));
       const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
       const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
       const diffInWeeks = Math.floor(diffInDays / 7);
       const diffInMonths = Math.floor(diffInDays / 30);
-
-      console.log('🔍 [MOBILE DEBUG] Diff (ms):', diffInMs);
-      console.log('🔍 [MOBILE DEBUG] Diff (minutes):', diffInMinutes);
-      console.log('🔍 [MOBILE DEBUG] Diff (hours):', diffInHours);
-      console.log('🔍 [MOBILE DEBUG] Diff (days):', diffInDays);
 
       if (diffInMinutes < 1) return 'Just now';
       if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
@@ -1227,27 +1211,7 @@ export default function NotesScreen() {
         setNotes(notesWithAtoms);
         console.log('✅ [NOTES PAGE] Successfully loaded', notesWithAtoms.length, 'notes');
 
-        // Debug: Log the first note's date fields to check format
-        if (notesWithAtoms.length > 0) {
-          const firstNote = notesWithAtoms[0];
-          console.log('🔍 [DEBUG] First note raw data:', JSON.stringify(firstNote, null, 2));
-          console.log('🔍 [DEBUG] First note date fields:', {
-            noteId: firstNote.noteId,
-            title: firstNote.title,
-            createdAt: firstNote.createdAt,
-            updatedAt: firstNote.updatedAt,
-            createdAtType: typeof firstNote.createdAt,
-            updatedAtType: typeof firstNote.updatedAt,
-            hasUpdatedAt: 'updatedAt' in firstNote,
-            updatedAtValue: firstNote.updatedAt
-          });
-
-          // Test the formatDate function with this note's data
-          console.log('🔍 [DEBUG] Testing formatDate function:');
-          console.log('  - formatDate(createdAt):', formatDate(firstNote.createdAt));
-          console.log('  - formatDate(updatedAt):', formatDate(firstNote.updatedAt));
-          console.log('  - formatDate(updatedAt || createdAt):', formatDate(firstNote.updatedAt || firstNote.createdAt));
-        }
+        // Notes loaded successfully
         
       } catch (error) {
         console.error('❌ [NOTES PAGE] Error fetching notes with atoms:', error);
@@ -2159,20 +2123,7 @@ export default function NotesScreen() {
                 <View style={styles.noteFooter}>
                   <View style={styles.footerLeft}>
                     <ThemedText style={styles.noteDate}>
-                      {(() => {
-                        // Handle case where updatedAt field might not exist in response
-                        const dateToUse = note.updatedAt || note.createdAt;
-                        console.log('🔍 [DEBUG] Note date selection:', {
-                          noteId: note.noteId,
-                          updatedAt: note.updatedAt,
-                          createdAt: note.createdAt,
-                          dateToUse: dateToUse
-                        });
-                        console.log('🔍 [DEBUG] About to call formatDate with:', dateToUse);
-                        const result = formatDate(dateToUse);
-                        console.log('🔍 [DEBUG] formatDate result:', result);
-                        return result;
-                      })()}
+                      {formatDate(note.updatedAt || note.createdAt)}
                     </ThemedText>
                   </View>
                   

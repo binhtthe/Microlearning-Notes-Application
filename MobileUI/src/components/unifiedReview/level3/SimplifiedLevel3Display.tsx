@@ -103,6 +103,7 @@ export function SimplifiedLevel3Display({
   maxQuestionSwaps = 3
 }: SimplifiedLevel3DisplayProps) {
   const [validation, setValidation] = useState(validateLevel3Answer(''));
+  const [showHints, setShowHints] = useState(false);
 
   // Rotation animation for loading icons
   const rotationValue = useRef(new Animated.Value(0)).current;
@@ -151,6 +152,21 @@ export function SimplifiedLevel3Display({
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
+      {/* Scenario Context (if provided) - Moved above challenge */}
+      {question.scenario && question.scenario !== question.question && (
+        <View style={styles.scenarioCard}>
+          <View style={styles.scenarioHeader}>
+            <MaterialCommunityIcons name="file-document-outline" size={12} color="#2563eb" />
+            <Text style={styles.scenarioTitle}>Context</Text>
+          </View>
+          <View style={styles.scenarioContent}>
+            <Text style={styles.scenarioText}>
+              {question.scenario}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Main Question */}
       <View style={styles.questionCard}>
         <View style={styles.questionHeader}>
@@ -221,36 +237,39 @@ export function SimplifiedLevel3Display({
         </View>
       </View>
 
-      {/* Scenario Context (if provided) */}
-      {question.scenario && question.scenario !== question.question && (
-        <View style={styles.scenarioCard}>
-          <View style={styles.scenarioHeader}>
-            <MaterialCommunityIcons name="file-document-outline" size={12} color="#2563eb" />
-            <Text style={styles.scenarioTitle}>Context</Text>
-          </View>
-          <View style={styles.scenarioContent}>
-            <Text style={styles.scenarioText}>
-              {question.scenario}
-            </Text>
-          </View>
-        </View>
-      )}
-
       {/* Hints (if provided) */}
       {question.hints && question.hints.length > 0 && (
         <View style={styles.hintsCard}>
           <View style={styles.hintsHeader}>
-            <Ionicons name="help-circle-outline" size={12} color="#d97706" />
-            <Text style={styles.hintsTitle}>Helpful Tips</Text>
+            <View style={styles.hintsHeaderLeft}>
+              <Ionicons name="help-circle-outline" size={12} color="#d97706" />
+              <Text style={styles.hintsTitle}>Helpful Tips</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setShowHints(!showHints)}
+              style={styles.showHintsButton}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.showHintsButtonText}>
+                {showHints ? 'Hide' : 'Show'}
+              </Text>
+              <Ionicons
+                name={showHints ? "chevron-up" : "chevron-down"}
+                size={14}
+                color="#d97706"
+              />
+            </TouchableOpacity>
           </View>
-          <View style={styles.hintsContent}>
-            {question.hints.map((hint, index) => (
-              <View key={index} style={styles.hintItem}>
-                <View style={styles.hintBullet} />
-                <Text style={styles.hintText}>{hint}</Text>
-              </View>
-            ))}
-          </View>
+          {showHints && (
+            <View style={styles.hintsContent}>
+              {question.hints.map((hint, index) => (
+                <View key={index} style={styles.hintItem}>
+                  <View style={styles.hintBullet} />
+                  <Text style={styles.hintText}>{hint}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
@@ -474,18 +493,39 @@ const styles = StyleSheet.create({
   },
   hintsHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: '#fffbeb',
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
+  },
+  hintsHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   hintsTitle: {
     fontSize: 12,
     fontWeight: 'bold',
     color: '#92400e',
+  },
+  showHintsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#fef3c7',
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+    gap: 4,
+  },
+  showHintsButtonText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#d97706',
   },
   hintsContent: {
     padding: 16,
