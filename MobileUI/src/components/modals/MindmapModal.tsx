@@ -238,8 +238,8 @@ export function MindmapModal({
     reset
   } = useMindmap();
 
-  // Local state for node editor
-  const [showNodeEditor, setShowNodeEditor] = useState(false);
+  // Local state for node editor modal
+  const [showNodeEditorModal, setShowNodeEditorModal] = useState(false);
   const [nodeEditorMode, setNodeEditorMode] = useState<'create' | 'edit'>('create');
   const [editingNode, setEditingNode] = useState<MindmapNode | null>(null);
   const [parentNodeForCreate, setParentNodeForCreate] = useState<MindmapNode | null>(null);
@@ -301,7 +301,7 @@ export function MindmapModal({
       selectNode(node, 'edit');
       setEditingNode(node);
       setNodeEditorMode('edit');
-      setShowNodeEditor(true);
+      setShowNodeEditorModal(true);
     } else if (action === 'delete') {
       Alert.alert(
         'Delete Node',
@@ -330,7 +330,7 @@ export function MindmapModal({
     setParentNodeForCreate(parentNode || null);
     setEditingNode(null);
     setNodeEditorMode('create');
-    setShowNodeEditor(true);
+    setShowNodeEditorModal(true);
   };
 
   const handleNodeEditorSave = async (nodeData: any) => {
@@ -435,13 +435,13 @@ export function MindmapModal({
 
       {/* Node Editor Modal */}
       <NodeEditorModal
-        visible={showNodeEditor}
+        visible={showNodeEditorModal}
         mode={nodeEditorMode}
         node={editingNode}
         parentNode={parentNodeForCreate}
         noteId={noteId}
         onClose={() => {
-          setShowNodeEditor(false);
+          setShowNodeEditorModal(false);
           setEditingNode(null);
           setParentNodeForCreate(null);
           clearSelection();
