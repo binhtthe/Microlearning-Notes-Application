@@ -4,7 +4,7 @@
  * Modal component for displaying and interacting with mindmaps in React Native
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -14,9 +14,10 @@ import {
   Dimensions,
   StatusBar,
   ActivityIndicator,
-  ScrollView,
   Alert,
+  ScrollView,
 } from 'react-native';
+
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { currentColors } from '@/src/constants';
@@ -24,14 +25,12 @@ import { useThemeColor } from '@/src/hooks';
 import { useMindmap } from '@/src/hooks/useMindmap';
 import { MindmapModalProps, MindmapNode } from '@/src/types/mindmap';
 import { NodeEditorModal } from './NodeEditorModal';
-import { MindmapControls } from '../mindmap/MindmapControls';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 /**
- * Simple mindmap visualization component for React Native
- * Since we can't use complex graph libraries like @antv/x6 in React Native,
- * we'll create a simple tree-like visualization
+ * Enhanced mindmap visualization component for React Native
+ * Creates a visual tree-like mindmap with connecting lines and circular nodes
  */
 interface MindmapVisualizationProps {
   nodes: MindmapNode[];
@@ -41,7 +40,43 @@ interface MindmapVisualizationProps {
   theme: 'light' | 'dark';
   readOnly?: boolean;
   selectedNodeId?: string | null;
+  noteTitle?: string;
 }
+
+// Extended branch colors for different child branches - ensuring unique colors with good contrast
+// Each top-level branch gets a unique color that cascades down to all its descendants
+const BRANCH_COLORS = [
+  '#007AFF', // Blue
+  '#8B5CF6', // Purple
+  '#EC4899', // Pink
+  '#EF4444', // Red
+  '#F59E0B', // Orange
+  '#10B981', // Green
+  '#06B6D4', // Cyan
+  '#8B5A2B', // Brown
+  '#6366F1', // Indigo
+  '#D946EF', // Magenta
+  '#84CC16', // Lime
+  '#F97316', // Orange-red
+  '#14B8A6', // Teal
+  '#A855F7', // Violet
+  '#EAB308', // Yellow
+  '#DC2626', // Dark Red
+  '#059669', // Dark Green
+  '#7C3AED', // Dark Purple
+  '#DB2777', // Dark Pink
+  '#C2410C', // Dark Orange
+];
+
+/**
+ * Helper function to create a light tint of a color for backgrounds
+ * @param color - Hex color string (e.g., '#007AFF')
+ * @param opacity - Opacity value as hex (e.g., '08' for very light, '15' for light)
+ * @returns Color with opacity applied
+ */
+const createColorTint = (color: string, opacity: string): string => {
+  return `${color}${opacity}`;
+};
 
 function MindmapVisualization({
   nodes,
@@ -50,11 +85,42 @@ function MindmapVisualization({
   onNodeEdit,
   theme,
   readOnly = false,
-  selectedNodeId
+  selectedNodeId,
+  noteTitle
 }: MindmapVisualizationProps) {
   const textColor = useThemeColor({}, 'text');
   const cardBackground = useThemeColor({}, 'card');
   const borderColor = useThemeColor({}, 'border');
+
+  // Zoom state
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [initialScale, setInitialScale] = useState(1);
+  const scrollViewRef = useRef<ScrollView>(null);
+
+  // Calculate initial scale to fit content
+  const calculateInitialScale = useCallback(() => {
+    const treeItems = buildVerticalTree();
+    if (treeItems.length === 0) return 1;
+
+    // Estimate content dimensions for vertical layout
+    const maxLevel = Math.max(...treeItems.map(item => item.level));
+    const estimatedWidth = screenWidth - 40; // Full width minus padding
+    const estimatedHeight = treeItems.length * 60 + 40; // Each item ~60px height + padding
+
+    const screenHeight = Dimensions.get('window').height * 0.7; // Available height in modal
+
+    const scaleY = screenHeight / estimatedHeight;
+    const scale = Math.min(scaleY, 1); // Don't scale up, only down
+
+    return Math.max(scale, 0.3); // Minimum scale of 0.3
+  }, [nodes]);
+
+  // Initialize scale when nodes change
+  useEffect(() => {
+    const scale = calculateInitialScale();
+    setInitialScale(scale);
+    setZoomLevel(scale);
+  }, [nodes, calculateInitialScale]);
 
   // Find root nodes (nodes without parents)
   const rootNodes = nodes.filter(node => !node.parentNodeId);
@@ -64,87 +130,120 @@ function MindmapVisualization({
     return nodes.filter(node => node.parentNodeId === parentId);
   };
 
-  // Recursive component to render node tree
-  const renderNode = (node: MindmapNode, level: number = 0): React.ReactNode => {
-    const children = getChildren(node.nodeId);
-    const isRoot = level === 0;
-    const isSelected = selectedNodeId === node.nodeId;
 
-    return (
-      <View key={node.nodeId} style={[styles.nodeContainer, { marginLeft: level * 20 }]}>
-        <TouchableOpacity
-          style={[
-            styles.nodeCard,
-            {
-              backgroundColor: cardBackground,
-              borderColor: isSelected ? '#007AFF' : borderColor,
-              borderWidth: isSelected ? 2 : (isRoot ? 2 : 1),
-              borderLeftColor: isRoot ? '#007AFF' : (isSelected ? '#007AFF' : borderColor),
-              borderLeftWidth: isRoot ? 4 : (isSelected ? 3 : 1),
-              shadowColor: isSelected ? '#007AFF' : '#000',
-              shadowOffset: isSelected ? { width: 0, height: 2 } : { width: 0, height: 1 },
-              shadowOpacity: isSelected ? 0.3 : 0.1,
-              shadowRadius: isSelected ? 4 : 2,
-              elevation: isSelected ? 4 : 2,
-            }
-          ]}
-          onPress={() => onNodePress?.(node)}
-          onLongPress={() => onNodeLongPress?.(node)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.nodeHeader}>
-            <View style={styles.nodeTitleContainer}>
-              <Text style={[
-                styles.nodeTitle,
-                {
-                  color: textColor,
-                  fontWeight: isRoot ? '700' : '600',
-                  fontSize: isRoot ? 16 : 14
-                }
-              ]}>
-                {node.title}
-              </Text>
-              {children.length > 0 && (
-                <View style={styles.childrenIndicator}>
-                  <Text style={[styles.childrenCount, { color: '#007AFF' }]}>
-                    {children.length}
-                  </Text>
-                </View>
-              )}
-            </View>
 
-            {/* Action buttons for non-readonly mode */}
-            {!readOnly && (
-              <View style={styles.nodeActions}>
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={() => onNodeEdit?.(node, 'edit')}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons name="create-outline" size={16} color="#007AFF" />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={() => onNodeEdit?.(node, 'delete')}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#FF3B30" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-          {node.content && node.content !== node.title && (
-            <Text style={[styles.nodeContent, { color: textColor }]} numberOfLines={2}>
-              {node.content}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        {/* Render children */}
-        {children.map(child => renderNode(child, level + 1))}
-      </View>
-    );
+  // Function to calculate node width based on title length
+  const calculateNodeWidth = (title: string, isRoot: boolean = false): number => {
+    const baseWidth = isRoot ? 200 : 80;
+    const charWidth = isRoot ? 12 : 10;
+    const padding = isRoot ? 32 : 24;
+    return Math.max(baseWidth, title.length * charWidth + padding);
   };
+
+  // Build vertical tree structure with color inheritance
+  // Each top-level branch gets a unique color that cascades to all descendants
+  const buildVerticalTree = () => {
+    const treeItems: Array<{
+      node: MindmapNode;
+      level: number;
+      branchColor: string; // Color inherited from the root branch
+      hasChildren: boolean;
+      isLastChild: boolean;
+      parentPath: boolean[];
+    }> = [];
+
+    const addNodeToTree = (
+      node: MindmapNode,
+      level: number,
+      branchColor: string, // This color is inherited from the root and passed down
+      parentPath: boolean[] = [],
+      isLastChild: boolean = true
+    ) => {
+      const children = getChildren(node.nodeId);
+      const hasChildren = children.length > 0;
+
+      treeItems.push({
+        node,
+        level,
+        branchColor, // All nodes in this branch family use the same color
+        hasChildren,
+        isLastChild,
+        parentPath: [...parentPath]
+      });
+
+      // Add children recursively - they inherit the same branch color
+      children.forEach((child, index) => {
+        const isLast = index === children.length - 1;
+        const newParentPath = [...parentPath, !isLastChild];
+        // Pass the same branchColor down to maintain color consistency
+        addNodeToTree(child, level + 1, branchColor, newParentPath, isLast);
+      });
+    };
+
+    // Determine color assignment strategy
+    if (rootNodes.length === 1) {
+      // If there's only one root node, assign different colors to its direct children
+      const rootNodeId = rootNodes[0].nodeId;
+      const firstLevelChildren = nodes.filter(node => node.parentNodeId === rootNodeId);
+
+
+      // Modified addNodeToTree to handle color assignment for first-level children
+      const addNodeToTreeWithChildColors = (
+        node: MindmapNode,
+        level: number,
+        branchColor: string,
+        parentPath: boolean[]
+      ) => {
+        const children = getChildren(node.nodeId);
+        const hasChildren = children.length > 0;
+
+        treeItems.push({
+          node,
+          level,
+          branchColor,
+          parentPath: [...parentPath],
+          hasChildren,
+          isLastChild: true // Will be updated later if needed
+        });
+
+        // For children, assign colors based on whether they are first-level
+        children.forEach((child) => {
+          let childColor = branchColor; // Default to parent color
+
+          // If this is a first-level child (parent is root), assign unique color
+          if (level === 0) {
+            const childIndex = firstLevelChildren.findIndex(c => c.nodeId === child.nodeId);
+            if (childIndex >= 0) {
+              childColor = BRANCH_COLORS[(childIndex + 1) % BRANCH_COLORS.length];
+            }
+          }
+
+          addNodeToTreeWithChildColors(
+            child,
+            level + 1,
+            childColor,
+            [...parentPath, hasChildren && children.indexOf(child) < children.length - 1]
+          );
+        });
+      };
+
+      // Add the root node with the first color
+      addNodeToTreeWithChildColors(rootNodes[0], 0, BRANCH_COLORS[0], []);
+    } else {
+      // Use root nodes for color assignment (original logic)
+
+      rootNodes.forEach((rootNode, index) => {
+        const branchColor = BRANCH_COLORS[index % BRANCH_COLORS.length];
+        addNodeToTree(rootNode, 0, branchColor, [], true);
+      });
+    }
+
+    return treeItems;
+  };
+
+
+
+
 
   if (nodes.length === 0) {
     return (
@@ -157,12 +256,164 @@ function MindmapVisualization({
     );
   }
 
+  // Zoom control functions
+  const handleZoomIn = useCallback(() => {
+    const newZoom = Math.min(zoomLevel * 1.2, 3); // Max zoom 3x
+    setZoomLevel(newZoom);
+  }, [zoomLevel]);
+
+  const handleZoomOut = useCallback(() => {
+    const newZoom = Math.max(zoomLevel / 1.2, 0.2); // Min zoom 0.2x
+    setZoomLevel(newZoom);
+  }, [zoomLevel]);
+
+  const handleResetZoom = useCallback(() => {
+    setZoomLevel(initialScale);
+  }, [initialScale]);
+
+  // Build the vertical tree structure
+  const treeItems = buildVerticalTree();
+
   return (
-    <ScrollView style={styles.mindmapContainer} showsVerticalScrollIndicator={false}>
-      <View style={styles.mindmapContent}>
-        {rootNodes.map(rootNode => renderNode(rootNode, 0))}
+    <View style={styles.mindmapContainer}>
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        minimumZoomScale={0.2}
+        maximumZoomScale={3}
+        zoomScale={zoomLevel}
+        bouncesZoom={true}
+        scrollEnabled={true}
+        pinchGestureEnabled={true}
+        directionalLockEnabled={false}
+        alwaysBounceHorizontal={true}
+        alwaysBounceVertical={true}
+      >
+        <View style={[styles.mindmapContent, { transform: [{ scale: zoomLevel }] }]}>
+          {/* Render vertical tree */}
+          {treeItems.map((item, index) => {
+            const isRoot = item.level === 0;
+            const hasParent = item.level > 0;
+
+            return (
+              <View key={`tree-item-${item.node.nodeId}`} style={[
+                styles.treeItemContainer,
+                { marginLeft: item.level * 20 } // Indent based on level
+              ]}>
+                {/* L-shaped connecting lines in black */}
+                {hasParent && (
+                  <>
+                    {/* Horizontal line from vertical line to child node */}
+                    <View style={[
+                      styles.horizontalConnector,
+                      {
+                        backgroundColor: '#000000',
+                        left: -(item.level * 30) + 2, // Adjust spacing
+                        width: (item.level * 30) - 10, // Connect to node
+                        top: 18, // Center with node
+                      }
+                    ]} />
+
+                    {/* Vertical line connecting to parent's horizontal line */}
+                    {item.level > 1 && (
+                      <View style={[
+                        styles.verticalConnector,
+                        {
+                          backgroundColor: '#000000',
+                          left: -(item.level * 30) + 2, // Align with horizontal line
+                          top: -30, // Extend upward
+                          height: 48, // Connect to horizontal line
+                        }
+                      ]} />
+                    )}
+                  </>
+                )}
+
+                {/* Vertical line extending down from parent nodes to create L-shape */}
+                {item.hasChildren && (
+                  <View style={[
+                    styles.parentVerticalConnector,
+                    {
+                      backgroundColor: '#000000',
+                      left: (item.level + 1) * 30 - 28, // Position for next level
+                      top: 18, // Start from center of node
+                      height: 30, // Extend down to next level
+                    }
+                  ]} />
+                )}
+
+
+
+                {/* Node */}
+                <TouchableOpacity
+                  style={[
+                    styles.mindmapNodeCard,
+                    {
+                      // Only first-level nodes (level 1) have colored backgrounds
+                      backgroundColor: item.level === 1
+                        ? (selectedNodeId === item.node.nodeId
+                            ? createColorTint(item.branchColor, '30')
+                            : item.branchColor)
+                        : 'transparent', // Root and level 2+ nodes have no background
+
+                      // Only first-level nodes have borders
+                      borderColor: item.level === 1 ? 'rgba(255, 255, 255, 0.3)' : 'transparent',
+                      borderWidth: item.level === 1 ? 1 : 0,
+
+                      width: calculateNodeWidth(
+                        isRoot && noteTitle ? noteTitle : item.node.title,
+                        isRoot
+                      ),
+
+                      // Only first-level nodes have shadows
+                      shadowColor: item.level === 1 ? item.branchColor : 'transparent',
+                      shadowOffset: item.level === 1 && selectedNodeId === item.node.nodeId ? { width: 0, height: 4 } : { width: 0, height: 2 },
+                      shadowOpacity: item.level === 1 && selectedNodeId === item.node.nodeId ? 0.4 : 0.2,
+                      shadowRadius: item.level === 1 && selectedNodeId === item.node.nodeId ? 8 : 4,
+                      elevation: item.level === 1 && selectedNodeId === item.node.nodeId ? 8 : 4,
+                    }
+                  ]}
+                  onPress={() => onNodePress?.(item.node)}
+                  onLongPress={() => onNodeLongPress?.(item.node)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.mindmapNodeTitle,
+                    {
+                      // White text for first-level nodes, black text for root and level 2+ nodes
+                      color: item.level === 1 ? '#FFFFFF' : '#000000',
+                      fontWeight: isRoot ? '700' : '600',
+                      fontSize: isRoot ? 20 : 14,
+                      textAlign: 'center',
+                    }
+                  ]}>
+                    {isRoot && noteTitle ? noteTitle : item.node.title}
+                  </Text>
+
+
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      {/* Zoom Controls */}
+      <View style={styles.zoomControls}>
+        <TouchableOpacity style={styles.zoomButton} onPress={handleZoomOut}>
+          <Ionicons name="remove" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.zoomButton} onPress={handleResetZoom}>
+          <Ionicons name="refresh" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.zoomButton} onPress={handleZoomIn}>
+          <Ionicons name="add" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -244,20 +495,34 @@ export function MindmapModal({
   const [editingNode, setEditingNode] = useState<MindmapNode | null>(null);
   const [parentNodeForCreate, setParentNodeForCreate] = useState<MindmapNode | null>(null);
 
+  // Track if generation has been initiated to prevent multiple calls
+  const generationInitiatedRef = useRef(false);
+
   // Initialize mindmap when modal opens
   useEffect(() => {
     if (visible && noteId) {
-      console.log('🚀 [MindmapModal] Modal opened for noteId:', noteId, 'mode:', mode);
-
       if (mode === 'create') {
-        // Generate new mindmap
-        generateMindmap(noteId);
+        // Generate new mindmap (only if not already initiated)
+        if (!generationInitiatedRef.current && !isGenerating && !isLoading) {
+          generationInitiatedRef.current = true;
+          generateMindmap(noteId);
+        }
       } else {
         // Fetch existing mindmap
-        fetchMindmapNodes(noteId);
+        if (!isLoading) {
+          fetchMindmapNodes(noteId);
+        }
       }
     }
-  }, [visible, noteId, mode, generateMindmap, fetchMindmapNodes]);
+  }, [visible, noteId, mode]); // Removed generateMindmap and fetchMindmapNodes from deps to prevent loops
+
+  // Cleanup when modal closes
+  useEffect(() => {
+    if (!visible) {
+      generationInitiatedRef.current = false; // Reset generation flag
+      reset(); // This will stop any ongoing polling
+    }
+  }, [visible, reset]);
 
   // Reset state when modal closes
   useEffect(() => {
@@ -365,6 +630,11 @@ export function MindmapModal({
     }
   };
 
+  // If not visible, don't render anything
+  if (!visible) {
+    return null;
+  }
+
   return (
     <Modal
       visible={visible}
@@ -383,22 +653,14 @@ export function MindmapModal({
         {/* Modal Content */}
         <View style={styles.modalContainer}>
           <View style={[styles.modal, { backgroundColor }]}>
-            {/* Header */}
-            <View style={styles.header}>
-              <View style={styles.titleContainer}>
-                <Ionicons name="git-network-outline" size={24} color="#007AFF" />
-                <Text style={[styles.title, { color: textColor }]} numberOfLines={1}>
-                  {noteTitle}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={onClose}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="close" size={24} color={textColor} />
-              </TouchableOpacity>
-            </View>
+            {/* Simple Close Button */}
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color={textColor} />
+            </TouchableOpacity>
 
             {/* Content */}
             <View style={styles.content}>
@@ -406,7 +668,7 @@ export function MindmapModal({
                 <MindmapLoadingState message={getLoadingMessage()} />
               ) : error ? (
                 <MindmapErrorState error={error} onRetry={handleRetry} />
-              ) : (
+              ) : nodes && nodes.length > 0 ? (
                 <MindmapVisualization
                   nodes={nodes}
                   onNodePress={handleNodePress}
@@ -415,20 +677,21 @@ export function MindmapModal({
                   theme={theme}
                   readOnly={mode === 'view'}
                   selectedNodeId={selectedNodeId}
+                  noteTitle={noteTitle}
                 />
+              ) : (
+                <View style={styles.emptyState}>
+                  <Text style={[styles.emptyStateText, { color: textColor }]}>
+                    No mindmap data available
+                  </Text>
+                  <Text style={[styles.emptyStateSubtext, { color: textColor }]}>
+                    Debug: nodes={nodes?.length || 0}, loading={isLoading ? 'true' : 'false'}, error={error ? 'true' : 'false'}
+                  </Text>
+                </View>
               )}
             </View>
 
-            {/* Controls */}
-            {!isLoading && !isGenerating && !error && nodes.length > 0 && (
-              <MindmapControls
-                theme={theme}
-                onThemeChange={setTheme}
-                onAddNode={() => handleAddNode()}
-                readOnly={mode === 'view'}
-                nodeCount={nodes.length}
-              />
-            )}
+
           </View>
         </View>
       </View>
@@ -466,14 +729,13 @@ const styles = StyleSheet.create({
   modalContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
     width: '100%',
     height: '100%',
   },
   modal: {
     borderRadius: 12,
-    width: screenWidth - 32,
-    height: screenHeight * 0.85,
+    width: screenWidth,
+    height: screenHeight * 0.8, // Fixed height for proper rendering
     maxWidth: '100%',
     shadowColor: '#000',
     shadowOffset: {
@@ -484,42 +746,152 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 16,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 16,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '600',
-    marginLeft: 8,
-    flex: 1,
-  },
   closeButton: {
-    padding: 4,
+    position: 'absolute',
+    top: 20,
+    right: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1000,
   },
   content: {
-    flex: 1,
-    padding: 16,
+    flex: 1, // Restore flex to fill available space
+    paddingTop: 60, // Space for close button
+    paddingHorizontal: 0, // Full width
+    paddingBottom: 20, // Small bottom padding
   },
   // Mindmap visualization styles
   mindmapContainer: {
     flex: 1,
+    position: 'relative',
+    minHeight: 400, // Ensure minimum height for proper rendering
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    minWidth: '100%',
+    minHeight: '100%',
   },
   mindmapContent: {
-    paddingVertical: 8,
+    paddingVertical: 20, // 20px padding as requested
+    paddingHorizontal: 20, // 20px padding as requested
+    alignItems: 'flex-start', // Align to start for vertical tree
+    minWidth: screenWidth - 40, // Full width minus padding
+    minHeight: screenHeight * 0.6, // Ensure proper height for rendering
+    justifyContent: 'flex-start',
   },
+  // Zoom controls
+  zoomControls: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    flexDirection: 'column',
+    gap: 10,
+  },
+  zoomButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  // Hierarchical organizational chart styles
+  layerContainer: {
+    alignItems: 'center',
+    marginBottom: 25, // Reduced from 40 to 25
+    width: '100%',
+  },
+  connectionsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center', // Center alignment to match nodes
+    alignItems: 'center',
+    minWidth: screenWidth * 1.5, // Match the nodes container width
+    marginBottom: 10, // Reduced from 15 to 10
+    paddingHorizontal: 20, // Reduced from 40 to 20
+    gap: 30, // Match the gap from nodes container
+  },
+  connectionLineWrapper: {
+    alignItems: 'center',
+    width: 30, // Fixed width to match gap spacing
+  },
+  verticalLine: {
+    width: 3,
+    height: 25, // Reduced from 40 to 25 for more compact layout
+    borderRadius: 2,
+  },
+  connectionPoint: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    marginTop: -6,
+  },
+  horizontalNodesContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center', // Center alignment instead of space-evenly
+    alignItems: 'center',
+    minWidth: screenWidth * 1.5, // Ensure container is wider than screen
+    paddingHorizontal: 20, // Reduced from 40 to 20
+    minHeight: 50, // Reduced from 60 to 50
+    gap: 25, // Reduced from 30 to 25
+  },
+  mindmapNodeCard: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    borderWidth: 1,
+    marginHorizontal: 5,
+  },
+  mindmapNodeTitle: {
+    fontWeight: '500',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+
+  // Legacy styles (keeping for compatibility)
+  mindmapNodeContainer: {
+    alignItems: 'center',
+    marginVertical: 4,
+  },
+  connectingLine: {
+    marginBottom: 6,
+    borderRadius: 2,
+  },
+  nodeWrapper: {
+    alignItems: 'center',
+    position: 'relative',
+  },
+  childrenContainer: {
+    marginTop: 12,
+  },
+  rootChildrenContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 32,
+    paddingHorizontal: 20,
+  },
+  branchChildrenContainer: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  // Legacy styles (keeping for compatibility)
   nodeContainer: {
     marginVertical: 4,
   },
@@ -625,4 +997,45 @@ const styles = StyleSheet.create({
     marginTop: 16,
     textAlign: 'center',
   },
+  emptyStateSubtext: {
+    fontSize: 12,
+    marginTop: 8,
+    textAlign: 'center',
+    opacity: 0.7,
+  },
+  // Vertical tree styles
+  treeItemContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+    position: 'relative',
+  },
+  horizontalConnector: {
+    position: 'absolute',
+    height: 2,
+    zIndex: 1,
+  },
+  verticalConnector: {
+    position: 'absolute',
+    width: 2,
+    zIndex: 1,
+  },
+  connectionDot: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    zIndex: 2,
+  },
+  childConnector: {
+    position: 'absolute',
+    width: 2,
+    zIndex: 1,
+  },
+  parentVerticalConnector: {
+    position: 'absolute',
+    width: 2,
+    zIndex: 1,
+  },
+
 });

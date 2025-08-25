@@ -139,6 +139,8 @@ interface SendMessageRequest {
   conversation_history?: any[];
   conversation_metadata?: any;
   context_window?: any;
+  // Add JWT token for authentication
+  jwt_token?: string | null;
 }
 
 // Updated to match LangGraph response format
@@ -185,12 +187,24 @@ export const aiChatService = {
         chatMode: request.chatMode,
       });
 
+      // Get JWT token for authentication
+      let jwtToken: string | null = null;
+      try {
+        const SecureStore = await import('expo-secure-store');
+        jwtToken = await SecureStore.getItemAsync('notesprint_auth_token');
+        console.log('[AI Chat] JWT token retrieved for message:', !!jwtToken);
+      } catch (error) {
+        console.error('[AI Chat] Failed to get JWT token:', error);
+      }
+
       const payload: SendMessageRequest = {
         query: request.query,
         user_id: request.userId,
         conversation_id: request.conversationId,
         confirmed: true,
         chat_mode: request.chatMode,
+        // Add JWT token for authentication
+        jwt_token: jwtToken,
       };
 
       // Use the agent endpoint (matching web implementation)
@@ -259,6 +273,16 @@ export const aiChatService = {
         chatMode,
       });
 
+      // Get JWT token for authentication
+      let jwtToken: string | null = null;
+      try {
+        const SecureStore = await import('expo-secure-store');
+        jwtToken = await SecureStore.getItemAsync('notesprint_auth_token');
+        console.log('[AI Chat] JWT token retrieved for smart suggestion:', !!jwtToken);
+      } catch (error) {
+        console.error('[AI Chat] Failed to get JWT token:', error);
+      }
+
       const payload: SendMessageRequest = {
         query: `Execute ${suggestion.action} action`,
         user_id: userId,
@@ -285,6 +309,8 @@ export const aiChatService = {
           data: suggestion.data || {},
           execute_directly: true,
         },
+        // Add JWT token for authentication
+        jwt_token: jwtToken,
       };
 
       // Use the agent endpoint

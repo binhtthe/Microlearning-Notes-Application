@@ -262,17 +262,23 @@ export default function EditNoteScreen() {
 
   // Handle mindmap generation
   const handleGenerateMindmap = () => {
+    console.log('🧠 [EditNote] Mindmap button pressed!');
+
     if (!noteId) {
+      console.error('❌ [EditNote] No noteId available');
       error('Note ID is required to generate mindmap.');
       return;
     }
 
     console.log('🧠 [EditNote] Opening mindmap modal for noteId:', noteId);
+    console.log('🧠 [EditNote] Current showMindmapModal state:', showMindmapModal);
     setShowMindmapModal(true);
+    console.log('🧠 [EditNote] Set showMindmapModal to true');
   };
 
   // Handle mindmap modal close
   const handleMindmapModalClose = () => {
+    console.log('🧠 [EditNote] Closing mindmap modal');
     setShowMindmapModal(false);
   };
 
@@ -383,7 +389,7 @@ export default function EditNoteScreen() {
           noteId={noteId}
           noteTitle={title || 'Edit Note'}
           noteContent={content}
-          mode="view"
+          mode="create"
           onClose={handleMindmapModalClose}
           onSuccess={handleMindmapSuccess}
         />

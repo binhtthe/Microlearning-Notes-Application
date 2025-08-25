@@ -4,7 +4,7 @@
  * Custom hook for managing mindmap state and operations
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   MindmapNode,
   MindmapState,
@@ -58,6 +58,9 @@ export function useMindmap(): UseMindmapReturn {
    * Reset all state
    */
   const reset = useCallback(() => {
+    // Stop any ongoing polling
+    pollingRef.current.shouldStop = true;
+
     setState({
       nodes: [],
       isLoading: false,
@@ -67,12 +70,21 @@ export function useMindmap(): UseMindmapReturn {
     });
   }, []);
 
+  // Add polling control
+  const pollingRef = useRef<{ shouldStop: boolean }>({ shouldStop: false });
+
   /**
    * Generate a mindmap for a note
    */
   const generateMindmap = useCallback(async (noteId: string) => {
     try {
-      console.log('🚀 [useMindmap] Starting mindmap generation for noteId:', noteId);
+      // Prevent multiple simultaneous generations
+      if (state.isGenerating) {
+        return;
+      }
+
+      // Reset polling control
+      pollingRef.current.shouldStop = false;
 
       updateState({
         isGenerating: true,
@@ -83,23 +95,23 @@ export function useMindmap(): UseMindmapReturn {
 
       // Start mindmap generation
       await mindmapService.generateMindmap(noteId);
-      console.log('✅ [useMindmap] Mindmap generation request sent successfully');
 
       // Start polling for results
       updateState({ status: 'polling' });
 
-      const pollInterval = 3000; // 3 seconds
-      const maxAttempts = 60; // 3 minutes total
+      const pollInterval = 2000; // Reduced to 2 seconds
+      const maxAttempts = 20; // Reduced to 20 attempts (40 seconds total)
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        console.log(`🌀 [useMindmap] Poll attempt ${attempt}`);
+        // Check if polling should stop
+        if (pollingRef.current.shouldStop) {
+          return;
+        }
 
         try {
           const nodes = await mindmapService.fetchMindmapNodes(noteId);
-          console.log('🔍 [useMindmap] Poll attempt', attempt, 'nodes:', nodes);
 
           if (nodes && nodes.length > 0) {
-            console.log('✅ [useMindmap] Found', nodes.length, 'nodes, stopping poll');
             updateState({
               nodes,
               isLoading: false,
@@ -109,16 +121,21 @@ export function useMindmap(): UseMindmapReturn {
             return;
           }
         } catch (pollError) {
-          console.warn(`⚠️ [useMindmap] Poll attempt ${attempt} failed:`, pollError);
           // Continue polling even if individual attempts fail
         }
 
-        // Wait before next poll
-        await new Promise(resolve => setTimeout(resolve, pollInterval));
+        // Wait before next poll (with early exit check)
+        await new Promise(resolve => {
+          const timeoutId = setTimeout(resolve, pollInterval);
+          // Allow early exit if needed
+          if (pollingRef.current.shouldStop) {
+            clearTimeout(timeoutId);
+            resolve(undefined);
+          }
+        });
       }
 
       // If we reach here, polling timed out
-      console.log('⚠️ [useMindmap] No nodes found after', maxAttempts, 'attempts');
       updateState({
         isLoading: false,
         isGenerating: false,
@@ -127,7 +144,6 @@ export function useMindmap(): UseMindmapReturn {
       });
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error generating mindmap:', error);
       updateState({
         isLoading: false,
         isGenerating: false,
@@ -142,15 +158,12 @@ export function useMindmap(): UseMindmapReturn {
    */
   const fetchMindmapNodes = useCallback(async (noteId: string) => {
     try {
-      console.log('🔍 [useMindmap] Fetching mindmap nodes for noteId:', noteId);
-
       updateState({
         isLoading: true,
         error: null
       });
 
       const nodes = await mindmapService.fetchMindmapNodes(noteId);
-      console.log('✅ [useMindmap] Mindmap nodes fetched:', nodes);
 
       updateState({
         nodes,
@@ -159,7 +172,6 @@ export function useMindmap(): UseMindmapReturn {
       });
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error fetching mindmap nodes:', error);
       updateState({
         isLoading: false,
         error: error instanceof Error ? error.message : 'Failed to fetch mindmap nodes'
@@ -172,16 +184,12 @@ export function useMindmap(): UseMindmapReturn {
    */
   const createNode = useCallback(async (nodeData: CreateMindmapNodeRequest) => {
     try {
-      console.log('📤 [useMindmap] Creating mindmap node:', nodeData);
-
       const newNode = await mindmapService.createMindmapNode(nodeData);
-      console.log('✅ [useMindmap] Node created:', newNode);
 
       // Refresh nodes after creation
       await fetchMindmapNodes(nodeData.noteId);
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error creating node:', error);
       updateState({
         error: error instanceof Error ? error.message : 'Failed to create node'
       });
@@ -193,16 +201,12 @@ export function useMindmap(): UseMindmapReturn {
    */
   const updateNode = useCallback(async (nodeId: string, nodeData: UpdateMindmapNodeRequest) => {
     try {
-      console.log('📝 [useMindmap] Updating mindmap node:', nodeId, nodeData);
-
       const updatedNode = await mindmapService.updateMindmapNode(nodeId, nodeData);
-      console.log('✅ [useMindmap] Node updated:', updatedNode);
 
       // Refresh nodes after update
       await fetchMindmapNodes(nodeData.noteId);
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error updating node:', error);
       updateState({
         error: error instanceof Error ? error.message : 'Failed to update node'
       });
@@ -214,8 +218,6 @@ export function useMindmap(): UseMindmapReturn {
    */
   const deleteNode = useCallback(async (nodeId: string) => {
     try {
-      console.log('🗑️ [useMindmap] Deleting mindmap node:', nodeId);
-
       // Find the node to get noteId for refresh
       const nodeToDelete = state.nodes.find(n => n.nodeId === nodeId);
       if (!nodeToDelete) {
@@ -223,13 +225,11 @@ export function useMindmap(): UseMindmapReturn {
       }
 
       await mindmapService.deleteMindmapNode(nodeId);
-      console.log('✅ [useMindmap] Node deleted successfully');
 
       // Refresh nodes after deletion
       await fetchMindmapNodes(nodeToDelete.noteId);
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error deleting node:', error);
       updateState({
         error: error instanceof Error ? error.message : 'Failed to delete node'
       });
@@ -241,10 +241,7 @@ export function useMindmap(): UseMindmapReturn {
    */
   const updateNodePosition = useCallback(async (nodeId: string, positionData: UpdateNodePositionRequest) => {
     try {
-      console.log('📍 [useMindmap] Updating node position:', nodeId, positionData);
-
       await mindmapService.updateNodePosition(nodeId, positionData);
-      console.log('✅ [useMindmap] Node position updated successfully');
 
       // Update local state without full refresh for better performance
       updateState({
@@ -256,7 +253,6 @@ export function useMindmap(): UseMindmapReturn {
       });
 
     } catch (error) {
-      console.error('❌ [useMindmap] Error updating node position:', error);
       updateState({
         error: error instanceof Error ? error.message : 'Failed to update node position'
       });
@@ -312,6 +308,42 @@ export function useMindmap(): UseMindmapReturn {
     theme: uiState.theme,
 
     // Operations
+    generateMindmap,
+    fetchMindmapNodes,
+    createNode,
+    updateNode,
+    updateNodePosition,
+    deleteNode,
+    selectNode,
+    clearSelection,
+    setTheme,
+    clearError,
+    reset
+  };
+
+  // Cleanup effect to stop polling on unmount
+  useEffect(() => {
+    return () => {
+      pollingRef.current.shouldStop = true;
+    };
+  }, []);
+
+  return {
+    // State
+    nodes: state.nodes,
+    isLoading: state.isLoading,
+    isGenerating: state.isGenerating,
+    error: state.error,
+    status: state.status,
+
+    // UI State
+    selectedNode: uiState.selectedNode,
+    selectedNodeId: uiState.selectedNodeId,
+    editMode: uiState.editMode,
+    showNodeEditor: uiState.showNodeEditor,
+    theme: uiState.theme,
+
+    // Actions
     generateMindmap,
     fetchMindmapNodes,
     createNode,

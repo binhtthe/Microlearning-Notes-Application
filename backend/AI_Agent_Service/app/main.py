@@ -1,5 +1,5 @@
 # app/main.py - SIMPLE VERSION
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
@@ -35,16 +35,29 @@ class QueryRequest(BaseModel):
     jwt_token: Optional[str] = None
 
 @app.post("/agent/query")
-async def query_agent(request: QueryRequest):
+async def query_agent(request: QueryRequest, authorization: str = Header(None)):
     """Simple timeout version"""
-    
-    # print(f"🔄 Processing: {request.query[:50]}...")
-    print(f"🔑 JWT token received: {request.jwt_token is not None}")
-    if request.jwt_token:
-        print(f"🔑 JWT token preview: {request.jwt_token[:30]}...")
+
+    # Extract JWT token from request body or Authorization header
+    jwt_token = request.jwt_token
+    if not jwt_token and authorization:
+        if authorization.startswith("Bearer "):
+            jwt_token = authorization[7:]  # Remove "Bearer " prefix
+            print(f"🔑 JWT token extracted from Authorization header")
+        else:
+            jwt_token = authorization
+            print(f"🔑 JWT token extracted from Authorization header (no Bearer prefix)")
+
+    print(f"🔑 JWT token available: {jwt_token is not None}")
+    if jwt_token:
+        print(f"🔑 JWT token preview: {jwt_token[:30]}...")
     else:
-        print(f"⚠️ No JWT token provided")
+        print(f"⚠️ No JWT token provided in body or header")
     print(f"🔄 Processing: {request.query[:50]}...")
+
+    # Update request with extracted token
+    if jwt_token and not request.jwt_token:
+        request.jwt_token = jwt_token
         
     
     try:

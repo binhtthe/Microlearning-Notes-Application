@@ -58,7 +58,6 @@ export default function MindmapModal({
   onSwitchToViewMode,
   showSuccessNotification = true,
 }: MindmapModalProps) {
-  console.log("🔁 RERENDER <MindmapModal>", { noteId, title, content: content?.substring(0, 50) + "..." });
   const [nodes, setNodes] = useState<MindmapNodeType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedNode, setSelectedNode] = useState<MindmapNodeType | null>(null);
@@ -127,12 +126,8 @@ export default function MindmapModal({
   const fetchMindmapNodes = useCallback(async () => {
     try {
       const res = await axiosInstance.get(`/nodes?noteId=${noteId}`);
-      console.log("🔍 [fetchMindmapNodes] API Response:", res.data);
       const data: MindmapNodeType[] = normalizeNodesResponse(res);
-      console.log("🔍 [fetchMindmapNodes] Normalized data:", data);
-      console.log("🔍 [fetchMindmapNodes] Node count:", data.length);
-      console.log("🔍 [fetchMindmapNodes] Root nodes:", data.filter(n => !n.parentNodeId));
-      console.log("🔍 [fetchMindmapNodes] Child nodes:", data.filter(n => n.parentNodeId));
+      console.log("🔍 [fetchMindmapNodes] Loaded", data.length, "nodes");
       setNodes(data);
     } catch (error) {
       console.error("❌ [fetchMindmapNodes] Lỗi khi tải mindmap nodes:", error);
@@ -183,12 +178,6 @@ export default function MindmapModal({
   }, [noteId, showSuccessNotification]);
 
   useEffect(() => {
-    console.log(
-      "🚀 [MindmapModal] useEffect chạy với noteId:",
-      noteId,
-      "mode:",
-      mode
-    );
     if (!noteId || !mode || isFetchingRef.current) return;
     isFetchingRef.current = true;
     setIsLoading(true);
