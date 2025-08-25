@@ -1597,44 +1597,71 @@ namespace ReviewSystemFunction.Services.Unified
         /// </summary>
         private EnhancedFeedback GenerateEnhancedLevel2Feedback(Level2EvaluationResult result)
         {
+            // Detect language from the detailed feedback (which comes from Python Lambda)
+            var detectedLanguage = DetectLanguage(result.DetailedFeedback ?? "");
+
             var strengths = new List<string>();
             var improvements = new List<string>();
             var nextSteps = new List<string>();
 
-            // Analyze strengths
+            // Generate language-appropriate strengths
             if (result.SemanticSimilarity >= 0.8)
-                strengths.Add("Strong semantic understanding of the core concepts");
+                strengths.Add(detectedLanguage == "vietnamese" ?
+                    "Hiểu biết ngữ nghĩa mạnh mẽ về các khái niệm cốt lõi" :
+                    "Strong semantic understanding of the core concepts");
             if (result.ConceptCoverage >= 0.8)
-                strengths.Add("Comprehensive coverage of key concepts");
+                strengths.Add(detectedLanguage == "vietnamese" ?
+                    "Bao phủ toàn diện các khái niệm chính" :
+                    "Comprehensive coverage of key concepts");
             if (result.IdentifiedConcepts?.Count >= 3)
-                strengths.Add($"Successfully identified {result.IdentifiedConcepts.Count} important concepts");
+                strengths.Add(detectedLanguage == "vietnamese" ?
+                    $"Đã xác định thành công {result.IdentifiedConcepts.Count} khái niệm quan trọng" :
+                    $"Successfully identified {result.IdentifiedConcepts.Count} important concepts");
             if (result.Score >= 85)
-                strengths.Add("Excellent overall comprehension and expression");
+                strengths.Add(detectedLanguage == "vietnamese" ?
+                    "Khả năng hiểu và diễn đạt tổng thể xuất sắc" :
+                    "Excellent overall comprehension and expression");
 
-            // Analyze areas for improvement
+            // Generate language-appropriate improvements
             if (result.SemanticSimilarity < 0.7)
-                improvements.Add("Work on expressing ideas more clearly and accurately");
+                improvements.Add(detectedLanguage == "vietnamese" ?
+                    "Cần cải thiện việc diễn đạt ý tưởng một cách rõ ràng và chính xác hơn" :
+                    "Work on expressing ideas more clearly and accurately");
             if (result.ConceptCoverage < 0.7)
-                improvements.Add("Include more of the key concepts in your response");
+                improvements.Add(detectedLanguage == "vietnamese" ?
+                    "Bao gồm nhiều khái niệm chính hơn trong câu trả lời của bạn" :
+                    "Include more of the key concepts in your response");
             if (result.MissingConcepts?.Count > 0)
-                improvements.Add($"Address missing concepts: {string.Join(", ", result.MissingConcepts)}");
+                improvements.Add(detectedLanguage == "vietnamese" ?
+                    $"Giải quyết các khái niệm còn thiếu: {string.Join(", ", result.MissingConcepts)}" :
+                    $"Address missing concepts: {string.Join(", ", result.MissingConcepts)}");
             if (result.Score < 75)
-                improvements.Add("Review the material to strengthen understanding");
+                improvements.Add(detectedLanguage == "vietnamese" ?
+                    "Ôn tập lại tài liệu để tăng cường hiểu biết" :
+                    "Review the material to strengthen understanding");
 
-            // Generate next steps
+            // Generate language-appropriate next steps
             if (result.Score >= 85)
-                nextSteps.Add("Continue to Level 3 to apply this knowledge in practical scenarios");
+                nextSteps.Add(detectedLanguage == "vietnamese" ?
+                    "Tiếp tục đến Cấp độ 3 để áp dụng kiến thức này trong các tình huống thực tế" :
+                    "Continue to Level 3 to apply this knowledge in practical scenarios");
             else if (result.Score >= 75)
-                nextSteps.Add("Good progress! Consider reviewing any missing concepts before advancing");
+                nextSteps.Add(detectedLanguage == "vietnamese" ?
+                    "Tiến bộ tốt! Hãy xem xét ôn tập các khái niệm còn thiếu trước khi tiến lên" :
+                    "Good progress! Consider reviewing any missing concepts before advancing");
             else
-                nextSteps.Add("Review the material and try to explain the concepts in your own words");
+                nextSteps.Add(detectedLanguage == "vietnamese" ?
+                    "Ôn tập lại tài liệu và cố gắng giải thích các khái niệm bằng lời của bạn" :
+                    "Review the material and try to explain the concepts in your own words");
 
             if (result.MissingConcepts?.Count > 0)
-                nextSteps.Add("Focus on understanding the missing concepts in your next study session");
+                nextSteps.Add(detectedLanguage == "vietnamese" ?
+                    "Tập trung hiểu các khái niệm còn thiếu trong buổi học tiếp theo" :
+                    "Focus on understanding the missing concepts in your next study session");
 
-            // Generate main feedback
-            var mainFeedback = GenerateMainFeedback(result.Score, result.EvaluationLevel.ToString());
-            var detailedFeedback = GenerateDetailedFeedback(result);
+            // Generate language-appropriate main feedback
+            var mainFeedback = GenerateMainFeedback(result.Score, result.EvaluationLevel.ToString(), detectedLanguage);
+            var detailedFeedback = GenerateDetailedFeedback(result, detectedLanguage);
 
             return new EnhancedFeedback
             {
@@ -1647,10 +1674,22 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate main feedback message
+        /// Generate main feedback message with language support
         /// </summary>
-        private string GenerateMainFeedback(int score, string evaluationLevel)
+        private string GenerateMainFeedback(int score, string evaluationLevel, string language = "english")
         {
+            if (language == "vietnamese")
+            {
+                return score switch
+                {
+                    >= 90 => "Xuất sắc! Bạn thể hiện sự hiểu biết vượt trội về các khái niệm.",
+                    >= 80 => "Rất tốt! Câu trả lời của bạn cho thấy sự hiểu biết mạnh mẽ với một số lĩnh vực nhỏ cần cải thiện.",
+                    >= 70 => "Làm tốt! Bạn nắm bắt được các khái niệm chính nhưng có thể tăng cường một số lĩnh vực.",
+                    >= 60 => "Hiểu biết khá. Tập trung vào các khái niệm chính và cố gắng giải thích chúng rõ ràng hơn.",
+                    _ => "Tiếp tục làm việc với chủ đề này. Ôn tập tài liệu và thực hành giải thích các khái niệm."
+                };
+            }
+
             return score switch
             {
                 >= 90 => "Excellent! You demonstrate outstanding understanding of the concepts.",
@@ -1662,22 +1701,42 @@ namespace ReviewSystemFunction.Services.Unified
         }
 
         /// <summary>
-        /// Generate detailed feedback with specific analysis
+        /// Generate detailed feedback with specific analysis and language support
         /// </summary>
-        private string GenerateDetailedFeedback(Level2EvaluationResult result)
+        private string GenerateDetailedFeedback(Level2EvaluationResult result, string language = "english")
         {
-            var feedback = $"Your response achieved a score of {result.Score}% with {result.SemanticSimilarity:P1} semantic similarity. ";
+            string feedback;
 
-            if (result.IdentifiedConcepts?.Count > 0)
-                feedback += $"You successfully identified these key concepts: {string.Join(", ", result.IdentifiedConcepts)}. ";
+            if (language == "vietnamese")
+            {
+                feedback = $"Câu trả lời của bạn đạt được điểm số {result.Score}% với {result.SemanticSimilarity:P1} độ tương đồng ngữ nghĩa. ";
 
-            if (result.MissingConcepts?.Count > 0)
-                feedback += $"Consider including these important concepts: {string.Join(", ", result.MissingConcepts)}. ";
+                if (result.IdentifiedConcepts?.Count > 0)
+                    feedback += $"Bạn đã xác định thành công các khái niệm chính này: {string.Join(", ", result.IdentifiedConcepts)}. ";
 
-            feedback += $"Your concept coverage was {result.ConceptCoverage:P1}, indicating ";
-            feedback += result.ConceptCoverage >= 0.8 ? "comprehensive understanding." :
-                       result.ConceptCoverage >= 0.6 ? "good understanding with room for improvement." :
-                       "that you should review the key concepts more thoroughly.";
+                if (result.MissingConcepts?.Count > 0)
+                    feedback += $"Hãy xem xét bao gồm các khái niệm quan trọng này: {string.Join(", ", result.MissingConcepts)}. ";
+
+                feedback += $"Độ bao phủ khái niệm của bạn là {result.ConceptCoverage:P1}, cho thấy ";
+                feedback += result.ConceptCoverage >= 0.8 ? "sự hiểu biết toàn diện." :
+                           result.ConceptCoverage >= 0.6 ? "sự hiểu biết tốt với chỗ để cải thiện." :
+                           "rằng bạn nên ôn tập các khái niệm chính kỹ lưỡng hơn.";
+            }
+            else
+            {
+                feedback = $"Your response achieved a score of {result.Score}% with {result.SemanticSimilarity:P1} semantic similarity. ";
+
+                if (result.IdentifiedConcepts?.Count > 0)
+                    feedback += $"You successfully identified these key concepts: {string.Join(", ", result.IdentifiedConcepts)}. ";
+
+                if (result.MissingConcepts?.Count > 0)
+                    feedback += $"Consider including these important concepts: {string.Join(", ", result.MissingConcepts)}. ";
+
+                feedback += $"Your concept coverage was {result.ConceptCoverage:P1}, indicating ";
+                feedback += result.ConceptCoverage >= 0.8 ? "comprehensive understanding." :
+                           result.ConceptCoverage >= 0.6 ? "good understanding with room for improvement." :
+                           "that you should review the key concepts more thoroughly.";
+            }
 
             return feedback;
         }
