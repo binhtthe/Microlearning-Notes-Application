@@ -629,12 +629,12 @@ namespace ReviewSystemFunction.Services.Unified
             context.Logger.LogInformation($"[UnifiedEval-OpenAI] Evaluating Level 2 response for atom: {question.AtomId}");
             context.Logger.LogInformation($"[UnifiedEval-OpenAI] User answer length: {userAnswer?.Length ?? 0} characters");
 
+            // Step 0: Detect user answer language for consistent feedback (outside try-catch for scope)
+            var detectedLanguage = DetectLanguage(userAnswer);
+            context.Logger.LogInformation($"[UnifiedEval-OpenAI] Detected language: {detectedLanguage}");
+
             try
             {
-                // Step 0: Detect user answer language for consistent feedback
-                var detectedLanguage = DetectLanguage(userAnswer);
-                context.Logger.LogInformation($"[UnifiedEval-OpenAI] Detected language: {detectedLanguage}");
-
                 // Step 1: For Level 2, use the atom content as reference (not NoteParagraph which is Level 3 only)
                 // Get atom content from the question's atom data
                 var referenceText = question.AtomContent;
