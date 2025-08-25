@@ -407,23 +407,7 @@ export function Level2FeedbackDisplay({
               </div>
             </div>
 
-            {/* Recommendations */}
-            {feedback.detailedAnalysis?.recommendations && feedback.detailedAnalysis.recommendations.length > 0 && (
-              <div>
-                <h5 className="font-medium text-gray-900 mb-2 flex items-center space-x-2 text-xs">
-                  <Lightbulb className="w-3 h-3 text-yellow-600" />
-                  <span>Recommendations</span>
-                </h5>
-                <div className="space-y-1 max-h-24 overflow-y-auto">
-                  {feedback.detailedAnalysis.recommendations.map((recommendation, index) => (
-                    <div key={index} className="flex items-start space-x-2">
-                      <div className="w-1.5 h-1.5 bg-yellow-400 rounded-full mt-1.5 flex-shrink-0"></div>
-                      <span className="text-xs text-gray-700">{recommendation}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+
           </div>
 
           {/* Concepts Analysis - Compact Grid */}
