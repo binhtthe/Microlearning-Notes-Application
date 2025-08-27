@@ -11,7 +11,7 @@ import aiohttp
 import time
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-
+# test
 def normalize_vietnamese_text(text):
     """Normalize Vietnamese text for better processing"""
     if not text:

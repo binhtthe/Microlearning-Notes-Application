@@ -206,27 +206,7 @@ export function Level3FeedbackDisplay({
           </div>
         )}
 
-        {/* What Needs Correction - Level 3 Specific */}
-        {feedback.incorrectAspects && feedback.incorrectAspects.length > 0 && (
-          <div className="bg-gradient-to-br from-red-50 to-rose-50 border border-red-200 rounded-lg p-4 shadow-sm">
-            <div className="flex items-center space-x-2 mb-3">
-              <div className="p-1 bg-red-100 rounded-lg">
-                <XCircle className="w-4 h-4 text-red-600" />
-              </div>
-              <h3 className="text-sm font-bold text-gray-900">What Needs Correction</h3>
-            </div>
-            <ul className="space-y-2">
-              {feedback.incorrectAspects.map((aspect, index) => (
-                <li key={index} className="flex items-start space-x-2 text-red-800">
-                  <span className="w-1.5 h-1.5 bg-red-500 rounded-full mt-1.5 flex-shrink-0"></span>
-                  <span className="text-sm leading-relaxed">{aspect}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* What Was Missing - Level 3 Specific */}
+        {/* What Was Missing - Level 3 Specific - Moved to top right position */}
         {feedback.missingAspects && feedback.missingAspects.length > 0 && (
           <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-lg p-4 shadow-sm">
             <div className="flex items-center space-x-2 mb-3">
