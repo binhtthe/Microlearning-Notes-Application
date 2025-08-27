@@ -669,7 +669,7 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         if is_vietnamese and result.get("research_result"):
             # Lightweight localization: prepend Vietnamese header to guide frontend/LLM display
             result["research_result"] = (
-                "🇻🇳 Trả lời bằng tiếng Việt:\n\n" + result["research_result"]
+                + result["research_result"]
             )
     except Exception:
         pass
