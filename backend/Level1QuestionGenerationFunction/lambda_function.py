@@ -573,10 +573,10 @@ Format your response as JSON:
 
         # Simple question starters appropriate for Level 1
         simple_starters = [
-            "Use recognition starters: 'What is...', 'Which...', 'What does...', 'According to the content...'",
-            "Use identification starters: 'Which term...', 'What function...', 'Which concept...', 'What type...'",
-            "Use recall starters: 'The content mentions...', 'What is stated about...', 'Which is mentioned...'",
-            "Use simple starters: 'What...', 'Which...', 'Where...', 'Who...'"
+            "Use recognition starters: 'What is...', 'Which...', 'What does...', 'What type...'",
+            "Use identification starters: 'Which term...', 'What function...', 'Which concept...', 'What category...'",
+            "Use recall starters: 'What does...', 'Which...', 'How does...', 'Where is...'",
+            "Use simple starters: 'What...', 'Which...', 'Where...', 'Who...', 'How...'"
         ]
 
         selected_focus = random.choice(recognition_focuses)
@@ -598,34 +598,34 @@ LEVEL 1 OBJECTIVE: Create questions that test basic recognition and recall of in
         if question_type == "multiple_choice":
             variations = [
                 "Create a FUNCTION RECOGNITION question that tests what specific terms do as stated.\n",
-                "Create a PURPOSE question that tests what things are used for as mentioned.\n",
+                "Create a PURPOSE question that tests what things are used for as described.\n",
                 "Create a DEFINITION question that tests recognition of what terms mean as stated.\n",
                 "Create a DESCRIPTION question that tests how things are described in the content.\n",
                 "Create a CONTEXT question that tests understanding of where/when things apply.\n",
-                "Create a CHARACTERISTIC question that tests simple properties mentioned.\n",
+                "Create a CHARACTERISTIC question that tests simple properties described.\n",
                 "Create a RELATIONSHIP question that tests simple connections stated in content.\n",
-                "Create a RESULT question that tests what happens according to the content.\n"
+                "Create a RESULT question that tests what happens as stated in the material.\n"
             ]
         elif question_type == "true_false":
             variations = [
                 "Create a FACTUAL statement testing a simple fact directly from the content.\n",
                 "Create a DEFINITION statement testing whether a term definition is correct.\n",
                 "Create a PURPOSE statement testing what something is used for as stated.\n",
-                "Create a SIMPLE PROPERTY statement testing basic characteristics mentioned.\n",
+                "Create a SIMPLE PROPERTY statement testing basic characteristics described.\n",
                 "Create a LOCATION statement testing where something happens as stated.\n",
-                "Create a FUNCTION statement testing what something does as mentioned.\n",
+                "Create a FUNCTION statement testing what something does as described.\n",
                 "Create a CATEGORY statement testing what type something is as stated.\n",
-                "Create a BASIC RELATIONSHIP statement testing simple connections mentioned.\n"
+                "Create a BASIC RELATIONSHIP statement testing simple connections described.\n"
             ]
         elif question_type == "flashcard":
             variations = [
                 "Create a DEFINITION flashcard: Front asks 'What is [term]?' Back gives definition from content.\n",
                 "Create a FUNCTION flashcard: Front asks 'What does [term] do?' Back explains function from content.\n",
                 "Create a PURPOSE flashcard: Front asks 'What is [term] used for?' Back gives purpose from content.\n",
-                "Create a IDENTIFICATION flashcard: Front asks 'Which [category] is mentioned?' Back gives specific term.\n",
+                "Create a IDENTIFICATION flashcard: Front asks 'Which [category] is used?' Back gives specific term.\n",
                 "Create a LOCATION flashcard: Front asks 'Where does [action] happen?' Back gives location from content.\n",
                 "Create a SIMPLE FACT flashcard: Front asks about basic fact, Back gives answer from content.\n",
-                "Create a CATEGORY flashcard: Front asks 'What type of [thing] is mentioned?' Back gives category.\n",
+                "Create a CATEGORY flashcard: Front asks 'What type of [thing] is used?' Back gives category.\n",
                 "Create a BASIC PROPERTY flashcard: Front asks about characteristic, Back gives property from content.\n"
             ]
         else:

@@ -10,6 +10,68 @@ import { currentColors, Shadows, BorderRadius } from '@/src/constants';
 import { ThemedText, ThemedView } from '@/src/components/shared/common';
 import CompletionChoice from '../CompletionChoice';
 
+// Language detection utility
+function detectLanguage(text: string): string {
+  if (!text || !text.trim()) return 'english';
+
+  const normalizedText = text.toLowerCase().trim();
+
+  // Vietnamese characters
+  const vietnameseChars = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/g;
+  const vietnameseCharCount = (text.match(vietnameseChars) || []).length;
+  const totalAlphaChars = (text.match(/[a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/g) || []).length;
+  const vietnameseCharRatio = totalAlphaChars > 0 ? vietnameseCharCount / totalAlphaChars : 0;
+
+  // Vietnamese words
+  const vietnameseWords = ['là', 'của', 'và', 'với', 'trong', 'cho', 'từ', 'có', 'được', 'này', 'đó', 'một', 'các', 'những', 'khi', 'nếu', 'để', 'về', 'theo', 'như', 'sẽ', 'đã', 'đang', 'không', 'cũng', 'rất', 'nhiều'];
+  const words = normalizedText.split(/\s+/);
+  const vietnameseWordCount = words.filter(word => vietnameseWords.includes(word)).length;
+  const vietnameseWordRatio = words.length > 0 ? vietnameseWordCount / words.length : 0;
+
+  // Vietnamese sentence patterns
+  const vietnamesePatterns = ['là một', 'của việc', 'trong việc', 'để có thể', 'có thể', 'cần phải'];
+  const patternCount = vietnamesePatterns.filter(pattern => normalizedText.includes(pattern)).length;
+
+  if (vietnameseCharRatio > 0.04 || vietnameseWordRatio > 0.2 || patternCount > 0) {
+    return 'vietnamese';
+  }
+
+  if (vietnameseCharRatio > 0.015 || vietnameseWordRatio > 0.1) {
+    return 'vietnamese';
+  }
+
+  return 'english';
+}
+
+// Language-aware UI labels
+const getUILabels = (language: string) => {
+  if (language === 'vietnamese') {
+    return {
+      wellDone: 'Làm tốt lắm!',
+      keepImproving: 'Tiếp tục cải thiện!',
+      level2Complete: 'Cấp độ 2 hoàn tất',
+      aiFeedback: 'Phản hồi AI',
+      understanding: 'Hiểu biết',
+      conceptCoverage: 'Độ bao phủ khái niệm',
+      growthTips: 'Mẹo phát triển',
+      whatYouDidWell: 'Điều bạn làm tốt',
+      focusNextTime: 'Tập trung lần sau'
+    };
+  }
+
+  return {
+    wellDone: 'Well Done!',
+    keepImproving: 'Keep Improving!',
+    level2Complete: 'Level 2 Complete',
+    aiFeedback: 'AI Feedback',
+    understanding: 'Understanding',
+    conceptCoverage: 'Concept Coverage',
+    growthTips: 'Growth Tips',
+    whatYouDidWell: 'What You Did Well',
+    focusNextTime: 'Focus Next Time'
+  };
+};
+
 // Level 2 Constants
 const LEVEL2_CONSTANTS = {
   PASSING_SCORE: 70,
@@ -130,6 +192,11 @@ export function Level2FeedbackDisplay({
   console.log('🔍 Level2FeedbackDisplay - MissingConcepts:', feedback.missingConcepts);
   console.log('🔍 Level2FeedbackDisplay - DetailedAnalysis:', feedback.detailedAnalysis);
 
+  // Detect language from feedback content for UI consistency
+  const detectedLanguage = detectLanguage(feedback.feedback || feedback.detailedFeedback || '');
+  const uiLabels = getUILabels(detectedLanguage);
+  console.log('🔍 Level2FeedbackDisplay - Detected Language:', detectedLanguage);
+
   const getScoreIcon = () => {
     if (feedback.score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
       return <MaterialCommunityIcons name="trophy" size={24} color="#059669" />;
@@ -191,10 +258,10 @@ export function Level2FeedbackDisplay({
                 {getScoreIcon()}
                 <View style={styles.headerText}>
                   <ThemedText style={styles.headerTitle}>
-                    {feedback.isCorrect ? 'Well Done!' : 'Keep Improving!'}
+                    {feedback.isCorrect ? uiLabels.wellDone : uiLabels.keepImproving}
                   </ThemedText>
                   <ThemedText style={[styles.headerSubtitle, { color: currentColors.muted }]}>
-                    Level 2 Complete
+                    {uiLabels.level2Complete}
                   </ThemedText>
                 </View>
               </View>
@@ -239,7 +306,7 @@ export function Level2FeedbackDisplay({
           <ThemedView style={[styles.feedbackCard, { backgroundColor: currentColors.card }]}>
             <View style={styles.feedbackHeader}>
               <MaterialCommunityIcons name="message-text" size={16} color="#2563eb" />
-              <ThemedText style={styles.cardTitle}>AI Feedback</ThemedText>
+              <ThemedText style={styles.cardTitle}>{uiLabels.aiFeedback}</ThemedText>
             </View>
             <View style={[styles.feedbackContent, { backgroundColor: currentColors.accent }]}>
               <ThemedText style={styles.feedbackText}>
@@ -260,7 +327,7 @@ export function Level2FeedbackDisplay({
               <View style={styles.metricRow}>
                 <View style={styles.metricInfo}>
                   <MaterialCommunityIcons name="lightbulb-on" size={14} color="#2563eb" />
-                  <ThemedText style={styles.metricLabel}>Understanding</ThemedText>
+                  <ThemedText style={styles.metricLabel}>{uiLabels.understanding}</ThemedText>
                 </View>
                 <ThemedText style={[styles.metricValue, { color: '#2563eb' }]}>
                   {semanticSimilarity.toFixed(0)}%
@@ -270,7 +337,7 @@ export function Level2FeedbackDisplay({
               <View style={styles.metricRow}>
                 <View style={styles.metricInfo}>
                   <MaterialCommunityIcons name="target" size={14} color="#059669" />
-                  <ThemedText style={styles.metricLabel}>Concept Coverage</ThemedText>
+                  <ThemedText style={styles.metricLabel}>{uiLabels.conceptCoverage}</ThemedText>
                 </View>
                 <ThemedText style={[styles.metricValue, { color: '#059669' }]}>
                   {conceptCoverage.toFixed(0)}%
@@ -341,7 +408,7 @@ export function Level2FeedbackDisplay({
               <View style={styles.improvementHeader}>
                 <MaterialCommunityIcons name="trending-up" size={16} color="#059669" />
                 <ThemedText style={[styles.cardTitle, { color: currentColors.foreground }]}>
-                  Growth Tips
+                  {uiLabels.growthTips}
                 </ThemedText>
               </View>
 
@@ -350,7 +417,7 @@ export function Level2FeedbackDisplay({
                 <View style={styles.strengthsSection}>
                   <View style={styles.strengthsHeader}>
                     <Ionicons name="checkmark-circle" size={12} color="#059669" />
-                    <ThemedText style={styles.strengthsTitle}>What You Did Well</ThemedText>
+                    <ThemedText style={styles.strengthsTitle}>{uiLabels.whatYouDidWell}</ThemedText>
                   </View>
                   <View style={styles.strengthItem}>
                     <View style={styles.strengthBullet} />
@@ -364,7 +431,7 @@ export function Level2FeedbackDisplay({
                 <View style={styles.improvementsSection}>
                   <View style={styles.improvementsHeader}>
                     <Ionicons name="bulb" size={12} color="#ea580c" />
-                    <ThemedText style={styles.improvementsTitle}>Focus Next Time</ThemedText>
+                    <ThemedText style={styles.improvementsTitle}>{uiLabels.focusNextTime}</ThemedText>
                   </View>
                   <View style={styles.improvementItem}>
                     <View style={styles.improvementBullet} />

@@ -18,6 +18,92 @@ import {
 import { UnifiedEvaluationResult } from '@/hooks/useUnifiedSession';
 import CompletionChoice from '../CompletionChoice';
 
+// Language detection utility
+function detectLanguage(text: string): string {
+  if (!text || !text.trim()) return 'english';
+
+  const normalizedText = text.toLowerCase().trim();
+
+  // Vietnamese characters
+  const vietnameseChars = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/g;
+  const vietnameseCharCount = (text.match(vietnameseChars) || []).length;
+  const totalAlphaChars = (text.match(/[a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/g) || []).length;
+  const vietnameseCharRatio = totalAlphaChars > 0 ? vietnameseCharCount / totalAlphaChars : 0;
+
+  // Vietnamese words
+  const vietnameseWords = ['là', 'của', 'và', 'với', 'trong', 'cho', 'từ', 'có', 'được', 'này', 'đó', 'một', 'các', 'những', 'khi', 'nếu', 'để', 'về', 'theo', 'như', 'sẽ', 'đã', 'đang', 'không', 'cũng', 'rất', 'nhiều'];
+  const words = normalizedText.split(/\s+/);
+  const vietnameseWordCount = words.filter(word => vietnameseWords.includes(word)).length;
+  const vietnameseWordRatio = words.length > 0 ? vietnameseWordCount / words.length : 0;
+
+  // Vietnamese sentence patterns
+  const vietnamesePatterns = ['là một', 'của việc', 'trong việc', 'để có thể', 'có thể', 'cần phải'];
+  const patternCount = vietnamesePatterns.filter(pattern => normalizedText.includes(pattern)).length;
+
+  if (vietnameseCharRatio > 0.04 || vietnameseWordRatio > 0.2 || patternCount > 0) {
+    return 'vietnamese';
+  }
+
+  if (vietnameseCharRatio > 0.015 || vietnameseWordRatio > 0.1) {
+    return 'vietnamese';
+  }
+
+  return 'english';
+}
+
+// Language-aware UI labels
+const getUILabels = (language: string) => {
+  if (language === 'vietnamese') {
+    return {
+      wellDone: 'Làm tốt lắm!',
+      keepImproving: 'Tiếp tục cải thiện!',
+      aiEvaluationComplete: 'Đánh giá AI hoàn tất',
+      quickFeedback: 'Phản hồi nhanh',
+      performanceMetrics: 'Chỉ số hiệu suất',
+      semanticSimilarity: 'Độ tương đồng ngữ nghĩa',
+      conceptCoverage: 'Độ bao phủ khái niệm',
+      score: 'Điểm',
+      time: 'Thời gian',
+      mastery: 'Thành thạo',
+      qualityAnalysis: 'Phân tích chất lượng',
+      clarity: 'Rõ ràng',
+      complete: 'Hoàn thành',
+      accuracy: 'Chính xác',
+      detailedAnalysis: 'Phân tích chi tiết',
+      aiEvaluation: 'Đánh giá AI',
+      conceptAnalysis: 'Phân tích khái niệm',
+      conceptsYouCovered: 'Khái niệm bạn đã đề cập',
+      missingConcepts: 'Khái niệm còn thiếu',
+      strengths: 'Điểm mạnh',
+      areasForImprovement: 'Lĩnh vực cần cải thiện'
+    };
+  }
+
+  return {
+    wellDone: 'Well Done!',
+    keepImproving: 'Keep Improving!',
+    aiEvaluationComplete: 'AI Evaluation Complete',
+    quickFeedback: 'Quick Feedback',
+    performanceMetrics: 'Performance Metrics',
+    semanticSimilarity: 'Semantic Similarity',
+    conceptCoverage: 'Concept Coverage',
+    score: 'Score',
+    time: 'Time',
+    mastery: 'Mastery',
+    qualityAnalysis: 'Quality Analysis',
+    clarity: 'Clarity',
+    complete: 'Complete',
+    accuracy: 'Accuracy',
+    detailedAnalysis: 'Detailed Analysis',
+    aiEvaluation: 'AI Evaluation',
+    conceptAnalysis: 'Concept Analysis',
+    conceptsYouCovered: 'Concepts You Covered',
+    missingConcepts: 'Missing Concepts',
+    strengths: 'Strengths',
+    areasForImprovement: 'Areas for Improvement'
+  };
+};
+
 // Level 2 Constants
 const LEVEL2_CONSTANTS = {
   PASSING_SCORE: 70,
@@ -94,6 +180,11 @@ export function Level2FeedbackDisplay({
   console.log('🔍 Level2FeedbackDisplay - MissingConcepts:', feedback.missingConcepts);
   console.log('🔍 Level2FeedbackDisplay - DetailedAnalysis:', feedback.detailedAnalysis);
 
+  // Detect language from feedback content for UI consistency
+  const detectedLanguage = detectLanguage(feedback.feedback || feedback.detailedFeedback || '');
+  const uiLabels = getUILabels(detectedLanguage);
+  console.log('🔍 Level2FeedbackDisplay - Detected Language:', detectedLanguage);
+
   const getScoreIcon = () => {
     if (feedback.score >= LEVEL2_CONSTANTS.EXCELLENT_SCORE) {
       return <Award className="w-6 h-6 text-green-600" />;
@@ -152,9 +243,9 @@ export function Level2FeedbackDisplay({
             {getScoreIcon()}
             <div>
               <h3 className="text-lg font-bold text-gray-900">
-                {feedback.isCorrect ? 'Well Done!' : 'Keep Improving!'}
+                {feedback.isCorrect ? uiLabels.wellDone : uiLabels.keepImproving}
               </h3>
-              <p className="text-sm text-gray-600">AI Evaluation Complete</p>
+              <p className="text-sm text-gray-600">{uiLabels.aiEvaluationComplete}</p>
             </div>
           </div>
 
@@ -190,7 +281,7 @@ export function Level2FeedbackDisplay({
         <div className="space-y-3">
           {/* Quick Feedback */}
           <div className="bg-white rounded-xl border border-gray-200 p-3">
-            <h4 className="font-semibold text-gray-900 mb-2 text-sm">Quick Feedback</h4>
+            <h4 className="font-semibold text-gray-900 mb-2 text-sm">{uiLabels.quickFeedback}</h4>
             <div className="bg-gray-50 rounded-lg p-2">
               <p className="text-gray-900 leading-relaxed text-sm">
                 {feedback.feedback}
@@ -202,7 +293,7 @@ export function Level2FeedbackDisplay({
           <div className="bg-white rounded-xl border border-gray-200 p-3">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
               <TrendingUp className="w-4 h-4 text-blue-600" />
-              <span>Performance Metrics</span>
+              <span>{uiLabels.performanceMetrics}</span>
             </h4>
 
             {/* Core Metrics */}
@@ -211,7 +302,7 @@ export function Level2FeedbackDisplay({
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                 <div className="flex items-center space-x-2 mb-2">
                   <Brain className="w-3 h-3 text-blue-600" />
-                  <span className="font-medium text-blue-800 text-xs">Semantic Similarity</span>
+                  <span className="font-medium text-blue-800 text-xs">{uiLabels.semanticSimilarity}</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <div className="flex-1 bg-blue-200 rounded-full h-1.5">
@@ -230,7 +321,7 @@ export function Level2FeedbackDisplay({
               <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                 <div className="flex items-center space-x-2 mb-2">
                   <Target className="w-3 h-3 text-green-600" />
-                  <span className="font-medium text-green-800 text-xs">Concept Coverage</span>
+                  <span className="font-medium text-green-800 text-xs">{uiLabels.conceptCoverage}</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <div className="flex-1 bg-green-200 rounded-full h-1.5">
@@ -303,12 +394,12 @@ export function Level2FeedbackDisplay({
           <div className="bg-white rounded-xl border border-gray-200 p-3">
             <h4 className="font-semibold text-gray-900 mb-3 flex items-center space-x-2 text-sm">
               <Lightbulb className="w-4 h-4 text-blue-600" />
-              <span>Detailed Analysis</span>
+              <span>{uiLabels.detailedAnalysis}</span>
             </h4>
 
             {/* Detailed Feedback */}
             <div className="mb-4">
-              <h5 className="font-medium text-gray-900 mb-2 text-xs">AI Evaluation:</h5>
+              <h5 className="font-medium text-gray-900 mb-2 text-xs">{uiLabels.aiEvaluation}:</h5>
               <div className="bg-gray-50 rounded-lg p-3 max-h-32 overflow-y-auto">
                 <p className="text-gray-700 leading-relaxed whitespace-pre-wrap text-sm">
                   {feedback.detailedFeedback || feedback.feedback}
@@ -316,28 +407,12 @@ export function Level2FeedbackDisplay({
               </div>
             </div>
 
-            {/* Recommendations */}
-            {feedback.detailedAnalysis?.recommendations && feedback.detailedAnalysis.recommendations.length > 0 && (
-              <div>
-                <h5 className="font-medium text-gray-900 mb-2 flex items-center space-x-2 text-xs">
-                  <Lightbulb className="w-3 h-3 text-yellow-600" />
-                  <span>Recommendations</span>
-                </h5>
-                <div className="space-y-1 max-h-24 overflow-y-auto">
-                  {feedback.detailedAnalysis.recommendations.map((recommendation, index) => (
-                    <div key={index} className="flex items-start space-x-2">
-                      <div className="w-1.5 h-1.5 bg-yellow-400 rounded-full mt-1.5 flex-shrink-0"></div>
-                      <span className="text-xs text-gray-700">{recommendation}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+
           </div>
 
           {/* Concepts Analysis - Compact Grid */}
           <div className="bg-white rounded-xl border border-gray-200 p-3">
-            <h4 className="font-semibold text-gray-900 mb-3 text-sm">Concept Analysis</h4>
+            <h4 className="font-semibold text-gray-900 mb-3 text-sm">{uiLabels.conceptAnalysis}</h4>
 
             <div className="grid grid-cols-1 gap-3">
               {/* Identified Concepts */}
@@ -345,7 +420,7 @@ export function Level2FeedbackDisplay({
                 <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                   <h5 className="font-medium text-green-700 mb-2 flex items-center space-x-2 text-xs">
                     <CheckCircle className="w-3 h-3" />
-                    <span>Concepts You Covered ({feedback.identifiedConcepts.length})</span>
+                    <span>{uiLabels.conceptsYouCovered} ({feedback.identifiedConcepts.length})</span>
                   </h5>
                   <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
                     {feedback.identifiedConcepts.map((concept, index) => (
@@ -362,7 +437,7 @@ export function Level2FeedbackDisplay({
                 <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
                   <h5 className="font-medium text-orange-700 mb-2 flex items-center space-x-2 text-xs">
                     <AlertTriangle className="w-3 h-3" />
-                    <span>Missing Concepts ({feedback.missingConcepts.length})</span>
+                    <span>{uiLabels.missingConcepts} ({feedback.missingConcepts.length})</span>
                   </h5>
                   <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
                     {feedback.missingConcepts.map((concept, index) => (

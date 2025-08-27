@@ -22,24 +22,147 @@ logger.setLevel(logging.INFO)
 
 # Vietnamese language support functions
 def detect_language(text: str) -> str:
-    """Detect if text is Vietnamese, English, or mixed"""
-    if not text:
-        return "unknown"
+    """Enhanced language detection for Vietnamese vs English with improved accuracy"""
+    if not text or not text.strip():
+        return "english"  # Default to English for empty text
+
+    # Normalize text for analysis
+    text_normalized = text.strip().lower()
 
     # Count Vietnamese-specific characters
     vietnamese_chars = re.findall(r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]', text)
-    vietnamese_ratio = len(vietnamese_chars) / len(text) if text else 0
+    vietnamese_char_ratio = len(vietnamese_chars) / len(text) if text else 0
 
-    # Vietnamese words patterns
-    vietnamese_words = re.findall(r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo)\b', text.lower())
-    vietnamese_word_ratio = len(vietnamese_words) / len(text.split()) if text.split() else 0
+    # Enhanced Vietnamese words patterns with more comprehensive coverage
+    vietnamese_pattern = r'\b(?:là|của|và|với|trong|cho|từ|có|được|này|đó|một|các|những|khi|nếu|để|về|theo|như|sẽ|đã|đang|bị|phải|cần|nên|có thể|không|chỉ|cũng|rất|nhiều|ít|học|máy|tính|dữ|liệu|thuật|toán|mạng|neural|trí|tuệ|nhân|tạo|kiến|thức|hiểu|biết|nghĩ|suy|nghiệm|phân|tích|đánh|giá|khái|niệm|quan|điểm|nhận|xét|kết|luận|giải|thích|mô|tả|làm|thực|hiện|tạo|xây|dựng|phát|triển|cải|thiện|tốt|xấu|đúng|sai|quan|trọng|cần|thiết|hữu|ích|bổ|ích|hiệu|quả|người|thời|năm|ngày|sau|vào|đến|tại|trên|dưới|giữa|bên|cạnh|gần|xa|lớn|nhỏ|cao|thấp)\b'
+    vietnamese_words = re.findall(vietnamese_pattern, text_normalized)
+    vietnamese_word_ratio = len(vietnamese_words) / len(text_normalized.split()) if text_normalized.split() else 0
 
-    if vietnamese_ratio > 0.02 or vietnamese_word_ratio > 0.15:
+    # Check for Vietnamese sentence patterns
+    vietnamese_sentence_patterns = ['là một', 'của việc', 'trong việc', 'để có thể', 'có thể', 'cần phải', 'không thể', 'đã được', 'sẽ được', 'được sử dụng']
+    pattern_count = sum(1 for pattern in vietnamese_sentence_patterns if pattern in text_normalized)
+    pattern_ratio = pattern_count / max(1, len(text_normalized.split()) // 3)  # Normalize by approximate phrase count
+
+    # Enhanced decision logic with multiple criteria
+    # Strong Vietnamese indicators
+    if vietnamese_char_ratio > 0.04 or vietnamese_word_ratio > 0.2 or pattern_ratio > 0.3:
         return "vietnamese"
-    elif vietnamese_ratio > 0.01 or vietnamese_word_ratio > 0.05:
+
+    # Medium Vietnamese indicators
+    if vietnamese_char_ratio > 0.015 or vietnamese_word_ratio > 0.1 or pattern_ratio > 0.1:
+        # Additional verification for edge cases
+        if vietnamese_char_ratio > 0.008 or pattern_count > 0:
+            return "vietnamese"
+
+    # Weak Vietnamese indicators (mixed content)
+    if vietnamese_char_ratio > 0.005 or vietnamese_word_ratio > 0.03:
         return "mixed"
-    else:
-        return "english"
+
+    return "english"
+
+def translate_concept_to_language(concept: str, target_language: str) -> str:
+    """Translate concept terms to the target language for consistent feedback"""
+    if target_language != "vietnamese":
+        return concept
+
+    # Basic concept translation dictionary (English to Vietnamese)
+    concept_translations = {
+        # Technical terms
+        'machine learning': 'học máy',
+        'artificial intelligence': 'trí tuệ nhân tạo',
+        'neural network': 'mạng neural',
+        'deep learning': 'học sâu',
+        'algorithm': 'thuật toán',
+        'data': 'dữ liệu',
+        'database': 'cơ sở dữ liệu',
+        'system': 'hệ thống',
+        'network': 'mạng',
+        'computer': 'máy tính',
+        'software': 'phần mềm',
+        'hardware': 'phần cứng',
+        'programming': 'lập trình',
+        'development': 'phát triển',
+        'application': 'ứng dụng',
+        'technology': 'công nghệ',
+        'digital': 'số hóa',
+        'internet': 'internet',
+        'web': 'web',
+        'mobile': 'di động',
+
+        # Academic terms
+        'knowledge': 'kiến thức',
+        'understanding': 'hiểu biết',
+        'concept': 'khái niệm',
+        'theory': 'lý thuyết',
+        'practice': 'thực hành',
+        'method': 'phương pháp',
+        'approach': 'cách tiếp cận',
+        'strategy': 'chiến lược',
+        'solution': 'giải pháp',
+        'problem': 'vấn đề',
+        'analysis': 'phân tích',
+        'evaluation': 'đánh giá',
+        'assessment': 'đánh giá',
+        'research': 'nghiên cứu',
+        'study': 'nghiên cứu',
+        'learning': 'học tập',
+        'education': 'giáo dục',
+        'training': 'đào tạo',
+        'skill': 'kỹ năng',
+        'ability': 'khả năng',
+        'competency': 'năng lực',
+
+        # General terms
+        'process': 'quy trình',
+        'procedure': 'thủ tục',
+        'step': 'bước',
+        'stage': 'giai đoạn',
+        'phase': 'pha',
+        'level': 'cấp độ',
+        'type': 'loại',
+        'kind': 'loại',
+        'category': 'danh mục',
+        'group': 'nhóm',
+        'class': 'lớp',
+        'structure': 'cấu trúc',
+        'organization': 'tổ chức',
+        'management': 'quản lý',
+        'control': 'kiểm soát',
+        'quality': 'chất lượng',
+        'performance': 'hiệu suất',
+        'efficiency': 'hiệu quả',
+        'effectiveness': 'hiệu lực',
+        'improvement': 'cải thiện',
+        'optimization': 'tối ưu hóa',
+        'innovation': 'đổi mới',
+        'creativity': 'sáng tạo'
+    }
+
+    # Try exact match first
+    concept_lower = concept.lower().strip()
+    if concept_lower in concept_translations:
+        return concept_translations[concept_lower]
+
+    # Try partial matches for compound terms
+    for english_term, vietnamese_term in concept_translations.items():
+        if english_term in concept_lower:
+            return concept.lower().replace(english_term, vietnamese_term)
+
+    # If no translation found, return original concept
+    return concept
+
+def generate_language_appropriate_concepts(concepts: List[str], language: str) -> List[str]:
+    """Generate language-appropriate concept descriptions"""
+    if language != "vietnamese":
+        return concepts
+
+    # Translate concepts to Vietnamese if they're in English
+    translated_concepts = []
+    for concept in concepts:
+        translated = translate_concept_to_language(concept, language)
+        translated_concepts.append(translated)
+
+    return translated_concepts
 
 def normalize_vietnamese_text(text: str) -> str:
     """Normalize Vietnamese text for better processing"""
@@ -301,6 +424,10 @@ class Level2NLPEvaluator:
         concept_coverage, identified_concepts, missing_concepts = self.calculate_concept_coverage(
             user_answer, key_concepts)
 
+        # Apply language-aware concept translation for consistent feedback
+        identified_concepts_localized = generate_language_appropriate_concepts(identified_concepts, language)
+        missing_concepts_localized = generate_language_appropriate_concepts(missing_concepts, language)
+
         # Determine evaluation level
         evaluation_level = self.determine_evaluation_level(semantic_similarity, concept_coverage)
 
@@ -310,7 +437,7 @@ class Level2NLPEvaluator:
         # Generate detailed feedback with language support
         detailed_feedback = self.generate_detailed_feedback(
             user_answer, note_paragraph, semantic_similarity, concept_coverage,
-            identified_concepts, missing_concepts, language)
+            identified_concepts_localized, missing_concepts_localized, language)
 
         # Determine next action and Level 3 unlock
         is_correct = evaluation_level in ["Excellent", "Good"]
@@ -319,14 +446,16 @@ class Level2NLPEvaluator:
 
         # Calculate review interval
         review_interval_days = self.calculate_review_interval(evaluation_level)
-        
+
+        logger.info(f"Level 2 evaluation completed - Language: {language}, Score: {score}, Level: {evaluation_level}")
+
         return Level2EvaluationResult(
             is_correct=is_correct,
             score=score,
             semantic_similarity=semantic_similarity,
             concept_coverage=concept_coverage,
-            identified_concepts=identified_concepts,
-            missing_concepts=missing_concepts,
+            identified_concepts=identified_concepts_localized,
+            missing_concepts=missing_concepts_localized,
             detailed_feedback=detailed_feedback,
             evaluation_level=evaluation_level,
             next_action=next_action,

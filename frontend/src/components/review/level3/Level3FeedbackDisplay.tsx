@@ -11,9 +11,7 @@ import {
   Clock,
   Lightbulb,
   MessageSquare,
-  Pause,
-  Info,
-  BarChart3
+  Pause
 } from 'lucide-react';
 
 interface Level3FeedbackDisplayProps {
@@ -571,138 +569,7 @@ export function Level3FeedbackDisplay({
         </div>
       )}
 
-      {/* Evaluation Metadata - Level 3 Specific */}
-      {feedback.evaluationMetadata && (
-        <div className="bg-gradient-to-br from-gray-50 to-slate-50 border border-gray-200 rounded-lg p-4 shadow-sm">
-          <div className="flex items-center space-x-2 mb-3">
-            <div className="p-1 bg-gray-100 rounded-lg">
-              <Info className="w-4 h-4 text-gray-600" />
-            </div>
-            <h3 className="text-sm font-bold text-gray-900">Evaluation Details</h3>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {/* Text Similarity Score */}
-            {feedback.evaluationMetadata.textSimilarity !== undefined && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <BarChart3 className="w-3 h-3 text-blue-600" />
-                  <span className="text-xs font-semibold text-gray-700">Text Similarity</span>
-                </div>
-                <div className="text-lg font-bold text-blue-600 mb-1">
-                  {(feedback.evaluationMetadata.textSimilarity * 100).toFixed(1)}%
-                </div>
-                <div className="w-full bg-blue-200 rounded-full h-1.5">
-                  <div
-                    className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
-                    style={{ width: `${feedback.evaluationMetadata.textSimilarity * 100}%` }}
-                  ></div>
-                </div>
-                <div className="text-xs text-gray-600 mt-1">
-                  Alignment with expected approach
-                </div>
-              </div>
-            )}
-
-            {/* Penalty Applied */}
-            {feedback.evaluationMetadata.penaltyApplied !== undefined && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Target className="w-3 h-3 text-amber-600" />
-                  <span className="text-xs font-semibold text-gray-700">Score Adjustment</span>
-                </div>
-                <div className={`text-lg font-bold mb-1 ${feedback.evaluationMetadata.penaltyApplied ? 'text-amber-600' : 'text-green-600'}`}>
-                  {feedback.evaluationMetadata.penaltyApplied ? 'Applied' : 'None'}
-                </div>
-                <div className="text-xs text-gray-600">
-                  {feedback.evaluationMetadata.penaltyApplied
-                    ? 'Score reduced due to low similarity'
-                    : 'No penalty applied'}
-                </div>
-              </div>
-            )}
-
-            {/* Evaluation Method */}
-            {feedback.evaluationMetadata.evaluationMethod && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Lightbulb className="w-3 h-3 text-purple-600" />
-                  <span className="text-xs font-semibold text-gray-700">Method</span>
-                </div>
-                <div className="text-sm font-medium text-purple-600 mb-1">
-                  {feedback.evaluationMetadata.evaluationMethod}
-                </div>
-                <div className="text-xs text-gray-600">
-                  Evaluation approach used
-                </div>
-              </div>
-            )}
-
-            {/* Evaluation Time */}
-            {feedback.evaluationMetadata.evaluationTime && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Clock className="w-3 h-3 text-indigo-600" />
-                  <span className="text-xs font-semibold text-gray-700">Evaluated</span>
-                </div>
-                <div className="text-xs text-indigo-600 font-medium">
-                  {new Date(feedback.evaluationMetadata.evaluationTime).toLocaleString()}
-                </div>
-                <div className="text-xs text-gray-600">
-                  Evaluation timestamp
-                </div>
-              </div>
-            )}
-
-            {/* Model Version */}
-            {feedback.evaluationMetadata.modelVersion && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Info className="w-3 h-3 text-green-600" />
-                  <span className="text-xs font-semibold text-gray-700">AI Model</span>
-                </div>
-                <div className="text-xs text-green-600 font-medium">
-                  {feedback.evaluationMetadata.modelVersion}
-                </div>
-                <div className="text-xs text-gray-600">
-                  AI model version
-                </div>
-              </div>
-            )}
-
-            {/* Question ID */}
-            {feedback.evaluationMetadata.questionId && (
-              <div className="bg-white rounded-lg border border-gray-200 p-3">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Target className="w-3 h-3 text-gray-600" />
-                  <span className="text-xs font-semibold text-gray-700">Question ID</span>
-                </div>
-                <div className="text-xs text-gray-600 font-mono">
-                  {feedback.evaluationMetadata.questionId.substring(0, 8)}...
-                </div>
-                <div className="text-xs text-gray-600">
-                  Evaluation reference
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Additional Data */}
-          {feedback.evaluationMetadata.additionalData && Object.keys(feedback.evaluationMetadata.additionalData).length > 0 && (
-            <div className="mt-3 pt-3 border-t border-gray-200">
-              <div className="text-xs font-semibold text-gray-700 mb-2">Additional Evaluation Data:</div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {Object.entries(feedback.evaluationMetadata.additionalData).map(([key, value]) => (
-                  <div key={key} className="bg-gray-50 rounded p-2">
-                    <span className="text-xs font-medium text-gray-700">{key}:</span>
-                    <span className="text-xs text-gray-600 ml-1">{String(value)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Compact Action Buttons */}
       {showActionButtons && onContinueToNextAtom && onPauseSession && (
