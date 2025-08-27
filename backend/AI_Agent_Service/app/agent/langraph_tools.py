@@ -635,10 +635,13 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         result["requires_user_input"] = True  # Signal that user can choose actions
         print(f"✅ Added {len(result['smart_suggestions'])} smart suggestions")
     
-    # Fallback: if research_result is missing or too short, answer directly
+    # Fallback: if research_result is missing/too short or contains "limited information", answer directly
     try:
-        minimal = (not result.get("research_result")) or len(result.get("research_result", "")) < 40
-        if minimal:
+        rr = result.get("research_result", "") or ""
+        minimal = (not rr) or len(rr) < 40
+        limited_phrase = "limited information"
+        contains_limited = limited_phrase in rr.lower()
+        if minimal or contains_limited:
             from openai import OpenAI
             from app.config import OPENAI_API_KEY
             client = OpenAI(api_key=OPENAI_API_KEY)
