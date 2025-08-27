@@ -125,7 +125,7 @@ class AgentOrchestrator:
                     if isinstance(tool_data, dict):
                         response_text = None
                         for key in ["research_result", "formatted_notes", "examples_result", 
-                                    "summary_result", "chitchat_result", "conversation_history_result",
+                                    "summary_result","all_atoms_result","atoms_by_date_result", "chitchat_result", "conversation_history_result",
                                     "notes_by_date_result", "all_notes_result", "response"]:
                             if key in tool_data:
                                 response_text = tool_data[key]
@@ -930,7 +930,17 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
                     "detected_language": detected_language,
                     "language_confidence": language_confidence,
                     "language_name": detected_lang_name,
-                    "mode_separated": True
+                    "mode_separated": True,
+                    **({"all_atoms_result": result.get("tool_response_data", {}).get("all_atoms_result")} if result.get("tool_response_data", {}).get("all_atoms_result") else {}),
+                    **({"atoms_by_date_result": result.get("tool_response_data", {}).get("atoms_by_date_result")} if result.get("tool_response_data", {}).get("atoms_by_date_result") else {}),
+                    **({"all_notes_result": result.get("tool_response_data", {}).get("all_notes_result")} if result.get("tool_response_data", {}).get("all_notes_result") else {}),
+                    **({"notes_by_date_result": result.get("tool_response_data", {}).get("notes_by_date_result")} if result.get("tool_response_data", {}).get("notes_by_date_result") else {}),
+                    **({"research_result": result.get("tool_response_data", {}).get("research_result")} if result.get("tool_response_data", {}).get("research_result") else {}),
+                    **({"summary_result": result.get("tool_response_data", {}).get("summary_result")} if result.get("tool_response_data", {}).get("summary_result") else {}),
+                    **({"examples_result": result.get("tool_response_data", {}).get("examples_result")} if result.get("tool_response_data", {}).get("examples_result") else {}),
+                    **({"chitchat_result": result.get("tool_response_data", {}).get("chitchat_result")} if result.get("tool_response_data", {}).get("chitchat_result") else {}),
+                    **({"conversation_history_result": result.get("tool_response_data", {}).get("conversation_history_result")} if result.get("tool_response_data", {}).get("conversation_history_result") else {}),
+                    **({"formatted_notes": result.get("tool_response_data", {}).get("formatted_notes")} if result.get("tool_response_data", {}).get("formatted_notes") else {})
                 },
                 "next_action": "complete",
                 "next_tool": None,
