@@ -116,62 +116,64 @@ class AgentOrchestrator:
         print(f"🔄 Recursion: {recursion_count}")
 
         # QUICK INTENT HANDLER: allow natural commands like "tạo note cho tôi"
-        try:
-            ui_lower = (user_input or "").lower().strip()
-            create_note_triggers = [
-                "tạo note", "tạo ghi chú", "create note", "save as note", "lưu thành note", "lưu thành ghi chú"
-            ]
-            should_create_note = any(k in ui_lower for k in create_note_triggers)
-            extract_atoms_triggers = [
-                "extract atoms", "trích xuất atom", "trich xuat atom", "trích xuất kiến thức", "tách atom", "tách kiến thức", "extract & save atoms"
-            ]
-            should_extract_atoms = any(k in ui_lower for k in extract_atoms_triggers)
+        if chat_mode == "research":
+            try:
+                ui_lower = (user_input or "").lower().strip()
+                create_note_triggers = [
+                    "tạo note", "tạo ghi chú", "create note", "save as note", "lưu thành note", "lưu thành ghi chú"
+                ]
+                should_create_note = any(k in ui_lower for k in create_note_triggers)
+                extract_atoms_triggers = [
+                    "extract atoms", "trích xuất atom", "trich xuat atom", "trích xuất kiến thức", "tách atom", "tách kiến thức", "extract & save atoms"
+                ]
+                should_extract_atoms = any(k in ui_lower for k in extract_atoms_triggers)
 
-            if should_create_note or should_extract_atoms:
-                # Find last agent reply as content
-                last_agent_content = ""
-                for msg in reversed(state.get("conversation_messages", [])):
-                    if msg.get("role") == "agent" and isinstance(msg.get("content"), str) and msg.get("content").strip():
-                        last_agent_content = msg["content"]
-                        break
-                if not last_agent_content and len(messages) >= 2:
-                    # fallback to previous AI message in internal state, if any
-                    for m in reversed(messages[:-1]):
-                        if isinstance(m, AIMessage):
-                            last_agent_content = getattr(m, "content", "") or ""
-                            if last_agent_content:
-                                break
-                if last_agent_content:
-                    direct_state = dict(state)
-                    if should_create_note:
-                        # Build a simple title from user_input
-                        title = f"Ghi chú: {user_input[:50]}" if len(user_input) > 0 else "Research Note"
-                        direct_state["smart_suggestion_context"] = {
-                            "action": "create_note",
-                            "data": {
-                                "content": last_agent_content,
-                                "title": title,
-                                "source": "natural_command"
-                            },
-                            "execute_directly": True
-                        }
-                        print("🎯 Directing natural command to ActionExecutor: create_note")
+                if should_create_note or should_extract_atoms:
+                    # Find last agent reply as content
+                    last_agent_content = ""
+                    for msg in reversed(state.get("conversation_messages", [])):
+                        if msg.get("role") == "agent" and isinstance(msg.get("content"), str) and msg.get("content").strip():
+                            last_agent_content = msg["content"]
+                            break
+                    if not last_agent_content and len(messages) >= 2:
+                        # fallback to previous AI message in internal state, if any
+                        for m in reversed(messages[:-1]):
+                            if isinstance(m, AIMessage):
+                                last_agent_content = getattr(m, "content", "") or ""
+                                if last_agent_content:
+                                    break
+                    if last_agent_content:
+                        direct_state = dict(state)
+                        if should_create_note:
+                            # Build a simple title from user_input
+                            title = f"Ghi chú: {user_input[:50]}" if len(user_input) > 0 else "Research Note"
+                            direct_state["smart_suggestion_context"] = {
+                                "action": "create_note",
+                                "data": {
+                                    "content": last_agent_content,
+                                    "title": title,
+                                    "source": "natural_command"
+                                },
+                                "execute_directly": True
+                            }
+                            print("🎯 Directing natural command to ActionExecutor: create_note")
+                        else:
+                            direct_state["smart_suggestion_context"] = {
+                                "action": "extract_atoms",
+                                "data": {
+                                    "content": last_agent_content,
+                                    "source": "natural_command"
+                                },
+                                "execute_directly": True
+                            }
+                            print("🎯 Directing natural command to ActionExecutor: extract_atoms")
+                        return self._handle_action_request(direct_state)  # short-circuit
                     else:
-                        direct_state["smart_suggestion_context"] = {
-                            "action": "extract_atoms",
-                            "data": {
-                                "content": last_agent_content,
-                                "source": "natural_command"
-                            },
-                            "execute_directly": True
-                        }
-                        print("🎯 Directing natural command to ActionExecutor: extract_atoms")
-                    return self._handle_action_request(direct_state)  # short-circuit
-                else:
-                    print("⚠️ No agent content found to create note from")
-        except Exception as _e:
-            print(f"⚠️ Quick intent handler error: {_e}")
-        
+                        print("⚠️ No agent content found to create note from")
+            except Exception as _e:
+                print(f"⚠️ Quick intent handler error: {_e}")
+        else:
+            print(f"ℹ️ Natural commands like 'tạo note' are only available in Research mode")
         # Handle tool responses
         if len(messages) >= 2:
             last_message = messages[-1]
@@ -210,7 +212,7 @@ class AgentOrchestrator:
 
         
         # High recursion fallback
-        if recursion_count >= 2:
+        if recursion_count >= 4:
             print("🚨 High recursion, using simple response")
             simple_response = self._generate_simple_response(user_input, detected_language)
             return {"messages": [AIMessage(content=simple_response)]}
@@ -732,7 +734,7 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
         recursion_count = state.get("recursion_count", 0)
         chat_mode = state.get("chat_mode", "ask")
 
-        if recursion_count >= 2:
+        if recursion_count >= 4:
             print(f"⚠️ Recursion limit reached: {recursion_count}")
             return "end"
             
