@@ -115,61 +115,76 @@ class AgentOrchestrator:
         print(f"🌍 Language: {detected_lang_name}")
         print(f"🔄 Recursion: {recursion_count}")
 
-        # QUICK INTENT HANDLER: allow natural commands like "tạo note cho tôi"
-        
+        # ✅ FIXED: QUICK INTENT HANDLER - Only in RESEARCH mode and with better intent detection
         try:
             ui_lower = (user_input or "").lower().strip()
-            create_note_triggers = [
-                "tạo note", "tạo ghi chú", "create note", "save as note", "lưu thành note", "lưu thành ghi chú"
+            
+            # ✅ IMPROVED: Better intent detection to avoid confusion
+            # Check if this is a question (contains question words) rather than a command
+            question_indicators = [
+                "gì", "gì về", "là gì", "như thế nào", "ở đâu", "khi nào", "tại sao",
+                "what", "how", "where", "when", "why", "which", "whose", "whom"
             ]
-            should_create_note = any(k in ui_lower for k in create_note_triggers)
-            extract_atoms_triggers = [
-                "extract atoms", "trích xuất atom", "trich xuat atom", "trích xuất kiến thức", "tách atom", "tách kiến thức", "extract & save atoms"
-            ]
-            should_extract_atoms = any(k in ui_lower for k in extract_atoms_triggers)
+            
+            is_question = any(indicator in ui_lower for indicator in question_indicators)
+            
+            # ✅ RESEARCH MODE ONLY: Note creation and atom extraction
+            if chat_mode == "research":
+                create_note_triggers = [
+                    "tạo note", "tạo ghi chú", "create note", "save as note", "lưu thành note", "lưu thành ghi chú"
+                ]
+                should_create_note = any(k in ui_lower for k in create_note_triggers) and not is_question
+                
+                extract_atoms_triggers = [
+                    "extract atoms", "trích xuất atom", "trich xuat atom", "trích xuất kiến thức", "tách atom", "tách kiến thức", "extract & save atoms"
+                ]
+                should_extract_atoms = any(k in ui_lower for k in extract_atoms_triggers) and not is_question
 
-            if should_create_note or should_extract_atoms:
-                # Find last agent reply as content
-                last_agent_content = ""
-                for msg in reversed(state.get("conversation_messages", [])):
-                    if msg.get("role") == "agent" and isinstance(msg.get("content"), str) and msg.get("content").strip():
-                        last_agent_content = msg["content"]
-                        break
-                if not last_agent_content and len(messages) >= 2:
-                    # fallback to previous AI message in internal state, if any
-                    for m in reversed(messages[:-1]):
-                        if isinstance(m, AIMessage):
-                            last_agent_content = getattr(m, "content", "") or ""
-                            if last_agent_content:
-                                break
-                if last_agent_content:
-                    direct_state = dict(state)
-                    if should_create_note:
-                        # Build a simple title from user_input
-                        title = f"Ghi chú: {user_input[:50]}" if len(user_input) > 0 else "Research Note"
-                        direct_state["smart_suggestion_context"] = {
-                            "action": "create_note",
-                            "data": {
-                                "content": last_agent_content,
-                                "title": title,
-                                "source": "natural_command"
-                            },
-                            "execute_directly": True
-                        }
-                        print("🎯 Directing natural command to ActionExecutor: create_note")
+                if should_create_note or should_extract_atoms:
+                    # Find last agent reply as content
+                    last_agent_content = ""
+                    for msg in reversed(state.get("conversation_messages", [])):
+                        if msg.get("role") == "agent" and isinstance(msg.get("content"), str) and msg.get("content").strip():
+                            last_agent_content = msg["content"]
+                            break
+                    if not last_agent_content and len(messages) >= 2:
+                        # fallback to previous AI message in internal state, if any
+                        for m in reversed(messages[:-1]):
+                            if isinstance(m, AIMessage):
+                                last_agent_content = getattr(m, "content", "") or ""
+                                if last_agent_content:
+                                    break
+                    if last_agent_content:
+                        direct_state = dict(state)
+                        if should_create_note:
+                            # Build a simple title from user_input
+                            title = f"Ghi chú: {user_input[:50]}" if len(user_input) > 0 else "Research Note"
+                            direct_state["smart_suggestion_context"] = {
+                                "action": "create_note",
+                                "data": {
+                                    "content": last_agent_content,
+                                    "title": title,
+                                    "source": "natural_command"
+                                },
+                                "execute_directly": True
+                            }
+                            print("🎯 Directing natural command to ActionExecutor: create_note")
+                        else:
+                            direct_state["smart_suggestion_context"] = {
+                                "action": "extract_atoms",
+                                "data": {
+                                    "content": last_agent_content,
+                                    "source": "natural_command"
+                                },
+                                "execute_directly": True
+                            }
+                            print("🎯 Directing natural command to ActionExecutor: extract_atoms")
+                        return self._handle_action_request(direct_state)  # short-circuit
                     else:
-                        direct_state["smart_suggestion_context"] = {
-                            "action": "extract_atoms",
-                            "data": {
-                                "content": last_agent_content,
-                                "source": "natural_command"
-                            },
-                            "execute_directly": True
-                        }
-                        print("🎯 Directing natural command to ActionExecutor: extract_atoms")
-                    return self._handle_action_request(direct_state)  # short-circuit
-                else:
-                    print("⚠️ No agent content found to create note from")
+                        print("⚠️ No agent content found to create note from")
+            else:
+                print(f"🚫 Note creation/atom extraction not allowed in {chat_mode.upper()} mode")
+                
         except Exception as _e:
             print(f"⚠️ Quick intent handler error: {_e}")
         
@@ -461,8 +476,8 @@ class AgentOrchestrator:
             search_tool,           # Search in user's notes
             get_all_notes_tool,    # Get all user notes
             notes_by_date_tool,    # Get notes by date
-            get_all_atoms_tool,        # ✅ NEW: Get all user atoms
-            atoms_by_date_tool,    # ✅ NEW: Get atoms by date
+            get_all_atoms_tool,        # ✅ NEW: Get all user atoms (read-only)
+            atoms_by_date_tool,    # ✅ NEW: Get atoms by date (read-only)
             conversation_history_tool,  # Previous conversations
             chitchat_tool         # Basic chat
             
@@ -485,8 +500,8 @@ class AgentOrchestrator:
             examples_tool,    # Generate examples
             summarize_tool,   # Summarize content
             chitchat_tool,    # Basic chat
-            create_note_action_tool,     # ✅ NEW: Create note from research
-            extract_atoms_action_tool,   # ✅ NEW: Extract knowledge atoms
+            create_note_action_tool,     # ✅ NEW: Create note from research (RESEARCH mode only)
+            extract_atoms_action_tool,   # ✅ NEW: Extract knowledge atoms (RESEARCH mode only)
             show_details_action_tool     # ✅ NEW: Show detailed analysis
         ]
 
@@ -527,6 +542,7 @@ Use this context to understand what the user is referring to.
 🎯 ASK MODE RULES:
 - You can ONLY search and access the user's internal notes and database
 - You CANNOT access external websites or research new information
+- You CANNOT create new notes or extract atoms (these features are RESEARCH mode only)
 - Focus on helping user find information they already have
 - Use search_tool to find relevant notes
 - Use get_all_notes_tool to list all notes
@@ -539,10 +555,11 @@ Use this context to understand what the user is referring to.
 - Suggest related notes or topics they might be interested in
 - Be conversational and helpful with their stored information
 - Provide direct, clear responses without unnecessary confirmations
+- If user asks about creating notes or extracting atoms, explain they need to switch to RESEARCH mode
 
 🛠️ Available tools: search_tool, get_all_notes_tool, notes_by_date_tool, conversation_history_tool, chitchat_tool
 
-IMPORTANT: You cannot research new topics or access external information. Only work with what the user has already saved."""
+IMPORTANT: You cannot research new topics, access external information, or create new notes. Only work with what the user has already saved."""
 
     def _create_research_mode_prompt(self, user_id: str, context: str, detected_language: str) -> str:
         """✅ System prompt for RESEARCH mode"""
@@ -585,16 +602,18 @@ Use this context to understand what the user wants to research.
 - Use examples_tool ONLY after research_tool for additional examples
 - Use summarize_tool ONLY for condensing already provided content
 - Use chitchat_tool ONLY for casual greetings
+- You CAN create notes and extract atoms from research results (ASK mode cannot do this)
 
 🧠 CORE BEHAVIOR:
 - Research new topics and provide comprehensive information
 - Explain complex concepts with examples
 - Always use research_tool for knowledge queries
 - Provide direct, clear responses without unnecessary confirmations
+- Offer to create notes or extract atoms from your research when appropriate
 
-🛠️ Available tools: research_tool, examples_tool, summarize_tool, chitchat_tool
+🛠️ Available tools: research_tool, examples_tool, summarize_tool, chitchat_tool, create_note_action_tool, extract_atoms_action_tool
 
-IMPORTANT: You cannot access the user's internal notes or database. Only provide external research and new information."""
+IMPORTANT: You cannot access the user's internal notes or database. Only provide external research and new information. You can create notes and extract atoms from your research results."""
 
     def _generate_ask_error_response(self, user_input: str, detected_language: str) -> str:
         """✅ Error response for ASK mode"""
