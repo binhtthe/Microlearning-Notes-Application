@@ -111,7 +111,8 @@ export function UpgradePopup({
     return "You can continue using your existing notes. Upgrade anytime to create more.";
   };
 
-  if (!isOpen) return null;
+  // Do not show popup when user has unlimited notes (Premium)
+  if (!isOpen || (limits && limits.isUnlimited)) return null;
 
   const displayNumbers = getDisplayNumbers();
 

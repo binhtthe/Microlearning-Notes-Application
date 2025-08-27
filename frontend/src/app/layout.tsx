@@ -9,6 +9,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ClientChatWidget from '@/components/ClientChatWidget'
 import { UserProvider } from '@/contexts/UserContext';
+import TokenRefresher from '@/components/TokenRefresher'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,6 +37,7 @@ export default function RootLayout({
         <GoogleProviderWrapper>
           <LanguageProvider>
             <UserProvider>
+              <TokenRefresher />
               {children}
               <ToastContainer />
   
