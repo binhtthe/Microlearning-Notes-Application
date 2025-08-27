@@ -216,7 +216,7 @@ class ActionExecutor:
                     error_detail = f"HTTP {response.status_code} - Response parse failed"
                 
                 return {
-                    "note_creation_result": f"❌ **Failed to create note**\n\nServer error: {error_detail}\n\nPlease try again in a few moments.",
+                    "note_creation_result": f"❌ **Failed to create note**\n\n{error_detail}\n\nPlease try again in a few moments.",
                     "action_completed": False,
                     "error_code": response.status_code
                 }
