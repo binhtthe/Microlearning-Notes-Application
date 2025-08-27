@@ -35,7 +35,7 @@ export function getPopupTitle(showEditProfile: boolean, showProfile: boolean, ac
   switch (activeMenu) {
     case 'preference': return 'Preference';
     case 'changepass': return 'Change Password';
-    case 'language': return 'Language';
+    // case 'language': return 'Language';
     case 'notifications': return 'Notifications';
     default: return 'Settings';
   }
@@ -78,7 +78,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
     { id: 'preference' as MenuItem, label: 'Preference', icon: Settings },
     { id: 'notifications' as MenuItem, label: 'Notifications', icon: Bell },
     { id: 'changepass' as MenuItem, label: 'Change Password', icon: Lock },
-    { id: 'language' as MenuItem, label: 'Language', icon: Globe },
+    // { id: 'language' as MenuItem, label: 'Language', icon: Globe },
   ];
 
   const handleMenuClick = (id: MenuItem) => {
@@ -132,8 +132,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
         return <NotificationSection />;
       case 'changepass':
         return <ChangePasswordSection />;
-      case 'language':
-        return <LanguageSection onClose={onClose} />;
+      // case 'language':
+      //   return <LanguageSection onClose={onClose} />;
       default:
         return null;
     }
@@ -148,8 +148,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
         return 'Notifications';
       case 'changepass':
         return 'Change Password';
-      case 'language':
-        return 'Language';
+      // case 'language':
+      //   return 'Language';
       default:
         return 'Settings';
     }
@@ -164,8 +164,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
         return <Bell className="w-5 h-5 text-blue-600" />;
       case 'changepass':
         return <Lock className="w-5 h-5 text-blue-600" />;
-      case 'language':
-        return <Globe className="w-5 h-5 text-blue-600" />;
+      // case 'language':
+      //   return <Globe className="w-5 h-5 text-blue-600" />;
       default:
         return <Settings className="w-5 h-5 text-blue-600" />;
     }
