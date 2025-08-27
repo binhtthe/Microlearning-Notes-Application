@@ -20,7 +20,7 @@ const PRICING_PLANS: PricingPlan[] = [
     price: 0,
     billingCycle: 1,
     description: "Perfect for getting started",
-    features: ["Up to 100 atoms", "3 knowledge maps", "Community support"],
+    features: ["Up to 20 notes"],
   },
   {
     id: "premium",
@@ -29,9 +29,9 @@ const PRICING_PLANS: PricingPlan[] = [
     billingCycle: 1,
     description: "Everything you need to excel",
     features: [
-      "Unlimited atoms",
-      "Unlimited knowledge maps",
-      "Advanced analytics",
+      "Unlimited notes",
+     
+      
     ],
     popular: true,
   },
