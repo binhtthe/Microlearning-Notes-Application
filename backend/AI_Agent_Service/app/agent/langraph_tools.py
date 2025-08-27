@@ -635,6 +635,28 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         result["requires_user_input"] = True  # Signal that user can choose actions
         print(f"✅ Added {len(result['smart_suggestions'])} smart suggestions")
     
+    # Fallback: if research_result is missing or too short, answer directly
+    try:
+        minimal = (not result.get("research_result")) or len(result.get("research_result", "")) < 40
+        if minimal:
+            from openai import OpenAI
+            from app.config import OPENAI_API_KEY
+            client = OpenAI(api_key=OPENAI_API_KEY)
+            completion = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": "Bạn là trợ lý ngắn gọn, trả lời trực tiếp và đúng ngôn ngữ của người dùng."},
+                    {"role": "user", "content": user_input},
+                ],
+                max_tokens=150,
+                temperature=0.0,
+            )
+            direct_answer = completion.choices[0].message.content
+            result["research_result"] = direct_answer
+            result.pop("error", None)
+    except Exception:
+        pass
+
     # Ensure final text matches user's language (basic heuristic)
     try:
         ui_lower = (user_input or "").lower()
@@ -647,8 +669,7 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         if is_vietnamese and result.get("research_result"):
             # Lightweight localization: prepend Vietnamese header to guide frontend/LLM display
             result["research_result"] = (
-                
-                + result["research_result"]
+                "🇻🇳 Trả lời bằng tiếng Việt:\n\n" + result["research_result"]
             )
     except Exception:
         pass

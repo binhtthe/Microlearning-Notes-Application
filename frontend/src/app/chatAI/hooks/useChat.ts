@@ -470,6 +470,7 @@ export const useChat = (userId: string | null) => {
         query: userMessageContent,
         user_id: userId,
         conversation_id: conversationId,
+        jwt_token: typeof window !== "undefined" ? (localStorage.getItem("token") || undefined) : undefined,
         confirmed: true,
         chat_mode: chatMode,
         conversation_history: messages.slice(-20),
