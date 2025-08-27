@@ -226,7 +226,7 @@ class AgentOrchestrator:
 
         
         # High recursion fallback
-        if recursion_count >= 4:
+        if recursion_count >= 2:
             print("🚨 High recursion, using simple response")
             simple_response = self._generate_simple_response(user_input, detected_language)
             return {"messages": [AIMessage(content=simple_response)]}
@@ -752,7 +752,7 @@ IMPORTANT: You cannot access the user's internal notes or database. Only provide
         recursion_count = state.get("recursion_count", 0)
         chat_mode = state.get("chat_mode", "ask")
 
-        if recursion_count >= 4:
+        if recursion_count >= 2:
             print(f"⚠️ Recursion limit reached: {recursion_count}")
             return "end"
             
