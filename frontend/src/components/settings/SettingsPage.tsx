@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { jwtDecode } from 'jwt-decode';
-import { Settings, Lock, Globe, User, Bell } from 'lucide-react';
+import { Settings, Lock, User, Bell } from 'lucide-react';
 import PreferenceSection from './sections/PreferenceSection';
 import ChangePasswordSection from './sections/ChangePasswordSection';
-import LanguageSection from './sections/LanguageSection';
+//import LanguageSection from './sections/LanguageSection';
 import NotificationSection from './sections/NotificationSection';
 import { UserProfileView } from '@/components/userprofiles/UserProfileView';
 import { UserProfileEdit } from '@/components/userprofiles/UserProfileEdit';
@@ -41,7 +41,7 @@ export function getPopupTitle(showEditProfile: boolean, showProfile: boolean, ac
   }
 }
 
-const SettingsPage: React.FC<SettingsPageProps> = ({ onClose }) => {
+const SettingsPage: React.FC<SettingsPageProps> = () => {
   const [activeMenu, setActiveMenu] = useState<MenuItem>('preference');
   const [userInfo, setUserInfo] = useState<DecodedToken | null>(null);
   const [showProfile, setShowProfile] = useState(false);

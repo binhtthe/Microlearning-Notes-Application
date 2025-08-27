@@ -40,6 +40,7 @@ export default function TokenRefresher() {
           await refreshToken()
         }
       } catch (err) {
+        console.error("Token refresh failed:", err)
         // On refresh failure, clear and redirect to login
         try { localStorage.clear() } catch {}
         if (window.location.pathname !== '/login') {
