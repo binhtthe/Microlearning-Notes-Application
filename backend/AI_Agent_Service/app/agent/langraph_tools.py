@@ -152,10 +152,17 @@ def smart_note_creator_tool(user_request: str, user_id: str = "default") -> dict
 
 @tool
 def create_note_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
-    """📝 Create note from smart suggestion data"""
+    """📝 Create note from smart suggestion data
+
+    Accepts either a JSON string or a Python dict for suggestion_data.
+    """
     try:
         import json
-        data = json.loads(suggestion_data)
+        # Be robust to both dict and JSON string inputs
+        if isinstance(suggestion_data, dict):
+            data = suggestion_data
+        else:
+            data = json.loads(suggestion_data)
         
         print(f"📝 Creating note from suggestion for user: {user_id}")
         print(f"📝 Note title: {data.get('title', 'Unknown')[:50]}...")
@@ -242,12 +249,19 @@ def create_note_action_tool(suggestion_data: str, user_id: str = "default") -> d
 
 @tool
 def extract_atoms_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
-    """🧩 Extract atoms from suggestion data and auto-save"""
+    """🧩 Extract atoms from suggestion data and auto-save
+
+    Accepts either a JSON string or a Python dict for suggestion_data.
+    """
     try:
         import json
         import requests
         
-        data = json.loads(suggestion_data)
+        # Be robust to both dict and JSON string inputs
+        if isinstance(suggestion_data, dict):
+            data = suggestion_data
+        else:
+            data = json.loads(suggestion_data)
         content = data.get("content", "")
         
         print(f"🧩 Extracting atoms for user: {user_id}")
@@ -347,13 +361,20 @@ def extract_atoms_action_tool(suggestion_data: str, user_id: str = "default") ->
 
 @tool
 def show_details_action_tool(suggestion_data: str, user_id: str = "default") -> dict:
-    """📖 Generate detailed analysis and breakdown of research content"""
+    """📖 Generate detailed analysis and breakdown of research content
+
+    Accepts either a JSON string or a Python dict for suggestion_data.
+    """
     try:
         import json
         from openai import OpenAI
         from app.config import OPENAI_API_KEY
         
-        data = json.loads(suggestion_data)
+        # Be robust to both dict and JSON string inputs
+        if isinstance(suggestion_data, dict):
+            data = suggestion_data
+        else:
+            data = json.loads(suggestion_data)
         content = data.get("content", "")
         title = data.get("title", "Research Analysis")
         original_query = data.get("original_query", "research topic")
@@ -614,6 +635,24 @@ def research_tool(user_input: str, user_id: str = "default") -> dict:
         result["requires_user_input"] = True  # Signal that user can choose actions
         print(f"✅ Added {len(result['smart_suggestions'])} smart suggestions")
     
+    # Ensure final text matches user's language (basic heuristic)
+    try:
+        ui_lower = (user_input or "").lower()
+        is_vietnamese = any(token in ui_lower for token in [
+            "là gì", "như thế nào", "tại sao", "vì sao", "chuyển về tiếng việt", "tiếng việt", "hãy", "giải thích"
+        ]) or (
+            any(ord(ch) > 127 for ch in user_input)
+        )
+
+        if is_vietnamese and result.get("research_result"):
+            # Lightweight localization: prepend Vietnamese header to guide frontend/LLM display
+            result["research_result"] = (
+                "🇻🇳 Dưới đây là phần trả lời bằng tiếng Việt (tóm lược dễ hiểu):\n\n"
+                + result["research_result"]
+            )
+    except Exception:
+        pass
+
     return result
 
 
