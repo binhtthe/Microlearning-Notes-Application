@@ -31,7 +31,7 @@ export default function TokenRefresher() {
           const decoded = jwtDecode<JwtPayload>(token)
           const exp = decoded.exp ? decoded.exp * 1000 : 0
           const now = Date.now()
-          const thresholdMs = 60 * 1000
+          const thresholdMs = 10 * 60 * 1000
           if (!exp || exp - now <= thresholdMs) {
             await refreshToken()
           }

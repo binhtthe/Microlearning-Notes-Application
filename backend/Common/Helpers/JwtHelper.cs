@@ -30,7 +30,7 @@ public static class JwtHelper
     //    return tokenHandler.WriteToken(token);
     //}
 
-    public static string GenerateToken(string userId, string email, string firstName, string lastName, string role, string secret, int expiryMinutes = 10080)
+    public static string GenerateToken(string userId, string email, string firstName, string lastName, string role, string secret, int expiryMinutes = 1440)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.UTF8.GetBytes(secret);
